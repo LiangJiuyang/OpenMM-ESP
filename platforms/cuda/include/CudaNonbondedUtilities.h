@@ -343,8 +343,12 @@ private:
      */
     void shareNeighborList() {
         neighborListIsShared = true;
-        if (checkIsPending)
+        if (checkIsPending) {
+            // The arrays must describe the current positions, even if the list itself could still be used.
+
+            forceRebuildNeighborList = true;
             finishCheck();
+        }
     }
     /**
      * Rebuild the neighbor list.

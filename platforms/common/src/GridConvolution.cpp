@@ -246,7 +246,9 @@ void GridConvolution::updateMultiplier(const Vec3* boxVectors, ArrayInterface& g
         return;
     int required[3];
     findMaxWaveNumbers(boxVectors, 1.0, required);
-    if (!hasMultiplier || required[0] > maxWaveNumber[0] || required[1] > maxWaveNumber[1] || required[2] > maxWaveNumber[2])
+    const bool needsKernels = (!hasMultiplier || required[0] > maxWaveNumber[0] || required[1] > maxWaveNumber[1] || required[2] > maxWaveNumber[2]);
+    hasMultiplier = false; // If compiling the kernels fails, the next call must try it again.
+    if (needsKernels)
         createKernels(boxVectors);
     findColumns(boxVectors);
 

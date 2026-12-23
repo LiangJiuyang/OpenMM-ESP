@@ -142,39 +142,6 @@ public:
      */
     virtual ArrayInterface& getInteractingAtoms() = 0;
     /**
-     * Ask the neighbor list to record which atom pairs of each tile are within the padded cutoff.
-     * This must be called before initialize().
-     *
-     * @return true if this platform records the masks, false if they are not available
-     */
-    virtual bool requestInteractionMasks() {
-        return false;
-    }
-    /**
-     * Get the array containing the masks requested by requestInteractionMasks().  Bit i of element
-     * TileSize*tile+j is set if atom i of block getInteractingTiles()[tile] is within the padded cutoff
-     * of atom getInteractingAtoms()[TileSize*tile+j].
-     */
-    virtual ArrayInterface& getInteractionMasks() {
-        throw OpenMMException("This platform does not record interaction masks");
-    }
-    /**
-     * Allow the default kernel to round the force of every pair in a force group.  It may be faster in this case.
-     *
-     * Without this call it must not do that, because the forces could be arbitrarily small.  For example, a collective
-     * variable can be defined by a CustomNonbondedForce whose energy is divided by the number of pairs.
-     *
-     * This must be called before initialize().
-     *
-     * @param forceGroup       the force group
-     * @param hasLargeForces   if this is false, the error is about 1e-7 kJ/mol/nm for every pair whose force is less than
-     *                         4 kJ/mol/nm, and about 1e-5 kJ/mol/nm for the other ones.  If it is true, the atoms have
-     *                         charges, and the total force on them is so large that an error of about 1e-5 kJ/mol/nm is
-     *                         acceptable for every pair.
-     */
-    virtual void allowRoundedForces(int forceGroup, bool hasLargeForces) {
-    }
-    /**
      * Get the array containing exclusion flags.
      */
     virtual ArrayInterface& getExclusions() = 0;
@@ -231,6 +198,39 @@ public:
      * Set the source code for the main kernel.  It only needs to be changed in very unusual circumstances.
      */
     virtual void setKernelSource(const std::string& source) = 0;
+    /**
+     * Ask the neighbor list to record which atom pairs of each tile are within the padded cutoff.
+     * This must be called before initialize().
+     *
+     * @return true if this platform records the masks, false if they are not available
+     */
+    virtual bool requestInteractionMasks() {
+        return false;
+    }
+    /**
+     * Get the array containing the masks requested by requestInteractionMasks().  Bit i of element
+     * TileSize*tile+j is set if atom i of block getInteractingTiles()[tile] is within the padded cutoff
+     * of atom getInteractingAtoms()[TileSize*tile+j].
+     */
+    virtual ArrayInterface& getInteractionMasks() {
+        throw OpenMMException("This platform does not record interaction masks");
+    }
+    /**
+     * Allow the default kernel to round the force of every pair in a force group.  It may be faster in this case.
+     *
+     * Without this call it must not do that, because the forces could be arbitrarily small.  For example, a collective
+     * variable can be defined by a CustomNonbondedForce whose energy is divided by the number of pairs.
+     *
+     * This must be called before initialize().
+     *
+     * @param forceGroup       the force group
+     * @param hasLargeForces   if this is false, the error is about 1e-7 kJ/mol/nm for every pair whose force is less than
+     *                         4 kJ/mol/nm, and about 1e-5 kJ/mol/nm for the other ones.  If it is true, the atoms have
+     *                         charges, and the total force on them is so large that an error of about 1e-5 kJ/mol/nm is
+     *                         acceptable for every pair.
+     */
+    virtual void allowRoundedForces(int forceGroup, bool hasLargeForces) {
+    }
 };
 
 } // namespace OpenMM
