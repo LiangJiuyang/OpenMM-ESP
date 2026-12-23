@@ -589,6 +589,52 @@ static void testC5Accuracy() {
     }
 }
 
+// The covalent maps can be the only connection between the atoms of a molecule.  These atoms must stay together when the
+// platform reorders molecules.
+static void testMoleculesConnectedByCovalentMaps(AmoebaMultipoleForce::ReciprocalSpaceKernelType kernel) {
+    const int gridSize = 6, numMolecules = gridSize*gridSize*gridSize;
+    const double spacing = 0.4, boxSize = gridSize*spacing;
+    OpenMM_SFMT::SFMT sfmt;
+    init_gen_rand(0, sfmt);
+    vector<Vec3> positions;
+    for (int i = 0; i < numMolecules; i++) {
+        Vec3 direction[2];
+        selectRandomAxes(sfmt, direction);
+        const Vec3 first = Vec3(i/(gridSize*gridSize), (i/gridSize)%gridSize, i%gridSize)*spacing;
+        positions.push_back(first);
+        positions.push_back(first+direction[0]*0.1);
+    }
+    Evaluation results[2];
+    for (int i = 0; i < 2; i++) {
+        System system;
+        system.setDefaultPeriodicBoxVectors(Vec3(boxSize, 0, 0), Vec3(0, boxSize, 0), Vec3(0, 0, boxSize));
+        AmoebaMultipoleForce* force = new AmoebaMultipoleForce();
+        force->setNonbondedMethod(AmoebaMultipoleForce::PME);
+        force->setReciprocalSpaceKernelType(kernel);
+        force->setPolarizationType(AmoebaMultipoleForce::Direct);
+        force->setCutoffDistance(0.7);
+        force->setEwaldErrorTolerance(1e-4);
+        system.addForce(force);
+        for (int j = 0; j < 2*numMolecules; j++) {
+            // No atoms are reordered if all of them have different masses.
+
+            system.addParticle(i == 0 ? 1.0 : 1.0+0.001*j);
+            force->addMultipole(j%2 == 0 ? -0.3 : 0.3, vector<double>(3, 0), vector<double>(9, 0), AmoebaMultipoleForce::NoAxisType, -1, -1, -1,
+                    0.39, 0.3, 5e-4);
+            force->setCovalentMap(j, AmoebaMultipoleForce::Covalent12, {j%2 == 0 ? j+1 : j-1});
+            force->setCovalentMap(j, AmoebaMultipoleForce::PolarizationCovalent11, {j});
+        }
+        LangevinIntegrator integrator(0.0, 0.1, 0.01);
+        Context context(system, integrator, platform);
+        context.setPositions(positions);
+        State state = context.getState(State::Forces | State::Energy);
+        results[i].energy = state.getPotentialEnergy();
+        results[i].forces = state.getForces();
+    }
+    ASSERT_EQUAL_TOL(results[1].energy, results[0].energy, 1e-4);
+    ASSERT(relativeForceError(results[0], results[1]) < 1e-4);
+}
+
 static bool isDoublePrecisionTest() {
     return platform.getPropertyDefaultValue("Precision") == "double";
 }
@@ -611,6 +657,7 @@ void runPlatformTests() {
     if (isDoublePrecisionTest()) {
         testDoublePrecisionEspIsRejected(AmoebaMultipoleForce::ESPKernel);
         testDoublePrecisionEspIsRejected(AmoebaMultipoleForce::ESPC5Kernel);
+        testMoleculesConnectedByCovalentMaps(AmoebaMultipoleForce::PMEKernel);
     }
     else {
         testEspExecutesForPolarizationModes();
@@ -627,6 +674,9 @@ void runPlatformTests() {
         testDifferentAxisAtoms(false);
         testDifferentAxisAtoms(true);
         testC5Accuracy();
+        for (auto kernel : {AmoebaMultipoleForce::PMEKernel, AmoebaMultipoleForce::ESPKernel, AmoebaMultipoleForce::ESPC5Kernel})
+        testMoleculesConnectedByCovalentMaps(AmoebaMultipoleForce::PMEKernel);
+        testMoleculesConnectedByCovalentMaps(AmoebaMultipoleForce::ESPKernel);
     }
 }
 

@@ -2303,11 +2303,11 @@ public:
         return true;
     }
     int getNumParticleGroups() {
-        return 7*force.getNumMultipoles();
+        return AmoebaMultipoleForce::CovalentEnd*force.getNumMultipoles();
     }
     void getParticlesInGroup(int index, vector<int>& particles) {
-        int particle = index/7;
-        int type = index-7*particle;
+        int particle = index/AmoebaMultipoleForce::CovalentEnd;
+        int type = index-AmoebaMultipoleForce::CovalentEnd*particle;
         force.getCovalentMap(particle, AmoebaMultipoleForce::CovalentType(type), particles);
 
         // The order of a covalent map has no meaning, and it can differ between identical molecules.  (ForceField builds the
@@ -2315,9 +2315,13 @@ public:
         // cannot be reordered to form compact blocks.
 
         sort(particles.begin(), particles.end());
+
+        // The map does not contain the particle it belongs to.  Without it, the atoms of a molecule might not be connected.
+
+        particles.push_back(particle);
     }
     bool areGroupsIdentical(int group1, int group2) {
-        return ((group1%7) == (group2%7));
+        return ((group1%AmoebaMultipoleForce::CovalentEnd) == (group2%AmoebaMultipoleForce::CovalentEnd));
     }
 private:
     const AmoebaMultipoleForce& force;
@@ -4272,8 +4276,6 @@ void CommonCalcAmoebaMultipoleForceKernel::initialize(const System& system, cons
                 shouldUseAmoebaEspGromacsCachedFieldRecover());
         pmeGrid1.initialize(cc, gridSizeX*gridSizeY*gridSizeZ, 2*elementSize, "pmeGrid1");
         pmeGrid2.initialize(cc, gridSizeX*gridSizeY*gridSizeZ, 2*elementSize, "pmeGrid2");
-        if (useESP)
-            pmeGrid3.initialize(cc, gridSizeX*gridSizeY*gridSizeZ, 2*elementSize, "pmeGrid3");
         if (useFixedPointChargeSpreading()) {
             pmeGridLong.initialize(cc, 2*gridSizeX*gridSizeY*gridSizeZ, sizeof(long long), "pmeGridLong");
             cc.addAutoclearBuffer(pmeGridLong);
@@ -7577,8 +7579,10 @@ void CommonCalcAmoebaMultipoleForceKernel::ensureMultipolesValid(ContextImpl& co
                 }
         }
     }
-    if (!multipolesAreValid)
+    if (!multipolesAreValid) {
+        ContextDeselector deselector(cc);
         context.calcForcesAndEnergy(false, false, context.getIntegrator().getIntegrationForceGroups());
+    }
 }
 
 void CommonCalcAmoebaMultipoleForceKernel::getLabFramePermanentDipoles(ContextImpl& context, vector<Vec3>& dipoles) {

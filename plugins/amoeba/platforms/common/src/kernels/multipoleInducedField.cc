@@ -949,47 +949,47 @@ KERNEL void recordInducedDipolesForDIIS(GLOBAL const mm_long* RESTRICT fixedFiel
 KERNEL void computeDIISMatrixPartials(GLOBAL real* RESTRICT prevErrors, int iteration, int blocksPerElement, GLOBAL real* RESTRICT partials) {
     LOCAL real sumBuffer[512];
     int j = min(iteration, MAX_PREV_DIIS_DIPOLES-1);
-    int i = GROUP_ID/blocksPerElement;
-    int partialIndex = GROUP_ID-i*blocksPerElement;
-    if (i > j)
-        return;
 
-    real sum = 0;
-    int stride = LOCAL_SIZE*blocksPerElement;
-    for (int index = LOCAL_ID + partialIndex*LOCAL_SIZE; index < 3*NUM_ATOMS; index += stride)
-        sum += prevErrors[index+i*3*NUM_ATOMS]*prevErrors[index+j*3*NUM_ATOMS];
-    sumBuffer[LOCAL_ID] = sum;
-    SYNC_THREADS;
-    for (int offset = 1; offset < LOCAL_SIZE; offset *= 2) {
-        if (LOCAL_ID+offset < LOCAL_SIZE && (LOCAL_ID&(2*offset-1)) == 0)
-            sumBuffer[LOCAL_ID] += sumBuffer[LOCAL_ID+offset];
+    // There can be fewer thread blocks than partial sums.
+
+    for (int block = GROUP_ID; block < (j+1)*blocksPerElement; block += NUM_GROUPS) {
+        int i = block/blocksPerElement;
+        int partialIndex = block-i*blocksPerElement;
+        real sum = 0;
+        int stride = LOCAL_SIZE*blocksPerElement;
+        for (int index = LOCAL_ID + partialIndex*LOCAL_SIZE; index < 3*NUM_ATOMS; index += stride)
+            sum += prevErrors[index+i*3*NUM_ATOMS]*prevErrors[index+j*3*NUM_ATOMS];
+        sumBuffer[LOCAL_ID] = sum;
         SYNC_THREADS;
+        for (int offset = 1; offset < LOCAL_SIZE; offset *= 2) {
+            if (LOCAL_ID+offset < LOCAL_SIZE && (LOCAL_ID&(2*offset-1)) == 0)
+                sumBuffer[LOCAL_ID] += sumBuffer[LOCAL_ID+offset];
+            SYNC_THREADS;
+        }
+        if (LOCAL_ID == 0)
+            partials[partialIndex+i*MAX_DIIS_BUILD_BLOCKS_PER_ELEMENT] = sumBuffer[0];
     }
-    if (LOCAL_ID == 0)
-        partials[partialIndex+i*MAX_DIIS_BUILD_BLOCKS_PER_ELEMENT] = sumBuffer[0];
 }
 
 KERNEL void reduceDIISMatrixPartials(GLOBAL const real* RESTRICT partials, int iteration, int blocksPerElement, GLOBAL real* RESTRICT matrix) {
     LOCAL real sumBuffer[64];
     int j = min(iteration, MAX_PREV_DIIS_DIPOLES-1);
-    int i = GROUP_ID;
-    if (i > j)
-        return;
-
-    real sum = 0;
-    for (int partialIndex = LOCAL_ID; partialIndex < blocksPerElement; partialIndex += LOCAL_SIZE)
-        sum += partials[partialIndex+i*MAX_DIIS_BUILD_BLOCKS_PER_ELEMENT];
-    sumBuffer[LOCAL_ID] = sum;
-    SYNC_THREADS;
-    for (int offset = 1; offset < LOCAL_SIZE; offset *= 2) {
-        if (LOCAL_ID+offset < LOCAL_SIZE && (LOCAL_ID&(2*offset-1)) == 0)
-            sumBuffer[LOCAL_ID] += sumBuffer[LOCAL_ID+offset];
+    for (int i = GROUP_ID; i <= j; i += NUM_GROUPS) {
+        real sum = 0;
+        for (int partialIndex = LOCAL_ID; partialIndex < blocksPerElement; partialIndex += LOCAL_SIZE)
+            sum += partials[partialIndex+i*MAX_DIIS_BUILD_BLOCKS_PER_ELEMENT];
+        sumBuffer[LOCAL_ID] = sum;
         SYNC_THREADS;
-    }
-    if (LOCAL_ID == 0) {
-        matrix[i+MAX_PREV_DIIS_DIPOLES*j] = sumBuffer[0];
-        if (i != j)
-            matrix[j+MAX_PREV_DIIS_DIPOLES*i] = sumBuffer[0];
+        for (int offset = 1; offset < LOCAL_SIZE; offset *= 2) {
+            if (LOCAL_ID+offset < LOCAL_SIZE && (LOCAL_ID&(2*offset-1)) == 0)
+                sumBuffer[LOCAL_ID] += sumBuffer[LOCAL_ID+offset];
+            SYNC_THREADS;
+        }
+        if (LOCAL_ID == 0) {
+            matrix[i+MAX_PREV_DIIS_DIPOLES*j] = sumBuffer[0];
+            if (i != j)
+                matrix[j+MAX_PREV_DIIS_DIPOLES*i] = sumBuffer[0];
+        }
     }
 }
 

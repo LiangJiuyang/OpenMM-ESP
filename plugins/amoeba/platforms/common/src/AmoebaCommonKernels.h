@@ -330,7 +330,6 @@ protected:
     ComputeArray polarizationGroupFlags;
     ComputeArray pmeGrid1;
     ComputeArray pmeGrid2;
-    ComputeArray pmeGrid3;
     ComputeArray pmeGridLong;
     ComputeArray pmeBsplineModuliX;
     ComputeArray pmeBsplineModuliY;
