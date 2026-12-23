@@ -373,6 +373,48 @@ static void compareHippoPmeAndEsp(const vector<Vec3>& positions, const Vec3& a, 
         ASSERT_EQUAL_VEC(pmeInduced[i], espInduced[i], inducedTolerance);
 }
 
+static double getRelativeDifference(const vector<Vec3>& values, const vector<Vec3>& reference) {
+    double difference = 0.0, norm = 0.0;
+    for (int i = 0; i < (int) reference.size(); i++) {
+        const Vec3 delta = values[i]-reference[i];
+        difference += delta.dot(delta);
+        norm += reference[i].dot(reference[i]);
+    }
+    return sqrt(difference/norm);
+}
+
+// The exponents of two atom types can differ only by rounding, for example if their units were converted in different ways.
+static void testNearlyEqualDampingExponents() {
+    const vector<Vec3> positions = buildTiledWaterDimerPositions(4, 4, 4, Vec3(0.3, 0.2, 0.2), Vec3(0.55, 0.45, 0.45));
+    vector<Vec3> reference;
+    for (double difference : {0.0, 3e-16, 1e-7, 1e-6, 1e-5}) {
+        System system;
+        HippoNonbondedForce* force = new HippoNonbondedForce();
+        buildWaterSystem(system, positions.size()/3, force);
+        for (int i = 0; i < force->getNumParticles(); i++) {
+            double charge, core, alpha, eps, damping, c6, k, q, pauliAlpha, polarizability;
+            int axis, z, x, y;
+            vector<double> dipole, quadrupole;
+            force->getParticleParameters(i, charge, dipole, quadrupole, core, alpha, eps, damping, c6, k, q, pauliAlpha, polarizability, axis, z, x, y);
+            if ((i/3)%2 == 1)
+                force->setParticleParameters(i, charge, dipole, quadrupole, core, alpha*(1+difference), eps, damping, c6, k, q,
+                        pauliAlpha*(1+difference), polarizability, axis, z, x, y);
+        }
+        system.setDefaultPeriodicBoxVectors(Vec3(2.2, 0, 0), Vec3(0, 1.8, 0), Vec3(0, 0, 1.8));
+        force->setNonbondedMethod(HippoNonbondedForce::PME);
+        force->setCutoffDistance(0.7);
+        force->setSwitchingDistance(0.6);
+        VerletIntegrator integrator(0.001);
+        Context context(system, integrator, platform);
+        context.setPositions(positions);
+        const vector<Vec3> forces = context.getState(State::Forces).getForces();
+        if (difference == 0.0)
+            reference = forces;
+        cout << "HIPPO exponents differ by " << difference << ": relative force difference " << getRelativeDifference(forces, reference) << endl;
+        ASSERT(getRelativeDifference(forces, reference) < 3e-3);
+    }
+}
+
 // The force must be the derivative of the energy where repulsion and charge transfer are switched off.  The damping is weak, so
 // that these interactions are not negligible there.  Particles that are not polarizable must not cause NaN.
 static void testSwitchingFunction() {
@@ -2219,6 +2261,7 @@ int main(int argc, char* argv[]) {
         testWaterBox();
         testChangingParameters();
         testNeutralizingPlasmaCorrection();
+        testNearlyEqualDampingExponents();
         testSwitchingFunction();
         runPlatformTests();
     }

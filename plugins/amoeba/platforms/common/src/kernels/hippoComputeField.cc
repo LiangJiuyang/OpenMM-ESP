@@ -61,11 +61,23 @@ DEVICE void lookupEspScaleBn12(real r, GLOBAL const float4* RESTRICT table,
 #define HIPPO_DAMPING_FUNCTION(name) DEVICE void name
 #endif
 
+// The damping functions for a pair of densities divide by powers of the difference between the exponents.  If its ratio to their
+// mean is smaller than this, use the limit for equal exponents, evaluated at the mean.  Its error is of second order.  In single
+// precision, a larger value would replace more rounding errors, but make the energy less accurate.  Rounding errors mostly cancel
+// in the sum over all pairs.  The error of the limit does not, because it has the same sign for all of them.
+#if defined(USE_MIXED_PRECISION) || defined(USE_DOUBLE_PRECISION)
+#define HIPPO_EQUAL_EXPONENTS 5e-4
+#else
+#define HIPPO_EQUAL_EXPONENTS 1e-2f
+#endif
+
 HIPPO_DAMPING_FUNCTION(computeMutualFieldDampingFactors)(real alphaI, real alphaJ, real r, real* fdamp3, real* fdamp5) {
     // Nearly equal damping exponents cause large cancellation. Promote inputs
     // before products; keep the real parameter buffers and output pointers.
-    const mixed alphaIValue = (mixed) alphaI;
-    const mixed alphaJValue = (mixed) alphaJ;
+    mixed alphaIValue = (mixed) alphaI;
+    mixed alphaJValue = (mixed) alphaJ;
+    if (fabs(alphaIValue-alphaJValue) <= HIPPO_EQUAL_EXPONENTS*0.5f*(alphaIValue+alphaJValue))
+        alphaIValue = alphaJValue = 0.5f*(alphaIValue+alphaJValue);
     const mixed radius = (mixed) r;
 
     mixed arI = alphaIValue*radius;
