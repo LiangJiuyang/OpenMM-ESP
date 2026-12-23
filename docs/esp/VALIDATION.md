@@ -10,20 +10,32 @@ These runs were made on 23 December 2026 with GCC 13.3, CUDA 12.5 and Python 3.1
 - The Reference, CPU and serialization tests and the host scripts of the user guide passed. Three Reference tests compare averages over random numbers and can fail by chance: `TestReferenceDrudeSCFIntegrator`, `TestReferenceMonteCarloFlexibleBarostat` and `TestReferenceQTBIntegrator`.
 - The four [water examples of the paper](../../esp-pol-c5/README.md) ran on an H100 PCIe with the errors given there.
 
+## Review before the release
+
+These checks were made on 23 December 2026 with the changes that resulted from the review.
+
+- All 359 test programs were run on an H100 PCIe, the CUDA programs in all three precisions. 358 passed. `TestCudaCustomIntegrator` failed in mixed precision, because the mean of its random numbers was 3.3 standard deviations from zero and the test allows 3. It passed four times when it was repeated. Other tests that use random numbers can also fail by chance. For example, `TestReferenceMonteCarloAnisotropicBarostat` failed in 6 of 100 runs before the review and in 10 of 100 runs after it.
+- Sixteen CUDA programs passed in single and mixed precision on an A100 SXM4 and on an RTX PRO 6000 Blackwell. The errors of the ESP solvers were the same as on the H100. These runs were made before the last changes of the review. The OpenCL programs of the changed kernels passed on the H100.
+- The forces of HIPPO agree with energy differences in double precision, with ESP as well as with PME. `TestReferenceHippoNonbondedForce` and `TestCudaHippoNonbondedForce` check this for repulsion and charge transfer between the switching distance and the cutoff.
+- For 1,000 random configurations each of AMOEBA and HIPPO water (21,480 atoms), two Contexts with different histories gave the same ESP forces to 7e-6 and 3e-7.
+- At constant energy, the drift and the fluctuations of the total energy were similar with ESP and PME. The runs with 2,685 water atoms were 200 ps long for fixed charges, 25 ps for AMOEBA and 60 ps for HIPPO.
+- At 300 K and 1 bar, the density of TIP3P water was between 0.9843 and 0.9849 g/mL with PME and ESP. The statistical error was 0.0004 g/mL.
+
 ## AMOEBA C5 ESP
 
 `ESPC5Kernel` uses the split and window of the paper's C⁵ results in the integrated solver. These checks were made on 2026-12-22.
 
 - `tools/esp/test_amoeba_c5_coefficients.py` compares the coefficients to the published profile. The window coefficients are identical and the self energies agree to 1e-12.
 - The multipole forces of the paper's protein and water benchmark systems agree with those of the paper's builds to 1.3e-6 and 2.0e-6 (relative RMS, mixed precision). [Comparison](PERFORMANCE_BENCHMARKS.md#amoeba-with-c5-esp)
-- `TestCudaAmoebaEspMultipole` compares forces, induced dipoles and energy to PME at a tolerance of 1e-7. The cases cover mutual, direct and extrapolated polarization, cutoffs of 0.7 and 0.9 nm, and a triclinic box with a net charge. It also compares the forces with and without `DeterministicForces`.
+- `TestCudaAmoebaEspMultipole` compares forces, induced dipoles and energy to PME at a tolerance of 1e-7. The cases cover mutual, direct and extrapolated polarization, cutoffs of 0.7 and 0.9 nm, and a triclinic box with a net charge. It also compares the forces with and without `DeterministicForces`, and checks that they are exactly reproducible with this property.
+- The same program checks for eight tolerances from 1e-3 to 5e-7 that a tighter tolerance does not make the forces of `ESPKernel` less accurate, and that atoms connected only by covalent maps stay together when atoms are reordered.
 - In 10 ps runs of 21,480 water atoms at constant energy (1 fs Verlet steps, mixed precision), the total energy fluctuated by 7e-4 to 1.0e-3 kJ/mol per atom with PME, `ESPKernel` and `ESPC5Kernel`.
 
 ## HIPPO ESP
 
 - `tools/esp/test_hippo_plain_coefficients.py` compares the split and the assignment windows of orders 5, 6 and 7 with stored reference values.
 - `tools/esp/test_hippo_damping.py` compares the damping functions of the shader with 80-digit derivatives. PME and ESP share these functions.
-- `TestCudaHippoNonbondedForce` covers triclinic cells, parameter changes, mesh selection, growing neighbor lists and the [damping settings](HIPPO_P5_PRESETS.md#optional-cuda-damping-policy).
+- `TestCudaHippoNonbondedForce` covers triclinic cells, parameter changes, mesh selection from loose to tight tolerances, growing neighbor lists, damping exponents that differ only by rounding, `DeterministicForces` and the [damping settings](HIPPO_P5_PRESETS.md#optional-cuda-damping-policy).
 - `TestCudaHippoEspDispersion` compares the 1/r⁶ mesh with dispersion PME and with direct lattice sums.
 - The [C³ presets](HIPPO_P5_PRESETS.md) and the [explicit C³ coefficients](HIPPO_C3_S6.md) have their own accuracy checks.
 

@@ -1,6 +1,6 @@
 # Integrated ESP solvers for OpenMM
 
-This guide covers the CUDA solvers built from the [repository root](../../README.md). Run shell commands there unless the example starts with a fresh clone. To reproduce the paper's water examples with its own builds, use the [ESP-POL launcher](../../esp-pol-c5/README.md) and its separate build instructions.
+This guide covers the CUDA solvers built from the [repository root](../../README.md). They are based on the OpenMM development version of 2 June 2026, [commit 5ae1e72a](https://github.com/openmm/openmm/commit/5ae1e72a), which includes the fixes of OpenMM 8.5.1 and 8.5.2. Run shell commands there unless the example starts with a fresh clone. To reproduce the paper's water examples with its own builds, use the [ESP-POL launcher](../../esp-pol-c5/README.md) and its separate build instructions.
 
 [Build and test](#build-and-test) · [AMOEBA and HIPPO](#select-esp) · [HIPPO presets](#hippo-esp-presets) · [Fixed-charge systems](#fixed-charge-coulomb-and-lj-dispersion) · [Benchmarks](#benchmarks)
 
@@ -47,6 +47,7 @@ python tools/esp/test_hippo_p5_coefficients.py
 python tools/esp/test_hippo_presets.py
 python tools/esp/test_hippo_p6_coefficients.py
 python tools/esp/test_hippo_p6_runtime.py
+python tools/esp/test_hippo_pme_profiles.py
 ```
 
 The plain-window reference was generated with GCC 13.3 on x86-64 Linux. Use that environment for the fixture comparison. On macOS arm64, the small trailing coefficients can differ beyond the fixture tolerance. The P6 fast-contraction lookup also differed with Apple Clang 21 on arm64. The same bitwise test passed with GCC 15 on arm64 and Clang 21 targeting x86-64. Both checks run on the host.
@@ -78,7 +79,11 @@ force.setEwaldErrorTolerance(1e-5)
 | `ESPKernel` | 4 to 8, from the tolerance | from the cutoff and tolerance |
 | `ESPC5Kernel` | 5 | at least nine points per cutoff distance at every tolerance |
 
-`ESPC5Kernel` always uses the coefficients made for a tolerance of 1e-5, so a looser tolerance does not make it faster. [Benchmarks](PERFORMANCE_BENCHMARKS.md#amoeba-with-c5-esp) · [Validation](VALIDATION.md#amoeba-c5-esp)
+`ESPC5Kernel` always uses the coefficients made for a tolerance of 1e-5, so a looser tolerance does not make it faster. With a 0.7 nm cutoff and a tolerance of 1e-5, the relative force errors for 2,685 water atoms were 2.5e-5 with `ESPKernel` and 4.3e-5 with `ESPC5Kernel`. For 171,840 water atoms on an H100 PCIe, a step took 12.2 and 17.0 ms. [Benchmarks](PERFORMANCE_BENCHMARKS.md#amoeba-with-c5-esp) · [Validation](VALIDATION.md#amoeba-c5-esp)
+
+The mesh is chosen when the Context is created, from the default box vectors of the `System`. It does not change when a barostat or `setPeriodicBoxVectors()` changes the box, so the accuracy decreases if the box grows. In a test with 3,210 charges and the seven-point fixed-charge windows, box vectors that were 10% longer raised the relative force error from 2.8e-5 to 4.6e-5 with C3 and from 2.3e-5 to 1.1e-4 with C2. At 20% it was 1.6e-4 and 4.8e-4. If the box has grown by more than about 10%, call `system.setDefaultPeriodicBoxVectors()` with its present vectors and create a new Context.
+
+`LocalEnergyMinimizer` and `Simulation.minimizeEnergy()` work with ESP. If forces are too large for the GPU, OpenMM evaluates them on the CPU, and uses PME with the same cutoff and tolerance there.
 
 By default `ESPKernel` chooses its mesh from the cutoff and tolerance. Explicit PME parameters (`setPMEParameters()`, `setDPMEParameters()`, `setAEwald()`, `setPmeGridDimensions()`) cannot be combined with ESP, and `getPMEParametersInContext()` reports alpha = 0. Systems that do not use ESP serialize in the stock OpenMM format.
 
@@ -103,7 +108,7 @@ An explicit [Coulomb C3 / inverse-sixth C3 configuration](HIPPO_C3_S6.md) is ava
 
 Choose the cutoff and tolerance by comparing the resulting forces with a converged reference. In HIPPO, the cutoff also controls short-range terms such as repulsion and charge transfer.
 
-If you create a HIPPO Context yourself in mixed precision, set the CUDA property `HippoDamping` to `Standard`. `Auto` is an alternative for cutoffs up to 0.72 nm. The default `Accurate` evaluates the damping functions in double precision. It is several times slower on GPUs with little FP64 hardware, such as the L40S and the RTX PRO 6000. [Damping settings](HIPPO_P5_PRESETS.md#optional-cuda-damping-policy)
+In mixed precision, the CUDA property `HippoDamping` selects how the damping functions are evaluated. The default `Standard` uses single precision expansions for pairs of water atoms up to 1.5 nm apart, and double precision for all other pairs. `Accurate` uses double precision for all pairs. It gave the same errors, but it is much slower on GPUs with little FP64 hardware, such as the L40S and the RTX PRO 6000. In single precision the property has no effect. The damping functions then have the rounding errors of official OpenMM. With PME and ESP, the relative force error does not go below about 8e-4, however tight the tolerance is. [Damping settings](HIPPO_P5_PRESETS.md#optional-cuda-damping-policy)
 
 ## HIPPO ESP presets
 
@@ -116,16 +121,20 @@ context = create_hippo_esp_context(system, integrator, properties={"DeviceIndex"
 
 OpenMM has no HIPPO force field file. For a first test, `hippo_system(2, 0.7, 1e-5)` in [espbench.py](../../tools/esp/espbench.py) builds a periodic box of 21,480 water atoms.
 
-The factory returns a Context, but `app.Simulation` always creates its own. To use `Simulation`, select the plain window of order seven on the force and pass the damping as a platform property:
+The factory returns a Context, but `app.Simulation` always creates its own. To use `Simulation`, select the plain window of order seven on the force:
 
 ```python
 import openmm
 from openmm import app
 
 force.setReciprocalSpaceKernelType(force.ESPKernel)
+force.setESPParameters(7, 0, 0, 0)
+force.setDispersionESPParameters(0, 0, 0)
 simulation = app.Simulation(topology, system, integrator, openmm.Platform.getPlatformByName("CUDA"),
-                            {"Precision": "mixed", "HippoDamping": "Standard"})
+                            {"Precision": "mixed"})
 ```
+
+The factory changes the force in the `System` to window order five. The coefficients that make this order accurate are loaded only while the factory creates its Context. They are not part of the `System` or its XML file. Any other Context of the same `System` uses the plain five-point window, whose force error was 2.6e-3 instead of 3.1e-4 for 2,685 water atoms. Call the factory again after loading a `System` from XML, or set the order to seven as shown above.
 
 The `accuracy="high"` tier uses a finer profile and defaults to analytic `Accurate` damping. On GPUs with low FP64 throughput, this tier also accepts `properties={"HippoDamping": "Auto"}` for compensated FP32 water damping. [Damping settings and measurements](HIPPO_P5_PRESETS.md#optional-cuda-damping-policy)
 
@@ -450,7 +459,7 @@ comparison and the public-build validation.
 
 ### Benchmark tools
 
-`tools/esp/espbench.py` runs matched-accuracy benchmarks for water boxes of 2,685, 21,480 and 171,840 atoms (`--tiles 1/2/4`). It generates snapshots and converged PME references, scans cutoff and tolerance, and times the force group or complete system. HIPPO runs of this build use the default `Accurate` damping for PME and ESP. On the L40S and the RTX PRO 6000 it is several times slower than `Standard`.
+`tools/esp/espbench.py` runs matched-accuracy benchmarks for water boxes of 2,685, 21,480 and 171,840 atoms (`--tiles 1/2/4`). It generates snapshots and converged PME references, scans cutoff and tolerance, and times the force group or complete system. HIPPO runs of this build use the default `Standard` damping for PME and ESP.
 
 - `tools/esp/select_candidates.py` lists, for each cutoff, the loosest tolerance that meets an accuracy target.
 - `tools/esp/working_points.py` picks the fastest timed candidate that meets the target on the timed system.

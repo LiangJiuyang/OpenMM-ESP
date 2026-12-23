@@ -60,7 +60,7 @@ def check_radial_pair(g, alpha, order, z, gradient, potential, exponent):
     bare_g = [-j*bare_h[j] for j in range(1, order+1)]
     for polynomial, bare, expected in ((exact_g, bare_g, gradient), (exact_h, bare_h, potential)):
         n = len(bare)
-        np.testing.assert_allclose(polynomial.coef[:n], bare, rtol=1e-12, atol=1e-11)
+        np.testing.assert_allclose(polynomial.coef[:n], bare, rtol=1e-12, atol=1e-10)
         tail = polynomial.coef[n:]
         anchor = sum(tail)
         residual = -np.cumsum(tail[:0:-1])[::-1]

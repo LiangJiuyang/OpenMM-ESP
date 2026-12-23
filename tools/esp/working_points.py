@@ -53,8 +53,10 @@ def main():
     if failed:
         print(f"ignored {len(failed)} failed timing row(s): " + ", ".join(f"{m} {c:g} {t:g}" for m, c, t in failed),
               file=sys.stderr)
+    measured_methods = {k[0] for k in [*error, *ms, *failed]}
+    methods = [m for m in ("pme", "esp", "esp-c5") if m in measured_methods]
     for target in (float(t) for t in args.targets.split(",")):
-        for method in ("pme", "esp"):
+        for method in methods:
             ok = [(ms[k], k) for k in ms if k[0] == method and k in error and error[k] <= target]
             if ok:
                 t, (m, cutoff, tol) = min(ok)

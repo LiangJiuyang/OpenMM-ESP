@@ -15,6 +15,13 @@ configurations. The standalone plugin exposes its original presets through
 | `H-171k-P5` | 171,840 | 96³ / 60³ | 180³ / 84³ |
 | `H-1375k-periodic-clone-P5` | 1,374,720 | — | 360³ / 168³ |
 
+A named preset has a fixed mesh. If the box is larger than the one of the preset, the force error grows. It is twice as large in a
+box that is about 14% longer with the PME-accuracy meshes. Creating the Context fails if the mesh is more than 10% coarser than the
+automatic one, which is at a box length of about 6.8 nm for `H-21k-P5` and 13.6 nm for `H-171k-P5`.
+
+The coefficients are not stored in the `System` or its XML file, so call the factory again after loading a `System`.
+[Using the same System without the factory](INTEGRATED.md#hippo-esp-presets)
+
 Select the replica preset by name for the exact 2×2×2 replica. It uses its
 original configuration when accuracy is omitted.
 
@@ -138,7 +145,7 @@ Times are ms/step. Nsight Systems measured GPU kernels over 48 warmed-up steps i
 
 Official PME selected 192³/96³ Coulomb/dispersion grids for the small box and 384³/192³ for the large box. Its FFT time grew from 0.390 to 7.350 ms. C3 used 48³/30³ and 96³/60³, with FFT times of 0.065 and 0.113 ms. In the small box, the prior C3 saved 0.451 ms of reciprocal work but spent 0.362 ms more in real space.
 
-On GPUs of compute capability 12.0, the PME-accuracy tier uses 64 threads per block for the main pair kernel and 128 for the field kernels. The direct dispersion energy and derivative use the same local Hermite polynomial, evaluated in FP32 from the stored FP64 coefficients. In a separate Nsight Compute capture of the 21,480-atom main pair launch, achieved occupancy rose from 9.42% to 14.89%. The number of predicated-on FP64 add, multiply and fused multiply-add thread instructions fell from 31,834,785 to 0.
+The kernels measured here used 64 threads per block for the main pair kernel and 128 for the field kernels on GPUs of compute capability 12.0. The direct dispersion energy and derivative use the same local Hermite polynomial, evaluated in FP32 from the stored FP64 coefficients. In a separate Nsight Compute capture of the 21,480-atom main pair launch, achieved occupancy rose from 9.42% to 14.89%. The number of predicated-on FP64 add, multiply and fused multiply-add thread instructions fell from 31,834,785 to 0.
 
 A separate small-box timing run measured 1.397 ms before tuning, 1.165 ms with the new launch sizes and FP64 Hermite evaluation, and 1.122 ms with both changes.
 
@@ -190,23 +197,26 @@ Across three 20 ps NVE trajectories, maximum absolute total-energy slopes were 1
 ## Optional CUDA damping policy
 
 The integrated build accepts a per-Context CUDA property named `HippoDamping`.
-The PME-accuracy factory selects `Standard` water damping. The CUDA platform
-default for ordinary HIPPO Contexts is `Accurate`, which evaluates the analytic damping functions.
+The default is `Standard`, which evaluates FP32 expansions for pairs of water atoms
+that are 0.078 to 1.5 nm apart. The PME-accuracy factory requires it. `Accurate` evaluates the analytic
+damping functions in FP64 for all pairs, and is the default of the high-accuracy factory.
 `Auto` enables FP32 interval polynomials in CUDA mixed precision when the CUDA
 driver reports an FP32-to-FP64 throughput ratio of at least 16. The policy
 applies to native HIPPO PME and ESP. For other precisions
 and faster-FP64 GPUs, Auto uses the analytic functions.
 
-Contexts created without the factory use `Accurate` unless the property is
-set. On GPUs with little FP64 hardware this choice
-decides the speed, because the damping functions then take most of the time.
+On GPUs with little FP64 hardware this choice
+decides the speed, because the FP64 damping functions take most of the time. These are ms per 1 fs step for PME with 21,480 water
+atoms in a 6.0 nm box and a tolerance of 1e-5, measured on 2026-12-23.
 
-```python
-context = openmm.Context(
-    system, integrator, openmm.Platform.getPlatformByName("CUDA"),
-    {"Precision": "mixed", "HippoDamping": "Standard"},
-)
-```
+| GPU | Cutoff | Official PME | `Standard` | `Accurate` | `Auto` |
+|---|---:|---:|---:|---:|---:|
+| RTX PRO 6000 Blackwell | 0.7 nm | 1.66 | 1.25 | 2.86 | 2.02 |
+| A100 SXM4 | 0.7 nm | 4.89 | 3.21 | 3.32 | 3.32 |
+| H100 PCIe | 0.7 nm | 3.32 | 2.12 | 2.18 | — |
+
+The errors of `Standard` and `Accurate` were nearly the same. For 2,685 water atoms with a 0.9 nm cutoff and the tightest ESP tolerance,
+5e-7, the relative force errors were 1.518e-5 and 1.513e-5.
 
 The factory accepts the property as well.
 

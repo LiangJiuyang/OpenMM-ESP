@@ -10,6 +10,8 @@ https://openmm.org/development
 
 This fork modifies OpenMM 8.5 to add Ewald summation with prolates for
 AMOEBA, HIPPO and fixed-charge systems. The files were modified in 2026.
+It is based on the OpenMM development version of 2 June 2026, commit
+5ae1e72a657463f92ba67bddf92b6f825353904e, which precedes 8.6.0.
 The AMOEBA and HIPPO solvers started from two development versions of
 OpenMM.
 
