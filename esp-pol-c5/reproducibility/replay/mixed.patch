@@ -1,0 +1,594 @@
+diff --git a/plugins/amoeba/platforms/common/src/AmoebaEspPswf.h b/plugins/amoeba/platforms/common/src/AmoebaEspPswf.h
+index 22da1fb..9e0c329 100644
+--- a/plugins/amoeba/platforms/common/src/AmoebaEspPswf.h
++++ b/plugins/amoeba/platforms/common/src/AmoebaEspPswf.h
+@@ -6,8 +6,10 @@
+  * runtime uses only Horner polynomial evaluation.
+  *
+  * Key references:
+- *   - Electric potential summation by fast Fourier transform with prolates,
+- *     L. Lu, K. Bhatt, J. Bhatt, 2025, arXiv:2602.16591
++ *   - Accelerating molecular dynamics simulations using fast Ewald summation
++ *     with prolates, J. Liang et al., 2026, doi:10.1038/s41467-026-73232-8
++ *   - Fast Ewald Summation using Prolate Spheroidal Wave Functions,
++ *     E. Bostrom, A.-K. Tornberg, L. af Klinteberg, 2026, arXiv:2602.16591
+  *   - Xiao, Rokhlin, Yarvin (2001): Prolate spheroidal wave functions,
+  *     quadrature and interpolation
+  */
+@@ -1139,7 +1141,13 @@ struct Prolate0Fun {
+ // Tolerance-to-c lookup table (literal from GROMACS prolc180)
+ // ============================================================================
+ 
++static inline void validate_esp_tolerance(double tol) {
++    if (!std::isfinite(tol) || tol <= 0.0 || tol >= 1.0)
++        throw std::invalid_argument("ESP tolerance must be finite and strictly between 0 and 1.");
++}
++
+ static inline void prolc180(double eps, double& c) {
++    validate_esp_tolerance(eps);
+     static const double cs[] = {
+         0.43368E-16, 0.10048E+01, 0.17298E+01, 0.22271E+01, 0.26382E+01, 0.30035E+01, 0.33409E+01,
+         0.36598E+01, 0.39658E+01, 0.42621E+01, 0.45513E+01, 0.48347E+01, 0.51136E+01, 0.53887E+01,
+@@ -1171,7 +1179,10 @@ static inline void prolc180(double eps, double& c) {
+     double e = eps;
+     if (e < 1.0e-18) e = 1e-18;
+     double d = -log10(e);
+-    int i = static_cast<int>(d * 10 + 0.1);
++    // Very loose tolerances can round to index zero.  Preserve the legacy
++    // entries for normal tolerances, but never read before or after the table.
++    const int count = sizeof(cs)/sizeof(cs[0]);
++    int i = std::max(1, std::min(count, static_cast<int>(d * 10 + 0.1)));
+     c = cs[i - 1];
+ }
+ 
+@@ -1188,6 +1199,7 @@ static inline double get_prolate_c(double tol) {
+ //   tol=1e-6 -> P=7
+ // Keep a floor of 4 so loose tolerances still have enough support.
+ static inline int select_esp_order_from_tolerance(double tol) {
++    validate_esp_tolerance(tol);
+     return std::max(4, (int) std::ceil(-std::log10(tol)) + 1);
+ }
+ 
+@@ -1841,6 +1853,8 @@ static inline double eval_descending_horner_derivative_coeffs(const std::vector<
+ }
+ 
+ static inline EspDirectScales compute_esp_direct_scales_up_to_5(const Prolate0Fun& pfun, double c0, double x) {
++    // f_n = r^(2*n+1) R_n[N], N(r) = (1-phi(r/rc))/r.
++    // These are bare NEAR-field scales, not the far-field scales of phi/r.
+     const double intPsi = pfun.int_eval(x)/c0;
+     const double psi = pfun.eval_val(x);
+     const double dpsi = pfun.eval_derivative(x);
+diff --git a/plugins/amoeba/platforms/common/src/HippoEspPswf.h b/plugins/amoeba/platforms/common/src/HippoEspPswf.h
+index d242005..a3c2f31 100644
+--- a/plugins/amoeba/platforms/common/src/HippoEspPswf.h
++++ b/plugins/amoeba/platforms/common/src/HippoEspPswf.h
+@@ -1143,7 +1143,13 @@ struct Prolate0Fun {
+ // Tolerance-to-c lookup table (literal from GROMACS prolc180)
+ // ============================================================================
+ 
++static inline void validate_esp_tolerance(double tol) {
++    if (!std::isfinite(tol) || tol <= 0.0 || tol >= 1.0)
++        throw std::invalid_argument("ESP tolerance must be finite and strictly between 0 and 1.");
++}
++
+ static inline void prolc180(double eps, double& c) {
++    validate_esp_tolerance(eps);
+     static const double cs[] = {
+         0.43368E-16, 0.10048E+01, 0.17298E+01, 0.22271E+01, 0.26382E+01, 0.30035E+01, 0.33409E+01,
+         0.36598E+01, 0.39658E+01, 0.42621E+01, 0.45513E+01, 0.48347E+01, 0.51136E+01, 0.53887E+01,
+@@ -1175,7 +1181,10 @@ static inline void prolc180(double eps, double& c) {
+     double e = eps;
+     if (e < 1.0e-18) e = 1e-18;
+     double d = -log10(e);
+-    int i = static_cast<int>(d * 10 + 0.1);
++    // Very loose tolerances can round to index zero.  Preserve the legacy
++    // entries for normal tolerances, but never read before or after the table.
++    const int count = sizeof(cs)/sizeof(cs[0]);
++    int i = std::max(1, std::min(count, static_cast<int>(d * 10 + 0.1)));
+     c = cs[i - 1];
+ }
+ 
+@@ -1197,6 +1206,7 @@ static inline double get_prolate_c(double tol) {
+ // 0.0087 kJ/mol/nm at tol 1e-6 against 0.0073 at 3e-6 with the old rule max(4, ceil(-log10 tol) + 1); one or two more
+ // points give 0.0005-0.0012 and a monotonic decrease).  The extra points cost about 2-5% of the HIPPO evaluation time.
+ static inline int select_esp_order_from_tolerance(double tol) {
++    validate_esp_tolerance(tol);
+     const int legacy = std::max(4, (int) std::ceil(-std::log10(tol)) + 1);
+     return std::max(legacy, (int) std::ceil(0.5*get_prolate_c(tol)));
+ }
+@@ -1859,6 +1869,8 @@ static inline double eval_descending_horner_derivative_coeffs(const std::vector<
+ }
+ 
+ static inline EspDirectScales compute_esp_direct_scales_up_to_5(const Prolate0Fun& pfun, double c0, double x) {
++    // f_n = r^(2*n+1) R_n[N], N(r) = (1-phi(r/rc))/r.
++    // These are bare NEAR-field scales, not the far-field scales of phi/r.
+     const double intPsi = pfun.int_eval(x)/c0;
+     const double psi = pfun.eval_val(x);
+     const double dpsi = pfun.eval_derivative(x);
+@@ -2618,6 +2630,7 @@ struct HippoDirectScales {
+ };
+ 
+ static inline HippoDirectScales compute_hippo_direct_scales(const Prolate0Fun& prolate, double integral, double x) {
++    // value[n] is the dimensionless scale of R_n[(1-phi)/r].
+     double derivatives[6] = {
+         1.0-prolate.int_eval(x)/integral,
+         -prolate.eval_val(x)/integral,
+diff --git a/plugins/amoeba/platforms/common/src/EspDispersionSplit.h b/plugins/amoeba/platforms/common/src/EspDispersionSplit.h
+index af7a5a9..ebbfc35 100644
+--- a/plugins/amoeba/platforms/common/src/EspDispersionSplit.h
++++ b/plugins/amoeba/platforms/common/src/EspDispersionSplit.h
+@@ -327,8 +327,13 @@ inline void sici(double x, double& si, double& ci) {
+ // T(a) = int_1^inf s^-4 sinc(a s) ds = I5(a)/a, I_n = int_1^inf sin(a s) s^-n ds, J_n the same with cos, from
+ // I_n = sin a/(n-1) + a J_{n-1}/(n-1), J_n = cos a/(n-1) - a I_{n-1}/(n-1), I_1 = pi/2 - Si(a), J_1 = -Ci(a).
+ inline double inverseQuarticSincTail(double a) {
+-    if (a < 1e-3)
+-        return 1.0/3.0-a*a/6.0;
++    a = std::abs(a);  // The radial Fourier transform is even in the wave number.
++    if (a < 1e-3) {
++        // The algebraic tail contributes a nonanalytic |a|^3 term.  Omitting
++        // it creates an O(1e-10) jump where this branch meets the Si recurrence.
++        const double a2 = a*a;
++        return 1.0/3.0-a2/6.0+M_PI*a*a2/48.0-a2*a2/120.0+a2*a2*a2/15120.0;
++    }
+     double si, ci;
+     sici(a, si, ci);
+     const double sn = sin(a), cs = cos(a);
+diff --git a/plugins/amoeba/platforms/common/src/kernels/hippoComputeField.cc b/plugins/amoeba/platforms/common/src/kernels/hippoComputeField.cc
+index 3fc320c..f62ce11 100644
+--- a/plugins/amoeba/platforms/common/src/kernels/hippoComputeField.cc
++++ b/plugins/amoeba/platforms/common/src/kernels/hippoComputeField.cc
+@@ -58,29 +58,43 @@ DEVICE void lookupEspScaleBn12(real r, GLOBAL const float4* RESTRICT table,
+ #endif
+ 
+ DEVICE void computeMutualFieldDampingFactors(real alphaI, real alphaJ, real r, real* fdamp3, real* fdamp5) {
+-    real arI = alphaI*r;
+-    real arI2 = arI*arI;
+-    real arI3 = arI2*arI;
+-    real expARI = EXP(-arI);
+-    real one = 1;
+-    real seven = 7;
+-    if (alphaI == alphaJ) {
+-        real arI4 = arI3*arI;
+-        real arI5 = arI4*arI;
++    // Nearly equal damping exponents cause large cancellation. Promote inputs
++    // before products; keep the real parameter buffers and output pointers.
++    const mixed alphaIValue = (mixed) alphaI;
++    const mixed alphaJValue = (mixed) alphaJ;
++    const mixed radius = (mixed) r;
++
++    mixed arI = alphaIValue*radius;
++    mixed arI2 = arI*arI;
++    mixed arI3 = arI2*arI;
++#ifdef USE_MIXED_PRECISION
++    mixed expARI = exp(-arI);
++#else
++    mixed expARI = EXP(-arI);
++#endif
++    mixed one = 1;
++    mixed seven = 7;
++    if (alphaIValue == alphaJValue) {
++        mixed arI4 = arI3*arI;
++        mixed arI5 = arI4*arI;
+         *fdamp3 = 1 - (1 + arI + arI2*(one/2) + arI3*(seven/48) + arI4*(one/48))*expARI;
+         *fdamp5 = 1 - (1 + arI + arI2*(one/2) + arI3*(one/6) + arI4*(one/24) + arI5*(one/144))*expARI;
+     }
+     else {
+-        real arJ = alphaJ*r;
+-        real arJ2 = arJ*arJ;
+-        real arJ3 = arJ2*arJ;
+-        real expARJ = EXP(-arJ);
+-        real aI2 = alphaI*alphaI;
+-        real aJ2 = alphaJ*alphaJ;
+-        real A = aJ2/(aJ2-aI2);
+-        real B = aI2/(aI2-aJ2);
+-        real A2expARI = A*A*expARI;
+-        real B2expARJ = B*B*expARJ;
++        mixed arJ = alphaJValue*radius;
++        mixed arJ2 = arJ*arJ;
++        mixed arJ3 = arJ2*arJ;
++#ifdef USE_MIXED_PRECISION
++        mixed expARJ = exp(-arJ);
++#else
++        mixed expARJ = EXP(-arJ);
++#endif
++        mixed aI2 = alphaIValue*alphaIValue;
++        mixed aJ2 = alphaJValue*alphaJValue;
++        mixed A = aJ2/(aJ2-aI2);
++        mixed B = aI2/(aI2-aJ2);
++        mixed A2expARI = A*A*expARI;
++        mixed B2expARJ = B*B*expARJ;
+         *fdamp3 = 1 - (1 + arI + arI2*(one/2))*A2expARI -
+                       (1 + arJ + arJ2*(one/2))*B2expARJ -
+                       (1 + arI)*2*B*A2expARI -
+diff --git a/plugins/amoeba/platforms/common/src/kernels/hippoInteractionHeader.cc b/plugins/amoeba/platforms/common/src/kernels/hippoInteractionHeader.cc
+index 5bfef3d..b8cec82 100644
+--- a/plugins/amoeba/platforms/common/src/kernels/hippoInteractionHeader.cc
++++ b/plugins/amoeba/platforms/common/src/kernels/hippoInteractionHeader.cc
+@@ -98,33 +98,43 @@ DEVICE void computeOverlapDampingFactors(real alphaI, real alphaJ, real r,
+                                   real* fdampI1, real* fdampI3, real* fdampI5, real* fdampI7, real* fdampI9,
+                                   real* fdampJ1, real* fdampJ3, real* fdampJ5, real* fdampJ7, real* fdampJ9,
+                                   real* fdampIJ1, real* fdampIJ3, real* fdampIJ5, real* fdampIJ7, real* fdampIJ9, real* fdampIJ11) {
+-    real arI = alphaI*r;
+-    real arI2 = arI*arI;
+-    real arI3 = arI2*arI;
+-    real arI4 = arI2*arI2;
+-    real arI5 = arI3*arI2;
+-    real arI6 = arI3*arI3;
+-    real expARI = EXP(-arI);
+-    real one = 1;
+-    real two = 2;
+-    real three = 3;
+-    real four = 4;
+-    real five = 5;
+-    real seven = 7;
+-    real eleven = 11;
++    // Nearly equal damping exponents cause large cancellation. Promote inputs
++    // before products; keep the real parameter buffers and output pointers.
++    const mixed alphaIValue = (mixed) alphaI;
++    const mixed alphaJValue = (mixed) alphaJ;
++    const mixed radius = (mixed) r;
++
++    mixed arI = alphaIValue*radius;
++    mixed arI2 = arI*arI;
++    mixed arI3 = arI2*arI;
++    mixed arI4 = arI2*arI2;
++    mixed arI5 = arI3*arI2;
++    mixed arI6 = arI3*arI3;
++#ifdef USE_MIXED_PRECISION
++    mixed expARI = exp(-arI);
++#else
++    mixed expARI = EXP(-arI);
++#endif
++    mixed one = 1;
++    mixed two = 2;
++    mixed three = 3;
++    mixed four = 4;
++    mixed five = 5;
++    mixed seven = 7;
++    mixed eleven = 11;
+     *fdampI1 = 1 - (1 + arI*(one/2))*expARI;
+     *fdampI3 = 1 - (1 + arI + arI2*(one/2))*expARI;
+     *fdampI5 = 1 - (1 + arI + arI2*(one/2) + arI3*(one/6))*expARI;
+     *fdampI7 = 1 - (1 + arI + arI2*(one/2) + arI3*(one/6) + arI4*(one/30))*expARI;
+     *fdampI9 = 1 - (1 + arI + arI2*(one/2) + arI3*(one/6) + arI4*(four/105) + arI5*(one/210))*expARI;
+-    if (alphaI == alphaJ) {
++    if (alphaIValue == alphaJValue) {
+         *fdampJ1 = *fdampI1;
+         *fdampJ3 = *fdampI3;
+         *fdampJ5 = *fdampI5;
+         *fdampJ7 = *fdampI7;
+         *fdampJ9 = *fdampI9;
+-        real arI7 = arI4*arI3;
+-        real arI8 = arI4*arI4;
++        mixed arI7 = arI4*arI3;
++        mixed arI8 = arI4*arI4;
+         *fdampIJ1 = 1 - (1 + arI*(eleven/16) + arI2*(three/16) + arI3*(one/48))*expARI;
+         *fdampIJ3 = 1 - (1 + arI + arI2*(one/2) + arI3*(seven/48) + arI4*(one/48))*expARI;
+         *fdampIJ5 = 1 - (1 + arI + arI2*(one/2) + arI3*(one/6) + arI4*(one/24) + arI5*(one/144))*expARI;
+@@ -133,19 +143,23 @@ DEVICE void computeOverlapDampingFactors(real alphaI, real alphaJ, real r,
+         *fdampIJ11 = 1 - (1 + arI + arI2*(one/2) + arI3*(one/6) + arI4*(one/24) + arI5*(one/120) + arI6*(one/720) + arI7*(one/5040) + arI8*(one/45360))*expARI;
+     }
+     else {
+-        real arJ = alphaJ*r;
+-        real arJ2 = arJ*arJ;
+-        real arJ3 = arJ2*arJ;
+-        real arJ4 = arJ2*arJ2;
+-        real arJ5 = arJ3*arJ2;
+-        real arJ6 = arJ3*arJ3;
+-        real expARJ = EXP(-arJ);
+-        real aI2 = alphaI*alphaI;
+-        real aJ2 = alphaJ*alphaJ;
+-        real A = aJ2/(aJ2-aI2);
+-        real B = aI2/(aI2-aJ2);
+-        real A2expARI = A*A*expARI;
+-        real B2expARJ = B*B*expARJ;
++        mixed arJ = alphaJValue*radius;
++        mixed arJ2 = arJ*arJ;
++        mixed arJ3 = arJ2*arJ;
++        mixed arJ4 = arJ2*arJ2;
++        mixed arJ5 = arJ3*arJ2;
++        mixed arJ6 = arJ3*arJ3;
++#ifdef USE_MIXED_PRECISION
++        mixed expARJ = exp(-arJ);
++#else
++        mixed expARJ = EXP(-arJ);
++#endif
++        mixed aI2 = alphaIValue*alphaIValue;
++        mixed aJ2 = alphaJValue*alphaJValue;
++        mixed A = aJ2/(aJ2-aI2);
++        mixed B = aI2/(aI2-aJ2);
++        mixed A2expARI = A*A*expARI;
++        mixed B2expARJ = B*B*expARJ;
+         *fdampJ1 = 1 - (1 + arJ*(one/2))*expARJ;
+         *fdampJ3 = 1 - (1 + arJ + arJ2*(one/2))*expARJ;
+         *fdampJ5 = 1 - (1 + arJ + arJ2*(one/2) + arJ3*(one/6))*expARJ;
+@@ -177,31 +191,45 @@ DEVICE void computeOverlapDampingFactors(real alphaI, real alphaJ, real r,
+ }
+ 
+ DEVICE void computeDispersionDampingFactors(real alphaI, real alphaJ, real r, real* fdamp, real* ddamp) {
+-    real arI = alphaI*r;
+-    real arI2 = arI*arI;
+-    real arI3 = arI2*arI;
+-    real expARI = EXP(-arI);
+-    real fdamp3, fdamp5;
+-    real one = 1;
+-    real seven = 7;
+-    if (alphaI == alphaJ) {
+-        real arI4 = arI3*arI;
+-        real arI5 = arI4*arI;
++    // Nearly equal damping exponents cause large cancellation. Promote inputs
++    // before products; keep the real parameter buffers and output pointers.
++    const mixed alphaIValue = (mixed) alphaI;
++    const mixed alphaJValue = (mixed) alphaJ;
++    const mixed radius = (mixed) r;
++
++    mixed arI = alphaIValue*radius;
++    mixed arI2 = arI*arI;
++    mixed arI3 = arI2*arI;
++#ifdef USE_MIXED_PRECISION
++    mixed expARI = exp(-arI);
++#else
++    mixed expARI = EXP(-arI);
++#endif
++    mixed fdamp3, fdamp5;
++    mixed one = 1;
++    mixed seven = 7;
++    if (alphaIValue == alphaJValue) {
++        mixed arI4 = arI3*arI;
++        mixed arI5 = arI4*arI;
+         fdamp3 = 1 - (1 + arI + arI2*(one/2) + arI3*(seven/48) + arI4*(one/48))*expARI;
+         fdamp5 = 1 - (1 + arI + arI2*(one/2) + arI3*(one/6) + arI4*(one/24) + arI5*(one/144))*expARI;
+-        *ddamp = alphaI*(arI5 - 3*arI3 - 3*arI2)*expARI*(one/96);
++        *ddamp = alphaIValue*(arI5 - 3*arI3 - 3*arI2)*expARI*(one/96);
+     }
+     else {
+-        real arJ = alphaJ*r;
+-        real arJ2 = arJ*arJ;
+-        real arJ3 = arJ2*arJ;
+-        real expARJ = EXP(-arJ);
+-        real aI2 = alphaI*alphaI;
+-        real aJ2 = alphaJ*alphaJ;
+-        real A = aJ2/(aJ2-aI2);
+-        real B = aI2/(aI2-aJ2);
+-        real A2expARI = A*A*expARI;
+-        real B2expARJ = B*B*expARJ;
++        mixed arJ = alphaJValue*radius;
++        mixed arJ2 = arJ*arJ;
++        mixed arJ3 = arJ2*arJ;
++#ifdef USE_MIXED_PRECISION
++        mixed expARJ = exp(-arJ);
++#else
++        mixed expARJ = EXP(-arJ);
++#endif
++        mixed aI2 = alphaIValue*alphaIValue;
++        mixed aJ2 = alphaJValue*alphaJValue;
++        mixed A = aJ2/(aJ2-aI2);
++        mixed B = aI2/(aI2-aJ2);
++        mixed A2expARI = A*A*expARI;
++        mixed B2expARJ = B*B*expARJ;
+         fdamp3 = 1 - (1 + arI + arI2*(one/2))*A2expARI -
+                      (1 + arJ + arJ2*(one/2))*B2expARJ -
+                      (1 + arI)*2*B*A2expARI -
+@@ -210,40 +238,50 @@ DEVICE void computeDispersionDampingFactors(real alphaI, real alphaJ, real r, re
+                      (1 + arJ + arJ2*(one/2) + arJ3*(one/6))*B2expARJ -
+                      (1 + arI + arI2*(one/3))*2*B*A2expARI -
+                      (1 + arJ + arJ2*(one/3))*2*A*B2expARJ;
+-        *ddamp = (arI2*alphaI*A2expARI*(r*alphaI + 4*B - 1) +
+-                 (arJ2*alphaJ*B2expARJ*(r*alphaJ + 4*A - 1)))*(one/4);
++        *ddamp = (arI2*alphaIValue*A2expARI*(radius*alphaIValue + 4*B - 1) +
++                 (arJ2*alphaJValue*B2expARJ*(radius*alphaJValue + 4*A - 1)))*(one/4);
+     }
+     *fdamp = 1.5f*fdamp5 - 0.5f*fdamp3;
+ }
+ 
+ DEVICE void computeRepulsionDampingFactors(real pauliAlphaI, real pauliAlphaJ, real r,
+             real* fdamp1, real* fdamp3, real* fdamp5, real* fdamp7, real* fdamp9, real* fdamp11) {
+-    real r2 = r*r;
+-    real r3 = r2*r;
+-    real r4 = r2*r2;
+-    real r5 = r3*r2;
+-    real r6 = r3*r3;
+-    real aI2 = 0.5f*pauliAlphaI;
+-    real arI2 = aI2*r;
+-    real expI = EXP(-arI2);
+-    real aI2_2 = aI2*aI2;
+-    real aI2_3 = aI2_2*aI2;
+-    real aI2_4 = aI2_2*aI2_2;
+-    real aI2_5 = aI2_3*aI2_2;
+-    real aI2_6 = aI2_3*aI2_3;
+-    real fexp, fexp1, fexp2, fexp3, fexp4, fexp5, pre;
+-    real one = 1;
+-    real two = 2;
+-    real four = 4;
+-    real eight = 8;
+-    real twelve = 12;
+-    real sixteen = 16;
+-    if (pauliAlphaI == pauliAlphaJ) {
+-        real r7 = r4*r3;
+-        real r8 = r4*r4;
+-        real aI2_7 = aI2_4*aI2_3;
++    // Nearly equal damping exponents cause large cancellation. Promote inputs
++    // before products; keep the real parameter buffers and output pointers.
++    const mixed pauliAlphaIValue = (mixed) pauliAlphaI;
++    const mixed pauliAlphaJValue = (mixed) pauliAlphaJ;
++    const mixed radius = (mixed) r;
++
++    mixed r2 = radius*radius;
++    mixed r3 = r2*radius;
++    mixed r4 = r2*r2;
++    mixed r5 = r3*r2;
++    mixed r6 = r3*r3;
++    mixed aI2 = 0.5f*pauliAlphaIValue;
++    mixed arI2 = aI2*radius;
++#ifdef USE_MIXED_PRECISION
++    mixed expI = exp(-arI2);
++#else
++    mixed expI = EXP(-arI2);
++#endif
++    mixed aI2_2 = aI2*aI2;
++    mixed aI2_3 = aI2_2*aI2;
++    mixed aI2_4 = aI2_2*aI2_2;
++    mixed aI2_5 = aI2_3*aI2_2;
++    mixed aI2_6 = aI2_3*aI2_3;
++    mixed fexp, fexp1, fexp2, fexp3, fexp4, fexp5, pre;
++    mixed one = 1;
++    mixed two = 2;
++    mixed four = 4;
++    mixed eight = 8;
++    mixed twelve = 12;
++    mixed sixteen = 16;
++    if (pauliAlphaIValue == pauliAlphaJValue) {
++        mixed r7 = r4*r3;
++        mixed r8 = r4*r4;
++        mixed aI2_7 = aI2_4*aI2_3;
+         pre = 128;
+-        fexp = (r + aI2*r2 + aI2_2*r3*(one/3))*expI;
++        fexp = (radius + aI2*r2 + aI2_2*r3*(one/3))*expI;
+         fexp1 = (aI2_2*r3 + aI2_3*r4)*expI*(one/3);
+         fexp2 = aI2_4*expI*r5*(one/9);
+         fexp3 = aI2_5*expI*r6*(one/45);
+@@ -251,31 +289,35 @@ DEVICE void computeRepulsionDampingFactors(real pauliAlphaI, real pauliAlphaJ, r
+         fexp5 = (aI2_5*r6 + aI2_6*r7 + aI2_7*r8*(one/3))*expI*(one/945);
+     }
+     else {
+-        real aJ2 = 0.5f*pauliAlphaJ;
+-        real arJ2 = aJ2*r;
+-        real expJ = EXP(-arJ2);
+-        real aJ2_2 = aJ2*aJ2;
+-        real aJ2_3 = aJ2_2*aJ2;
+-        real aJ2_4 = aJ2_2*aJ2_2;
+-        real aJ2_5 = aJ2_3*aJ2_2;
+-        real scale = 1/(aI2_2-aJ2_2);
+-        real aI2aJ2expI = aI2*aJ2*expI;
+-        real aI2aJ2expJ = aI2*aJ2*expJ;
++        mixed aJ2 = 0.5f*pauliAlphaJValue;
++        mixed arJ2 = aJ2*radius;
++#ifdef USE_MIXED_PRECISION
++        mixed expJ = exp(-arJ2);
++#else
++        mixed expJ = EXP(-arJ2);
++#endif
++        mixed aJ2_2 = aJ2*aJ2;
++        mixed aJ2_3 = aJ2_2*aJ2;
++        mixed aJ2_4 = aJ2_2*aJ2_2;
++        mixed aJ2_5 = aJ2_3*aJ2_2;
++        mixed scale = 1/(aI2_2-aJ2_2);
++        mixed aI2aJ2expI = aI2*aJ2*expI;
++        mixed aI2aJ2expJ = aI2*aJ2*expJ;
+         pre = 8192*aI2_3*aJ2_3*(scale*scale*scale*scale);
+-        real tmp = 4*aI2*aJ2*scale;
++        mixed tmp = 4*aI2*aJ2*scale;
+         fexp = (arI2-tmp)*expJ + (arJ2+tmp)*expI;
+-        fexp1 = (r2 - (4*aJ2*r + 4)*scale)*aI2aJ2expJ +
+-                (r2 + (4*aI2*r + 4)*scale)*aI2aJ2expI;
+-        fexp2 = (r2*(one/3) + aJ2*r3*(one/3) - ((four/3)*aJ2_2*r2 + 4*aJ2*r + 4)*scale)*aI2aJ2expJ +
+-                (r2*(one/3) + aI2*r3*(one/3) + ((four/3)*aI2_2*r2 + 4*aI2*r + 4)*scale)*aI2aJ2expI;
+-        fexp3 = (aJ2_2*r4*(one/15) + aJ2*r3*(one/5) + r2*(one/5) - ((four/15)*aJ2_3*r3 + (eight/5)*aJ2_2*r2 + 4*aJ2*r + 4)*scale)*aI2aJ2expJ +
+-                (aI2_2*r4*(one/15) + aI2*r3*(one/5) + r2*(one/5) + ((four/15)*aI2_3*r3 + (eight/5)*aI2_2*r2 + 4*aI2*r + 4)*scale)*aI2aJ2expI;
+-        fexp4 = (aJ2_3*r5*(one/105) + (two/35)*aJ2_2*r4 + aJ2*r3*(one/7) + r2*(one/7) - ((four/105)*aJ2_4*r4 + (eight/21)*aJ2_3*r3 + (twelve/7)*aJ2_2*r2 + 4*aJ2*r + 4)*scale)*aI2aJ2expJ +
+-                (aI2_3*r5*(one/105) + (two/35)*aI2_2*r4 + aI2*r3*(one/7) + r2*(one/7) + ((four/105)*aI2_4*r4 + (eight/21)*aI2_3*r3 + (twelve/7)*aI2_2*r2 + 4*aI2*r + 4)*scale)*aI2aJ2expI;
+-        fexp5 = (aJ2_4*r6*(one/945) + (two/189)*aJ2_3*r5 + aJ2_2*r4*(one/21) + aJ2*r3*(one/9) + r2*(one/9) - ((four/945)*aJ2_5*r5 + (four/63)*aJ2_4*r4 + (four/9)*aJ2_3*r3 + (sixteen/9)*aJ2_2*r2 + 4*aJ2*r + 4)*scale)*aI2aJ2expJ +
+-                (aI2_4*r6*(one/945) + (two/189)*aI2_3*r5 + aI2_2*r4*(one/21) + aI2*r3*(one/9) + r2*(one/9) + ((four/945)*aI2_5*r5 + (four/63)*aI2_4*r4 + (four/9)*aI2_3*r3 + (sixteen/9)*aI2_2*r2 + 4*aI2*r + 4)*scale)*aI2aJ2expI;
++        fexp1 = (r2 - (4*aJ2*radius + 4)*scale)*aI2aJ2expJ +
++                (r2 + (4*aI2*radius + 4)*scale)*aI2aJ2expI;
++        fexp2 = (r2*(one/3) + aJ2*r3*(one/3) - ((four/3)*aJ2_2*r2 + 4*aJ2*radius + 4)*scale)*aI2aJ2expJ +
++                (r2*(one/3) + aI2*r3*(one/3) + ((four/3)*aI2_2*r2 + 4*aI2*radius + 4)*scale)*aI2aJ2expI;
++        fexp3 = (aJ2_2*r4*(one/15) + aJ2*r3*(one/5) + r2*(one/5) - ((four/15)*aJ2_3*r3 + (eight/5)*aJ2_2*r2 + 4*aJ2*radius + 4)*scale)*aI2aJ2expJ +
++                (aI2_2*r4*(one/15) + aI2*r3*(one/5) + r2*(one/5) + ((four/15)*aI2_3*r3 + (eight/5)*aI2_2*r2 + 4*aI2*radius + 4)*scale)*aI2aJ2expI;
++        fexp4 = (aJ2_3*r5*(one/105) + (two/35)*aJ2_2*r4 + aJ2*r3*(one/7) + r2*(one/7) - ((four/105)*aJ2_4*r4 + (eight/21)*aJ2_3*r3 + (twelve/7)*aJ2_2*r2 + 4*aJ2*radius + 4)*scale)*aI2aJ2expJ +
++                (aI2_3*r5*(one/105) + (two/35)*aI2_2*r4 + aI2*r3*(one/7) + r2*(one/7) + ((four/105)*aI2_4*r4 + (eight/21)*aI2_3*r3 + (twelve/7)*aI2_2*r2 + 4*aI2*radius + 4)*scale)*aI2aJ2expI;
++        fexp5 = (aJ2_4*r6*(one/945) + (two/189)*aJ2_3*r5 + aJ2_2*r4*(one/21) + aJ2*r3*(one/9) + r2*(one/9) - ((four/945)*aJ2_5*r5 + (four/63)*aJ2_4*r4 + (four/9)*aJ2_3*r3 + (sixteen/9)*aJ2_2*r2 + 4*aJ2*radius + 4)*scale)*aI2aJ2expJ +
++                (aI2_4*r6*(one/945) + (two/189)*aI2_3*r5 + aI2_2*r4*(one/21) + aI2*r3*(one/9) + r2*(one/9) + ((four/945)*aI2_5*r5 + (four/63)*aI2_4*r4 + (four/9)*aI2_3*r3 + (sixteen/9)*aI2_2*r2 + 4*aI2*radius + 4)*scale)*aI2aJ2expI;
+     }
+-    fexp = fexp/r;
++    fexp = fexp/radius;
+     fexp1 = fexp1/r3;
+     fexp2 = 3*fexp2/r5;
+     fexp3 = 15*fexp3/(r5*r2);
+diff --git a/plugins/amoeba/platforms/cuda/tests/TestCudaEspPswfTables.cpp b/plugins/amoeba/platforms/cuda/tests/TestCudaEspPswfTables.cpp
+index 30c678c..100d489 100644
+--- a/plugins/amoeba/platforms/cuda/tests/TestCudaEspPswfTables.cpp
++++ b/plugins/amoeba/platforms/cuda/tests/TestCudaEspPswfTables.cpp
+@@ -221,6 +221,39 @@ void testTablesMatchReference() {
+     ASSERT_EQUAL(0, mismatches);
+ }
+ 
++void testToleranceValidation() {
++    const double invalid[] = {0.0, -1e-4, 1.0, 2.0,
++        numeric_limits<double>::infinity(), -numeric_limits<double>::infinity(),
++        numeric_limits<double>::quiet_NaN()};
++    auto rejects = [](auto function, double tolerance) {
++        bool threw = false;
++        try {
++            function(tolerance);
++        }
++        catch (const invalid_argument&) {
++            threw = true;
++        }
++        ASSERT(threw);
++    };
++    for (double tolerance : invalid) {
++        rejects(pswf::get_prolate_c, tolerance);
++        rejects(hippopswf::get_prolate_c, tolerance);
++        rejects(pswf::select_amoeba_esp_order_from_tolerance, tolerance);
++        rejects(hippopswf::select_amoeba_esp_order_from_tolerance, tolerance);
++    }
++    // 0.9 previously rounded to index -1.  The helper must stay in bounds
++    // even outside the precision range used by the production HIPPO backend.
++    for (double tolerance : {0.9, 0.1, 1e-3, 1e-6, 1e-18, 1e-100}) {
++        const double amoeba = pswf::get_prolate_c(tolerance);
++        const double hippo = hippopswf::get_prolate_c(tolerance);
++        ASSERT(isfinite(amoeba) && amoeba > 0);
++        ASSERT_EQUAL(amoeba, hippo);
++    }
++    ASSERT_EQUAL(pswf::get_prolate_c(1e-18), pswf::get_prolate_c(1e-100));
++    ASSERT_EQUAL_TOL(9.5392, pswf::get_prolate_c(1e-3), 1e-14);
++    ASSERT_EQUAL_TOL(16.894, pswf::get_prolate_c(1e-6), 1e-14);
++}
++
+ // The tapered HIPPO window (the default, taper 2): the fitted window and its first derivative vanish at the support
+ // ends, and the inverse moduli from quadrature match the Fourier transform of the fitted polynomials themselves.
+ void testTaperedHippoWindow() {
+@@ -274,6 +307,7 @@ int main(int argc, char* argv[]) {
+             printReference();
+             return 0;
+         }
++        testToleranceValidation();
+         testTablesMatchReference();
+         testTaperedHippoWindow();
+     }
+diff --git a/plugins/amoeba/platforms/cuda/tests/TestCudaEspDispersionSplit.cpp b/plugins/amoeba/platforms/cuda/tests/TestCudaEspDispersionSplit.cpp
+index 4de653f..b7f08dc 100644
+--- a/plugins/amoeba/platforms/cuda/tests/TestCudaEspDispersionSplit.cpp
++++ b/plugins/amoeba/platforms/cuda/tests/TestCudaEspDispersionSplit.cpp
+@@ -95,12 +95,30 @@ static void testPeriodicMultiplier() {
+     ASSERT_EQUAL(0.0f, tab.values.back());
+ }
+ 
++static void testSmallWaveNumberTail() {
++    // Independent high-precision values from the convergent small-a series,
++    // including the |a|^3 contribution of the algebraic r^-6 tail.
++    const double a[] = {1e-5, 5e-4, 9.99e-4, 1.001e-3};
++    const double expected[] = {
++        0.333333333316666732116430283120692534,
++        0.333333291674847376702057786624631880,
++        0.333333167065078726976461399533793587,
++        0.333333166398804692855660611241606472
++    };
++    ASSERT_EQUAL(1.0/3.0, EspDispersion::detail::inverseQuarticSincTail(0.0));
++    for (int i = 0; i < 4; i++) {
++        ASSERT_EQUAL_TOL(expected[i], EspDispersion::detail::inverseQuarticSincTail(a[i]), 1e-14);
++        ASSERT_EQUAL_TOL(expected[i], EspDispersion::detail::inverseQuarticSincTail(-a[i]), 1e-14);
++    }
++}
++
+ int main() {
+     try {
+         testAgainstTorchEsp();
+         testG6();
+         testTable();
+         testPeriodicMultiplier();
++        testSmallWaveNumberTail();
+     }
+     catch (const exception& e) {
+         cout << "exception: " << e.what() << endl;

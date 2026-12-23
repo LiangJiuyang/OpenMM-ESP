@@ -1,0 +1,32 @@
+// Compiles actual legacy and narrowed device helpers on the CPU.
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstring>
+#include <fstream>
+#include <iostream>
+#include <limits>
+#include <vector>
+#define DEVICE inline
+#define GLOBAL
+#define RESTRICT __restrict__
+#define ESP_REAL_NUM_TABLE_POINTS 4096
+#define ESP_REAL_INV_DX INV_DX_VALUE
+using real=float;using std::min;using std::floor;
+struct float4{float x,y,z,w;};struct float2{float x,y;};
+OLD_SHADER
+NEW_SHADER
+static std::uint32_t bits(float f){std::uint32_t b;std::memcpy(&b,&f,4);return b;}
+int main(int argc,char**argv){
+ if(argc!=2)return 2;
+ std::vector<float4>a(4100);std::ifstream input(argv[1],std::ios::binary);input.read(reinterpret_cast<char*>(a.data()),a.size()*sizeof(float4));if(!input)return 3;
+ std::vector<float2>b(a.size());for(size_t i=0;i<a.size();i++)b[i]={a[i].y,a[i].z};
+ size_t checked=0;
+ auto compare=[&](float r){float x=0,y=0,u=0,v=0;legacyLookup(r,a.data(),&x,&y);narrowLookup(r,b.data(),&u,&v);++checked;return bits(x)==bits(u)&&bits(y)==bits(v);};
+ for(int i=0;i<=4096;i++)for(double phase:{0.,.125,.5,.875}){
+  float r=(float)((i+phase)*(.7/4096));
+  if(!compare(r)||!compare(std::nextafter(r,0.f))||!compare(std::nextafter(r,std::numeric_limits<float>::infinity())))return 4;
+ }
+ for(float r:{-1.f,-0.f,0.f,.7f,std::numeric_limits<float>::quiet_NaN()})if(!compare(r))return 5;
+ std::cout<<checked<<" actual shader lookup inputs bit-identical\n";
+}

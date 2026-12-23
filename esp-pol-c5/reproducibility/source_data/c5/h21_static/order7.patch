@@ -1,0 +1,11 @@
+--- a/plugins/amoeba/platforms/common/src/AmoebaCommonKernels.h
++++ b/plugins/amoeba/platforms/common/src/AmoebaCommonKernels.h
+@@ -767,7 +767,7 @@
+     ComputeKernel espCopyPhiToExtrapolatedKernel, espComputeFixedFieldKernel;
+     ComputeKernel dpmeGridIndexKernel, dpmeSpreadChargeKernel, dpmeFinishSpreadChargeKernel, dpmeEvalEnergyKernel, dpmeConvolutionKernel, dpmeInterpolateForceKernel;
+     ComputeKernel initExtrapolatedKernel, iterateExtrapolatedKernel, computeExtrapolatedKernel, polarizationEnergyKernel;
+-    static const int PmeOrder = 5;
++    static const int PmeOrder = 7;
+ };
+ 
+ } // namespace OpenMM

@@ -1,0 +1,109 @@
+/* -------------------------------------------------------------------------- *
+ *                                   OpenMM                                   *
+ * -------------------------------------------------------------------------- *
+ * This is part of the OpenMM molecular simulation toolkit.                   *
+ * See https://openmm.org/development.                                        *
+ *                                                                            *
+ * Portions copyright (c) 2021 Stanford University and the Authors.           *
+ * Authors: Peter Eastman                                                     *
+ * Contributors:                                                              *
+ *                                                                            *
+ * Permission is hereby granted, free of charge, to any person obtaining a    *
+ * copy of this software and associated documentation files (the "Software"), *
+ * to deal in the Software without restriction, including without limitation  *
+ * the rights to use, copy, modify, merge, publish, distribute, sublicense,   *
+ * and/or sell copies of the Software, and to permit persons to whom the      *
+ * Software is furnished to do so, subject to the following conditions:       *
+ *                                                                            *
+ * The above copyright notice and this permission notice shall be included in *
+ * all copies or substantial portions of the Software.                        *
+ *                                                                            *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR *
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,   *
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL    *
+ * THE AUTHORS, CONTRIBUTORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,    *
+ * DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR      *
+ * OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE  *
+ * USE OR OTHER DEALINGS IN THE SOFTWARE.                                     *
+ * -------------------------------------------------------------------------- */
+
+#include "CudaAmoebaTests.h"
+#include "TestHippoNonbondedForce.h"
+#include <algorithm>
+#include <cmath>
+
+
+// Geometry and induced-field caches must refresh after positions change. Compare
+// an existing Context against an independently created Context at every frame.
+static void testHippoEspCacheRefresh() {
+    const Vec3 boxX(2.4, 0, 0), boxY(0.17, 2.2, 0), boxZ(0.09, 0.13, 2.1);
+    const vector<vector<double> > coefficientSets = {
+        {1.0}, {0.042, 0.635, 0.414}, {0.0, -0.3, 0.0, 1.3}
+    };
+    const bool dbl = platform.getPropertyDefaultValue("Precision") == "double";
+    const double limit = dbl ? 1e-10 : 5e-6;
+    for (const vector<double>& coefficients : coefficientSets) {
+        System system;
+        HippoNonbondedForce* force = new HippoNonbondedForce();
+        buildWaterSystem(system, 2, force);
+        system.setDefaultPeriodicBoxVectors(boxX, boxY, boxZ);
+        force->setNonbondedMethod(HippoNonbondedForce::PME);
+        force->setReciprocalSpaceKernelType(HippoNonbondedForce::ESPKernel);
+        force->setExtrapolationCoefficients(coefficients);
+        force->setCutoffDistance(0.7);
+        force->setSwitchingDistance(0.6);
+        force->setEwaldErrorTolerance(5e-5);
+        VerletIntegrator integrator(0.001);
+        Context reused(system, integrator, platform);
+        vector<Vec3> positions = getWaterDimerPositions();
+        // Keep float coordinates in the primary cell: OpenMM's first reorder
+        // wraps molecules, while subsequent setPositions calls can skip it.
+        // Different wrapping paths introduce float roundoff unrelated to this
+        // cache test. Float boundary rounding has its own regression below.
+        for (Vec3& position : positions)
+            position += Vec3(1, 1, 1);
+        for (int frame = 0; frame < 3; frame++) {
+            for (int i = 0; i < (int) positions.size(); i++)
+                positions[i] += (i < 3 ? Vec3(0.027, 0.011, -0.018) : Vec3(-0.013, 0.019, 0.021));
+            if (frame == 2 && dbl)
+                for (int i = 0; i < 3; i++)
+                    positions[i] += boxX*2-boxY*3;
+            reused.setPositions(positions);
+            State actual = reused.getState(State::Energy | State::Forces);
+            vector<Vec3> actualDipoles;
+            force->getInducedDipoles(reused, actualDipoles);
+            VerletIntegrator freshIntegrator(0.001);
+            Context fresh(system, freshIntegrator, platform);
+            // Use the coordinates actually represented by the reused Context,
+            // including its periodic-image/float conversion, as the reference.
+            State represented = reused.getState(State::Positions);
+            fresh.setPositions(represented.getPositions());
+            State expected = fresh.getState(State::Energy | State::Forces);
+            vector<Vec3> expectedDipoles;
+            force->getInducedDipoles(fresh, expectedDipoles);
+            const double e = abs(actual.getPotentialEnergy()-expected.getPotentialEnergy())/
+                    max(abs(expected.getPotentialEnergy()), 1.0);
+            double df2=0, f2=0, dd2=0, d2=0;
+            for (int i = 0; i < (int) positions.size(); i++) {
+                Vec3 df = actual.getForces()[i]-expected.getForces()[i];
+                Vec3 dd = actualDipoles[i]-expectedDipoles[i];
+                df2 += df.dot(df);
+                f2 += expected.getForces()[i].dot(expected.getForces()[i]);
+                dd2 += dd.dot(dd);
+                d2 += expectedDipoles[i].dot(expectedDipoles[i]);
+            }
+            const double f = sqrt(df2/max(f2, 1e-30));
+            const double d = sqrt(dd2/max(d2, 1e-30));
+            cout << "HIPPO cache refresh, coefficients " << coefficients.size()
+                 << " frame " << frame << ": energy " << e << " force " << f << " dipole " << d << endl;
+            ASSERT(e < limit);
+            ASSERT(f < limit);
+            ASSERT(d < limit);
+        }
+    }
+}
+
+void runPlatformTests() {
+    testHippoEspCacheRefresh();
+    runHippoEspTests();
+}

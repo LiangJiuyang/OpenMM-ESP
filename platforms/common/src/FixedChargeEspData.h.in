@@ -1,0 +1,37 @@
+// Mesh coefficients are degree-major.
+namespace FixedChargeEsp {
+static const double c2Charge[] = {@c2_far_h_cheb@};
+static const double c2Dispersion[] = {@c2_h6_cheb@};
+static const double c2Fourier[] = {@c2_split_cheb@};
+static const double c2Window[] = {@c2_spread@};
+static const double c2DispersionFourier[] = {@c2_fourier_values@};
+static const double c3Charge[] = {@c3_far_h_cheb@};
+static const double c3Dispersion[] = {@d6_h6_cheb@};
+static const double c3Fourier[] = {@c3_split_cheb@};
+static const double c3Window[] = {@c3_spread@};
+static const double c3DispersionFourier[] = {@d6_fourier_values@};
+
+static const double c2Window5[] = {@p5_c2_window@};
+static const double c3Window5[] = {@p5_c3_window@};
+
+static const double c2DirectAlpha = @direct_c2_alpha@;
+static const double c2ChargeGradient[] = {@direct_c2_charge@};
+static const double c2DispersionGradient[] = {@direct_c2_dispersion@};
+static const double c2PairBeta = @direct_c2_pair_beta@;
+static const double c2ChargePairGradient[] = {@direct_c2_charge_pair_gradient@};
+static const double c2ChargeOffset[] = {@direct_c2_charge_value_offset@};
+static const double c2ChargeScale[] = {@direct_c2_charge_value_scale@};
+static const double c2DispersionPairGradient[] = {@direct_c2_dispersion_pair_gradient@};
+static const double c2DispersionOffset[] = {@direct_c2_dispersion_value_offset@};
+static const double c2DispersionScale[] = {@direct_c2_dispersion_value_scale@};
+static const double c3DirectAlpha = @direct_c3_alpha@;
+static const double c3ChargeGradient[] = {@direct_c3_charge@};
+static const double c3DispersionGradient[] = {@direct_c3_dispersion@};
+static const double c3PairBeta = @direct_c3_pair_beta@;
+static const double c3ChargePairGradient[] = {@direct_c3_charge_pair_gradient@};
+static const double c3ChargeOffset[] = {@direct_c3_charge_value_offset@};
+static const double c3ChargeScale[] = {@direct_c3_charge_value_scale@};
+static const double c3DispersionPairGradient[] = {@direct_c3_dispersion_pair_gradient@};
+static const double c3DispersionOffset[] = {@direct_c3_dispersion_value_offset@};
+static const double c3DispersionScale[] = {@direct_c3_dispersion_value_scale@};
+}

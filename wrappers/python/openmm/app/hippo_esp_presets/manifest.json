@@ -1,0 +1,259 @@
+{
+  "schema_version": 1,
+  "description": "HIPPO ESP C3/S6 presets. The automatic benchmark presets use P5 and a quartic Coulomb window.",
+  "shared_settings": {
+    "platform": "CUDA",
+    "precision": "mixed",
+    "single_device": true,
+    "cutoff_nm": 0.7,
+    "switching_distance_nm": 0.6,
+    "ewald_error_tolerance": 1e-05,
+    "extrapolation_coefficients": [
+      0.042,
+      0.635,
+      0.414
+    ],
+    "coulomb_c_s": 14.471,
+    "coulomb_c_w": 14.471,
+    "scalar_smoothness": 3,
+    "window_endpoint_order": 3,
+    "additional_taper": false,
+    "coulomb_near": "H7 Hermite scalar-derived radial pack",
+    "coulomb_h7_degree": 7,
+    "coulomb_subcells": 256,
+    "coulomb_polynomial_orders": [
+      8,
+      7,
+      6,
+      5
+    ],
+    "coulomb_far_h_degree": 16,
+    "dispersion_evaluator": "hermite",
+    "cache_policy": "equal",
+    "narrow": true,
+    "benchmark": {
+      "dt_fs": 1,
+      "rigid_water": true,
+      "warmup_steps": 1000,
+      "timed_steps": 5000,
+      "repeats": 1,
+      "hardware": "NVIDIA H100 PCIe",
+      "scope": "historical integrated build; caller integrator is unchanged"
+    }
+  },
+  "presets": {
+    "H-21k": {
+      "particles": 21480,
+      "coulomb_order": 6,
+      "coulomb_mesh": 42,
+      "dispersion_order": 5,
+      "dispersion_mesh": 42,
+      "dispersion_c_w": 8.0,
+      "subcells": 256,
+      "cache_policy": "equal",
+      "narrow": true,
+      "coulomb": {
+        "file": "coulomb-H21-P6.txt",
+        "sha256": "7e2fd5cf0c9b293d13cb20146a6ee85ec87a9d5b719369d0ef907b3ed5e53f26"
+      },
+      "dispersion": {
+        "file": "dispersion-H21-P5.txt",
+        "sha256": "c00a92eab01d8dc98c94e9fc5c78dd57aca3a2d758df2ce5b296bc2bece66616"
+      },
+      "timing": {
+        "ms_per_step": 3.841926609,
+        "warmup_steps": 1000,
+        "timed_steps": 5000,
+        "repeats": 1
+      },
+      "calibration_max_rrms": {
+        "total_force": 0.00014647890110155371,
+        "affected_force": 0.0001464788522984316,
+        "induced_dipoles": 6.0600545267714785e-05
+      }
+    },
+    "H-171k": {
+      "particles": 171840,
+      "coulomb_order": 6,
+      "coulomb_mesh": 81,
+      "dispersion_order": 6,
+      "dispersion_mesh": 80,
+      "dispersion_c_w": 9.14819279331136,
+      "subcells": 256,
+      "cache_policy": "equal",
+      "narrow": true,
+      "coulomb": {
+        "file": "coulomb-H171-P6.txt",
+        "sha256": "0717fc6b3a964aa840e5199a4bcdbf20587301ed031b68cf64bbaf234659016d"
+      },
+      "dispersion": {
+        "file": "dispersion-H171-P6.txt",
+        "sha256": "43f2c47ab4e78265ec5c440608d0eb0edd701c6f44dd5da01ed3c164df9d3180"
+      },
+      "timing": {
+        "ms_per_step": 16.1955877386,
+        "warmup_steps": 1000,
+        "timed_steps": 5000,
+        "repeats": 1
+      },
+      "calibration_max_rrms": {
+        "total_force": 0.00017936030045734872,
+        "affected_force": 0.00017936014720854688,
+        "induced_dipoles": 7.833218176267155e-05
+      }
+    },
+    "H-21k-P5": {
+      "particles": 21480,
+      "coulomb_order": 5,
+      "coulomb_mesh": 90,
+      "dispersion_order": 5,
+      "dispersion_mesh": 42,
+      "coulomb_c_s": 14.471,
+      "coulomb_c_w": 12.432,
+      "reciprocal_q_cut": 18,
+      "subcells": 256,
+      "coulomb_window_degree": 4,
+      "coulomb_radial_intervals": 4096,
+      "dispersion_c_w": 8.0,
+      "dispersion_window_degree": 10,
+      "dispersion_spreading": "z-lanes",
+      "heldout_frames": 5,
+      "measured_force_target": 0.0001,
+      "measured_dipole_target": 0.0001,
+      "heldout_max_rrms": {
+        "total_force": 9.635638655717204e-05,
+        "affected_force": 9.635779594909637e-05,
+        "induced_dipoles": 2.7703202888974917e-05
+      },
+      "whole_system_target_met": true,
+      "coulomb": {
+        "file": "coulomb-H21-P5.txt",
+        "sha256": "c2ea2edff72eb2e8f1ddb349a92f74502cf0ccff7c2e3ed5cb6e7f5f13161c1d"
+      },
+      "dispersion": {
+        "file": "dispersion-H21-quartic-preset.txt",
+        "sha256": "c00a92eab01d8dc98c94e9fc5c78dd57aca3a2d758df2ce5b296bc2bece66616"
+      }
+    },
+    "H-171k-P5": {
+      "particles": 171840,
+      "coulomb_order": 5,
+      "coulomb_mesh": 180,
+      "dispersion_order": 5,
+      "dispersion_mesh": 84,
+      "coulomb_c_s": 14.471,
+      "coulomb_c_w": 12.432,
+      "reciprocal_q_cut": 18,
+      "subcells": 256,
+      "coulomb_window_degree": 4,
+      "coulomb_radial_intervals": 4096,
+      "dispersion_c_w": 8.0,
+      "dispersion_window_degree": 10,
+      "dispersion_spreading": "z-lanes",
+      "heldout_frames": 5,
+      "measured_force_target": 0.0001,
+      "measured_dipole_target": 0.0001,
+      "heldout_max_rrms": {
+        "total_force": 9.681255447102993e-05,
+        "affected_force": 9.681295246463451e-05,
+        "induced_dipoles": 2.7946608002195523e-05
+      },
+      "whole_system_target_met": true,
+      "coulomb": {
+        "file": "coulomb-H171-P5.txt",
+        "sha256": "0a7ef5e93aa66b3eaddcdfb4c91df2eaa7b0c346b78c1fbf8e92028c5036ae9e"
+      },
+      "dispersion": {
+        "file": "dispersion-H171-quartic-preset.txt",
+        "sha256": "df7f55bbebf8aa675328b54a3d27c1fc53c1b8d00e8dc50955df378844a0d328"
+      }
+    },
+    "H-1375k-periodic-clone-P5": {
+      "particles": 1374720,
+      "coulomb_order": 5,
+      "coulomb_mesh": 360,
+      "dispersion_order": 5,
+      "dispersion_mesh": 168,
+      "coulomb_c_s": 14.471,
+      "coulomb_c_w": 12.432,
+      "reciprocal_q_cut": 18,
+      "subcells": 256,
+      "coulomb_window_degree": 4,
+      "coulomb_radial_intervals": 4096,
+      "dispersion_c_w": 8.0,
+      "dispersion_window_degree": 10,
+      "dispersion_spreading": "z-lanes",
+      "heldout_frames": 5,
+      "measured_force_target": 0.0001,
+      "measured_dipole_target": 0.0001,
+      "heldout_max_rrms": {
+        "total_force": 9.931663318206949e-05,
+        "affected_force": 9.931695046873385e-05,
+        "induced_dipoles": 2.89622744220752e-05
+      },
+      "whole_system_target_met": true,
+      "coulomb": {
+        "file": "coulomb-H1375-P5.txt",
+        "sha256": "da1f7e02a44f2211371ee8048c9abe72fe46e0ef3cfcfe9cbe4e36abfef51c06"
+      },
+      "dispersion": {
+        "file": "dispersion-H1375-quartic-preset.txt",
+        "sha256": "b1c2edb7bebd1a748796743b7baa7bd6267ab2cbb9f6771342ad017cc3208cd1"
+      },
+      "geometry": "Exact 2x2x2 periodic copy of H-171k; explicit selection only.",
+      "worst_copy_rrms": {
+        "total_force": 0.00010169770574534676,
+        "affected_force": 0.00010169755696319568,
+        "induced_dipoles": 2.9875084104458828e-05
+      }
+    }
+  },
+  "default_presets": {
+    "21480": "H-21k-P5",
+    "171840": "H-171k-P5"
+  },
+  "pme_accuracy": {
+    "H-21k-P5": {
+      "coulomb_mesh": 48,
+      "dispersion_mesh": 30,
+      "coulomb_c_s": 12.021,
+      "coulomb_c_w": 12.432,
+      "reciprocal_q_cut": 16.0,
+      "dispersion_c_s": 13.0,
+      "dispersion_c_w": 8.0,
+      "dispersion_window_degree": 10,
+      "coulomb": {
+        "file": "coulomb-P5-pme.txt",
+        "sha256": "274b487ea5d88ab38bf84e7a97b664ec7187ca95c90ddbdbaf4f8a7c2b1c2233"
+      },
+      "dispersion": {
+        "file": "dispersion-P5-pme.txt",
+        "sha256": "21028792e33b35161a7a58e630ced931cfc12dfd87c5357cf23a0ab6c810915a"
+      },
+      "particles": 21480,
+      "coulomb_order": 5,
+      "dispersion_order": 5
+    },
+    "H-171k-P5": {
+      "coulomb_mesh": 96,
+      "dispersion_mesh": 60,
+      "coulomb_c_s": 12.021,
+      "coulomb_c_w": 12.432,
+      "reciprocal_q_cut": 16.0,
+      "dispersion_c_s": 13.0,
+      "dispersion_c_w": 8.0,
+      "dispersion_window_degree": 10,
+      "coulomb": {
+        "file": "coulomb-P5-pme.txt",
+        "sha256": "274b487ea5d88ab38bf84e7a97b664ec7187ca95c90ddbdbaf4f8a7c2b1c2233"
+      },
+      "dispersion": {
+        "file": "dispersion-P5-pme.txt",
+        "sha256": "21028792e33b35161a7a58e630ced931cfc12dfd87c5357cf23a0ab6c810915a"
+      },
+      "particles": 171840,
+      "coulomb_order": 5,
+      "dispersion_order": 5
+    }
+  }
+}

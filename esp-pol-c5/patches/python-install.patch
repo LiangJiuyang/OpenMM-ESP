@@ -1,0 +1,136 @@
+--- a/OpenMM/wrappers/python/setup.py
++++ b/OpenMM/wrappers/python/setup.py
+@@ -23,54 +23,6 @@
+     sys.stdout.write(message)
+     sys.stdout.write("\nExiting\n")
+     sys.exit(1)
+-
+-def removeRecursive(dir):
+-    for file in os.listdir(dir):
+-        path = os.path.join(dir, file)
+-        if os.path.isdir(path):
+-            removeRecursive(path)
+-        else:
+-            os.remove(path)
+-    os.rmdir(dir)
+-
+-def removePackage(mod, verbose):
+-        try:
+-            pathList = mod.__path__
+-        except AttributeError:
+-            return
+-        if len(pathList) > 1:
+-           raise Exception("more than one item in openmm.__path__")
+-        installPath = pathList[0]
+-        if os.path.exists(installPath):
+-            if verbose:
+-                sys.stdout.write('REMOVING "%s"\n' % installPath)
+-            removeRecursive(installPath)
+-
+-def uninstall(verbose=True):
+-    save_path=sys.path[:]
+-    sys.path=[]
+-    for item in save_path:
+-        if item!='.' and item!=os.getcwd():
+-            sys.path.append(item)
+-    try:
+-        import simtk.openmm
+-        removePackage(simtk.openmm, verbose)
+-    except ImportError:
+-        pass
+-
+-    try:
+-        import simtk.unit as unit
+-        removePackage(unit, verbose)
+-    except ImportError:
+-        pass
+-
+-    try:
+-        import openmm
+-        removePackage(openmm, verbose)
+-    except ImportError:
+-        pass
+-    sys.path=save_path
+-
+ 
+ def writeVersionPy(filename="openmm/version.py", major_version_num=MAJOR_VERSION_NUM,
+                      minor_version_num=MINOR_VERSION_NUM, build_info=BUILD_INFO):
+@@ -270,10 +222,6 @@
+         macVersion = [int(x) for x in platform.mac_ver()[0].split('.')]
+         if tuple(macVersion) < (10, 5):
+             reportError("OpenMM requires Mac OS X Leopard (10.5) or better.")
+-    try:
+-        uninstall()
+-    except:
+-        pass
+     setupKeywords=buildKeywordDictionary()
+     writeVersionPy()
+     setup(**setupKeywords)
+--- a/variants/hippo/wrappers/python/setup.py
++++ b/variants/hippo/wrappers/python/setup.py
+@@ -23,54 +23,6 @@
+     sys.stdout.write(message)
+     sys.stdout.write("\nExiting\n")
+     sys.exit(1)
+-
+-def removeRecursive(dir):
+-    for file in os.listdir(dir):
+-        path = os.path.join(dir, file)
+-        if os.path.isdir(path):
+-            removeRecursive(path)
+-        else:
+-            os.remove(path)
+-    os.rmdir(dir)
+-
+-def removePackage(mod, verbose):
+-        try:
+-            pathList = mod.__path__
+-        except AttributeError:
+-            return
+-        if len(pathList) > 1:
+-           raise Exception("more than one item in openmm.__path__")
+-        installPath = pathList[0]
+-        if os.path.exists(installPath):
+-            if verbose:
+-                sys.stdout.write('REMOVING "%s"\n' % installPath)
+-            removeRecursive(installPath)
+-
+-def uninstall(verbose=True):
+-    save_path=sys.path[:]
+-    sys.path=[]
+-    for item in save_path:
+-        if item!='.' and item!=os.getcwd():
+-            sys.path.append(item)
+-    try:
+-        import simtk.openmm
+-        removePackage(simtk.openmm, verbose)
+-    except ImportError:
+-        pass
+-
+-    try:
+-        import simtk.unit as unit
+-        removePackage(unit, verbose)
+-    except ImportError:
+-        pass
+-
+-    try:
+-        import openmm
+-        removePackage(openmm, verbose)
+-    except ImportError:
+-        pass
+-    sys.path=save_path
+-
+ 
+ def writeVersionPy(filename="openmm/version.py", major_version_num=MAJOR_VERSION_NUM,
+                      minor_version_num=MINOR_VERSION_NUM, build_info=BUILD_INFO):
+@@ -270,10 +222,6 @@
+         macVersion = [int(x) for x in platform.mac_ver()[0].split('.')]
+         if tuple(macVersion) < (10, 5):
+             reportError("OpenMM requires Mac OS X Leopard (10.5) or better.")
+-    try:
+-        uninstall()
+-    except:
+-        pass
+     setupKeywords=buildKeywordDictionary()
+     writeVersionPy()
+     setup(**setupKeywords)

@@ -1,0 +1,65 @@
+--- a/plugins/amoeba/tests/TestHippoNonbondedForce.h
++++ b/plugins/amoeba/tests/TestHippoNonbondedForce.h
+@@ -215,6 +215,38 @@
+         }
+     }
+     return grid;
++}
++
++// Verify the stored single-precision derivative tables independently of
++// the relative finite-difference check, which can amplify table rounding
++// when terms of opposite sign nearly cancel in the tensor contraction.
++static vector<long double> derivativeFromSpread(const hippopswf::EspCoefficients& c,
++                                                 int derivative, long double x) {
++    if (derivative == 0)
++        return evaluateEspWeights(c, 0, x);
++    const vector<float>* tables[] = {&c.spread_coeffs, &c.spread_der_coeffs,
++                                     &c.spread_der2_coeffs, &c.spread_der3_coeffs};
++    const int orders[] = {c.spread_poly_order, c.spread_der_poly_order,
++                          c.spread_der2_poly_order, c.spread_der3_poly_order};
++    vector<long double> values(c.P, 0);
++    for (int stage = 1; stage <= derivative; ++stage) {
++        ASSERT_EQUAL(max(1, orders[stage-1]-1), orders[stage]);
++        ASSERT_EQUAL(c.P*orders[stage], (int) tables[stage]->size());
++    }
++    for (int i = 0; i < c.P; ++i) {
++        for (int j = 0; j < orders[derivative]; ++j) {
++            long double term = c.spread_coeffs.at(i*orders[0]+j);
++            float stored = (float)term;
++            for (int stage = 1; stage <= derivative; ++stage) {
++                const int factor = max(0, orders[0]-j-stage);
++                term *= factor;
++                stored = (float)((long double)stored*factor);
++                ASSERT_EQUAL(stored, tables[stage]->at(i*orders[stage]+j));
++            }
++            values[i] = values[i]*x+term;
++        }
++    }
++    return values;
+ }
+ 
+ static void testEspPswfTensorInterpolationOracle() {
+@@ -245,6 +277,10 @@
+                     evaluateEspWeights(coefficients, derivative[0], coordinate[0]),
+                     evaluateEspWeights(coefficients, derivative[1], coordinate[1]),
+                     evaluateEspWeights(coefficients, derivative[2], coordinate[2]), &fdScale);
++            const long double unrounded = contractEspTensor(grid, order,
++                    derivativeFromSpread(coefficients, derivative[0], coordinate[0]),
++                    derivativeFromSpread(coefficients, derivative[1], coordinate[1]),
++                    derivativeFromSpread(coefficients, derivative[2], coordinate[2]));
+             const long double cancellation = max(sqrtEpsilon*fdScale, minPositive);
+             long double normalizedError[2];
+             bool absolutePass[2];
+@@ -256,8 +292,10 @@
+                 absolutePass[step] = error <= thresholds[totalOrder]*scale;
+                 if (step == 1) {
+                     ASSERT(absolutePass[step]);
+-                    if (abs(exact[slot]) >= cancellation)
+-                        ASSERT(error/abs(exact[slot]) <= thresholds[totalOrder]);
++                    // Keep the absolute test against the actual float tables.
++                    // Test relative mathematical consistency before float storage.
++                    if (abs(unrounded) >= cancellation)
++                        ASSERT(abs(finiteDifference-unrounded)/abs(unrounded) <= thresholds[totalOrder]);
+                 }
+             }
+             if (!(absolutePass[0] && absolutePass[1]))

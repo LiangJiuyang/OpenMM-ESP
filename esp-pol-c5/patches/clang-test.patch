@@ -1,0 +1,13 @@
+--- a/plugins/amoeba/tests/TestHippoNonbondedForce.h
++++ b/plugins/amoeba/tests/TestHippoNonbondedForce.h
+@@ -2099,8 +2099,8 @@
+         force->getInducedDipoles(context, induced);
+         selfInduced.push_back(induced[0]);
+     }
+-    ASSERT_EQUAL_VEC(Vec3(), selfInduced[0], 1e-5);
+-    ASSERT_EQUAL_VEC(Vec3(), selfInduced[1], 2e-5);
++    ASSERT_EQUAL_VEC(Vec3(0.0, 0.0, 0.0), selfInduced[0], 1e-5);
++    ASSERT_EQUAL_VEC(Vec3(0.0, 0.0, 0.0), selfInduced[1], 2e-5);
+     ASSERT_EQUAL_VEC(selfInduced[0], selfInduced[1], 2e-5);
+ }
+ 

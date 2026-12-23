@@ -1,0 +1,389 @@
+--- a/plugins/amoeba/platforms/common/src/AmoebaBuffered147EspProfile.h
++++ b/plugins/amoeba/platforms/common/src/AmoebaBuffered147EspProfile.h
+@@ -15,12 +15,34 @@
+ 
+ /** Immutable radial coefficients and r2c multipliers for a fixed cubic cell. */
+ struct Buffered147EspProfile {
+-    int grid, atoms;
++    int version, grid, atoms;
+     double box, cutoff;
+-    // Each row is R, epsilon, followed by four coefficients in kJ/mol.
+-    std::array<std::array<double, 6>, 3> pairs;
++    // Each row is R, epsilon, and coefficients c0 through c5 in kJ/mol.
++    // Version 1 stores four coefficients, with c4 and c5 implicitly zero.
++    std::array<std::array<double, 8>, 3> pairs{};
+     std::array<std::vector<float>, 3> influence;
+     std::string fingerprint;
++    enum Window { BSpline = 0, HippoQuartic = 1, C5P5 = 2 };
++    Window window = BSpline;
++    int subcells = 0, windowDegree = 0;
++    // Increasing distance cell, then increasing powers of the centered local coordinate.
++    std::vector<float> windowCoefficients;
++
++    int scalarSmoothness() const {
++        return version == 1 ? 3 : 5;
++    }
++
++    const char* windowName() const {
++        switch (window) {
++            case BSpline:
++                return "bspline";
++            case HippoQuartic:
++                return "hippo_quartic";
++            case C5P5:
++                return "c5_p5";
++        }
++        throw std::logic_error("invalid buffered 14-7 runtime window");
++    }
+ 
+     static Buffered147EspProfile load(const std::string& path) {
+         const std::uint16_t endianness = 1;
+@@ -45,10 +67,11 @@
+         readBlock(&version, sizeof(version));
+         readBlock(&mesh, sizeof(mesh));
+         readBlock(&particles, sizeof(particles));
+-        if (std::string(magic, sizeof(magic)) != "AMVDW147" || version != 1 ||
++        if (std::string(magic, sizeof(magic)) != "AMVDW147" || (version != 1 && version != 2) ||
+                 mesh < 8 || mesh > 128 || particles == 0 || particles > 1000000000)
+             throw std::runtime_error("invalid buffered 14-7 ESP profile header");
+         Buffered147EspProfile profile;
++        profile.version = static_cast<int>(version);
+         profile.grid = static_cast<int>(mesh);
+         profile.atoms = static_cast<int>(particles);
+         readBlock(&profile.box, sizeof(profile.box));
+@@ -56,8 +79,22 @@
+         if (!std::isfinite(profile.box) || !std::isfinite(profile.cutoff) ||
+                 profile.cutoff <= 0 || profile.box <= 2*profile.cutoff)
+             throw std::runtime_error("invalid buffered 14-7 periodic cell or split radius");
++        if (version == 2) {
++            std::uint32_t window, subcells, degree;
++            readBlock(&window, sizeof(window));
++            readBlock(&subcells, sizeof(subcells));
++            readBlock(&degree, sizeof(degree));
++            const bool spline = window == BSpline && subcells == 0 && degree == 0;
++            const bool quartic = window == HippoQuartic && subcells > 0 && subcells <= 256 && degree == 4;
++            const bool c5 = window == C5P5 && subcells == 1 && degree == 8;
++            if (!spline && !quartic && !c5)
++                throw std::runtime_error("invalid buffered 14-7 window metadata");
++            profile.window = static_cast<Window>(window);
++            profile.subcells = static_cast<int>(subcells);
++            profile.windowDegree = static_cast<int>(degree);
++        }
+         for (auto& pair : profile.pairs) {
+-            readBlock(pair.data(), pair.size()*sizeof(double));
++            readBlock(pair.data(), (2+1+profile.scalarSmoothness())*sizeof(double));
+             for (double value : pair)
+                 if (!std::isfinite(value))
+                     throw std::runtime_error("nonfinite buffered 14-7 radial coefficient");
+@@ -72,6 +109,14 @@
+                 if (!std::isfinite(value))
+                     throw std::runtime_error("nonfinite buffered 14-7 FFT multiplier");
+         }
++        if (profile.subcells != 0) {
++            auto& coefficients = profile.windowCoefficients;
++            coefficients.resize(5*profile.subcells*(profile.windowDegree+1));
++            readBlock(coefficients.data(), coefficients.size()*sizeof(float));
++            for (float value : coefficients)
++                if (!std::isfinite(value))
++                    throw std::runtime_error("nonfinite buffered 14-7 window coefficient");
++        }
+         if (in.peek() != std::char_traits<char>::eof())
+             throw std::runtime_error("trailing data in buffered 14-7 ESP profile");
+         std::ostringstream name;
+--- a/plugins/amoeba/platforms/common/src/AmoebaCommonKernels.cpp
++++ b/plugins/amoeba/platforms/common/src/AmoebaCommonKernels.cpp
+@@ -8056,17 +8056,21 @@
+             const int a = typePairs[i].first, b = typePairs[i].second;
+             if (std::abs(sigmaMatrix[a][b]-pair[0]) > 1e-12 || std::abs(epsilonMatrix[a][b]-pair[1]) > 1e-12)
+                 throw OpenMMException("buffered 14-7 ESP profile does not match mixed vdW pair parameters");
+-            for (int j = 0; j < 4; j++)
++            for (int j = 0; j <= profile.scalarSmoothness(); j++)
+                 replacements["BUFFERED147_ESP_C"+std::to_string(i)+std::to_string(j)] = cc.doubleToString(pair[j+2], true);
+         }
+-        const auto origin = [](const array<double, 6>& p) {
+-            return p[2]-p[3]+p[4]-p[5];
++        const auto origin = [&profile](const array<double, 8>& p) {
++            const double c3Origin = p[2]-p[3]+p[4]-p[5];
++            return profile.version == 1 ? c3Origin : c3Origin+p[6]-p[7];
+         };
++        array<int, 2> speciesCounts{{0, 0}};
+         vector<mm_int2> exempt;
+         for (int i = 0; i < atoms; i++) {
+             if (scaleFactorsVec[i] != 1 || isAlchemicalVec[i] != 0)
+                 throw OpenMMException("buffered 14-7 ESP requires unit vdW scales");
+-            buffered147EspSelf += 0.5*origin(profile.pairs[atomTypeVec[i] == type0 ? 0 : 2]);
++            const int species = (atomTypeVec[i] == type0 ? 0 : 1);
++            speciesCounts[species]++;
++            buffered147EspSelf += 0.5*origin(profile.pairs[2*species]);
+             set<int> pairList(exclusions[i].begin(), exclusions[i].end());
+             for (int j : pairList) {
+                 if (j < 0 || j >= atoms || std::find(exclusions[j].begin(), exclusions[j].end(), i) == exclusions[j].end())
+@@ -8075,16 +8079,19 @@
+                     exempt.emplace_back(i, j);
+             }
+         }
++        replacements["BUFFERED147_ESP_SCALAR_SMOOTHNESS"] = cc.intToString(profile.scalarSmoothness());
+         replacements["BUFFERED147_ESP_TYPE0"] = cc.intToString(type0);
+         replacements["BUFFERED147_ESP_CUTOFF"] = cc.doubleToString(cutoff, true);
+         buffered147EspBox = profile.box;
+         dispersionCoefficient = 0.0;
+-        buffered147Esp.reset(new Buffered147EspReciprocal(cc, atomType, type0, type1, profile.grid,
+-                profile.box, cutoff, profile.pairs, exempt, profile.influence));
++        buffered147Esp.reset(new Buffered147EspReciprocal(cc, atomType, type0, type1, profile, speciesCounts, exempt));
+         std::ostringstream proof;
+         proof << std::setprecision(17)
+-              << "{\"model\":\"buffered147\",\"window\":\"bspline\",\"P\":5,\"scalar_smoothness\":3"
+-              << ",\"grid\":[" << profile.grid << "," << profile.grid << "," << profile.grid << "]"
++              << "{\"model\":\"buffered147\",\"window\":\"" << profile.windowName()
++              << "\",\"P\":5,\"scalar_smoothness\":" << profile.scalarSmoothness();
++        if (profile.version == 2)
++            proof << ",\"profile_version\":" << profile.version;
++        proof << ",\"grid\":[" << profile.grid << "," << profile.grid << "," << profile.grid << "]"
+               << ",\"cutoff_nm\":" << cutoff << ",\"box_nm\":" << profile.box
+               << ",\"excluded_pairs\":" << exempt.size() << ",\"tail\":\"explicit_periodic\""
+               << ",\"profile_fingerprint\":\"" << profile.fingerprint << "\"}";
+@@ -8151,7 +8158,7 @@
+     tempPosq.copyTo(cc.getPosq());
+     tempForces.copyTo(cc.getLongForceBuffer());
+     if (buffered147Esp)
+-        return includeEnergy ? -buffered147EspSelf : 0.0;
++        return includeEnergy ? buffered147Esp->getZeroModeEnergy()-buffered147EspSelf : 0.0;
+     return dispersionCoefficient/(a[0]*b[1]*c[2]);
+ }
+ 
+--- a/plugins/amoeba/platforms/common/src/kernels/amoebaVdwForce2.cc
++++ b/plugins/amoeba/platforms/common/src/kernels/amoebaVdwForce2.cc
+@@ -59,8 +59,15 @@
+     const real c3 = (real) (pairGroup == 0 ? BUFFERED147_ESP_C03 : (pairGroup == 1 ? BUFFERED147_ESP_C13 : BUFFERED147_ESP_C23));
+     const real invCutoff2 = (real) (1.0 / (BUFFERED147_ESP_CUTOFF * BUFFERED147_ESP_CUTOFF));
+     const real z = r2 * invCutoff2 - (real) 1.0;
++#if BUFFERED147_ESP_SCALAR_SMOOTHNESS == 5
++    const real c4 = (real) (pairGroup == 0 ? BUFFERED147_ESP_C04 : (pairGroup == 1 ? BUFFERED147_ESP_C14 : BUFFERED147_ESP_C24));
++    const real c5 = (real) (pairGroup == 0 ? BUFFERED147_ESP_C05 : (pairGroup == 1 ? BUFFERED147_ESP_C15 : BUFFERED147_ESP_C25));
++    termEnergy -= ((((c5*z + c4)*z + c3)*z + c2)*z + c1)*z + c0;
++    deltaE -= ((((5*c5*z + 4*c4)*z + 3*c3)*z + 2*c2)*z + c1) * (2*r*invCutoff2);
++#else
+     termEnergy -= ((c3*z + c2)*z + c1)*z + c0;
+     deltaE -= ((3*c3*z + 2*c2)*z + c1) * (2*r*invCutoff2);
++#endif
+ #elif defined(USE_CUTOFF)
+     if (r > TAPER_CUTOFF) {
+         real x = r-TAPER_CUTOFF;
+--- a/plugins/amoeba/platforms/common/src/AmoebaBuffered147EspReciprocal.h
++++ b/plugins/amoeba/platforms/common/src/AmoebaBuffered147EspReciprocal.h
+@@ -1,6 +1,7 @@
+ #ifndef OPENMM_AMOEBA_BUFFERED147_ESP_RECIPROCAL_H_
+ #define OPENMM_AMOEBA_BUFFERED147_ESP_RECIPROCAL_H_
+ 
++#include "AmoebaBuffered147EspProfile.h"
+ #include "CommonAmoebaKernelSources.h"
+ #include "openmm/OpenMMException.h"
+ #include "openmm/Platform.h"
+@@ -23,8 +24,11 @@
+ class Buffered147EspReciprocal {
+ public:
+     Buffered147EspReciprocal(ComputeContext& cc, ComputeArray& atomType, int type0, int type1,
+-            int grid, double boxLength, double cutoff, const std::array<std::array<double, 6>, 3>& pairs,
+-            const std::vector<mm_int2>& exclusions, const std::array<std::vector<float>, 3>& influence) : cc(cc) {
++            const Buffered147EspProfile& profile, const std::array<int, 2>& speciesCounts,
++            const std::vector<mm_int2>& exclusions) : cc(cc) {
++        const int grid = profile.grid;
++        const double boxLength = profile.box, cutoff = profile.cutoff;
++        const bool fittedWindow = !profile.windowCoefficients.empty();
+         if (!cc.getUseMixedPrecision() || cc.getNumContexts() != 1 ||
+                 cc.getContextImpl()->getPlatform().getName() != "CUDA")
+             throw OpenMMException("Buffered 14-7 ESP reciprocity requires one CUDA device in mixed precision");
+@@ -42,12 +46,23 @@
+         grid1.initialize<float>(cc, meshCount, "buffered147Grid1");
+         spectrum0.initialize<mm_float2>(cc, spectrumCount, "buffered147Spectrum0");
+         spectrum1.initialize<mm_float2>(cc, spectrumCount, "buffered147Spectrum1");
++        const double n0 = speciesCounts[0], n1 = speciesCounts[1];
++        const std::array<double, 3> zeroModeWeights{{0.5*n0*n0, n0*n1, 0.5*n1*n1}};
+         const char* influenceNames[] = {"buffered147Influence00", "buffered147Influence01", "buffered147Influence11"};
+         for (int i = 0; i < 3; i++) {
+-            if (influence[i].size() != size_t(spectrumCount))
++            if (profile.influence[i].size() != size_t(spectrumCount))
+                 throw OpenMMException("Invalid buffered 14-7 ESP reciprocal influence size");
+             influenceArrays[i].initialize<float>(cc, spectrumCount, influenceNames[i]);
+-            influenceArrays[i].upload(influence[i]);
++            if (fittedWindow) {
++                // The fitted FP32 window can have a small partition-of-unity defect.
++                // Use the exact species counts to evaluate its constant mode.
++                auto influence = profile.influence[i];
++                zeroModeEnergy += zeroModeWeights[i]*influence[0];
++                influence[0] = 0;
++                influenceArrays[i].upload(influence);
++            }
++            else
++                influenceArrays[i].upload(profile.influence[i]);
+         }
+         fft = cc.createFFT(grid, grid, grid, true);
+ 
+@@ -61,12 +76,21 @@
+         defines["BUFFERED147_INV_CUTOFF"] = cc.doubleToString(1/cutoff, true);
+         defines["BUFFERED147_TYPE0"] = cc.intToString(type0);
+         defines["BUFFERED147_TYPE1"] = cc.intToString(type1);
++        defines["BUFFERED147_RADIAL_DEGREE"] = cc.intToString(profile.scalarSmoothness());
++        if (fittedWindow) {
++            defines["BUFFERED147_WINDOW_SUBCELLS"] = cc.intToString(profile.subcells);
++            defines["BUFFERED147_WINDOW_DEGREE"] = cc.intToString(profile.windowDegree);
++            windowArray.initialize<float>(cc, profile.windowCoefficients.size(), "buffered147WindowCoefficients");
++            windowArray.upload(profile.windowCoefficients);
++        }
+         program = cc.compileProgram(CommonAmoebaKernelSources::buffered147Esp, defines);
+         spread = program->createKernel("buffered147Spread");
+         spread->addArg(cc.getPosq());
+         spread->addArg(atomType);
+         spread->addArg(grid0);
+         spread->addArg(grid1);
++        if (fittedWindow)
++            spread->addArg(windowArray);
+         convolve = program->createKernel("buffered147Convolve");
+         convolve->addArg(spectrum0);
+         convolve->addArg(spectrum1);
+@@ -82,11 +106,14 @@
+         gather->addArg(cc.getEnergyBuffer());
+         gather->addArg(); // Include forces.
+         gather->addArg(); // Include energy.
++        if (fittedWindow)
++            gather->addArg(windowArray);
+ 
+         if (exclusionCount != 0) {
+             std::vector<double> coefficients;
+-            for (const auto& pair : pairs)
+-                coefficients.insert(coefficients.end(), pair.begin(), pair.end());
++            const int stride = profile.scalarSmoothness()+3;
++            for (const auto& pair : profile.pairs)
++                coefficients.insert(coefficients.end(), pair.begin(), pair.begin()+stride);
+             pairParameters.initialize<double>(cc, coefficients.size(), "buffered147PairParameters");
+             pairParameters.upload(coefficients);
+             excludedPairs.initialize<mm_int2>(cc, exclusionCount, "buffered147ExcludedPairs");
+@@ -108,6 +135,10 @@
+             subtractExclusions->addArg(); // Include forces.
+             subtractExclusions->addArg(); // Include energy.
+         }
++    }
++
++    double getZeroModeEnergy() const {
++        return zeroModeEnergy;
+     }
+ 
+     void execute(bool includeForces, bool includeEnergy) {
+@@ -137,7 +168,8 @@
+     int spectrumCount, exclusionCount;
+     ComputeArray grid0, grid1, spectrum0, spectrum1;
+     std::array<ComputeArray, 3> influenceArrays;
+-    ComputeArray pairParameters, excludedPairs, originalToDevice;
++    ComputeArray pairParameters, excludedPairs, originalToDevice, windowArray;
++    double zeroModeEnergy = 0;
+     FFT3D fft;
+     ComputeProgram program;
+     ComputeKernel spread, convolve, gather, invertAtomIndex, subtractExclusions;
+--- a/plugins/amoeba/platforms/common/src/kernels/buffered147Esp.cc
++++ b/plugins/amoeba/platforms/common/src/kernels/buffered147Esp.cc
+@@ -4,13 +4,35 @@
+     return (type == BUFFERED147_TYPE0 ? 0 : (type == BUFFERED147_TYPE1 ? 1 : -1));
+ }
+ 
+-DEVICE void buffered147Stencil(real position, int* nodes, real* weights, real* derivatives) {
++#ifdef BUFFERED147_WINDOW_SUBCELLS
++#define BUFFERED147_WINDOW_ARGUMENT , GLOBAL const float* RESTRICT window
++#define BUFFERED147_WINDOW_VALUE , window
++#else
++#define BUFFERED147_WINDOW_ARGUMENT
++#define BUFFERED147_WINDOW_VALUE
++#endif
++
++DEVICE void buffered147Stencil(real position, int* nodes, real* weights, real* derivatives BUFFERED147_WINDOW_ARGUMENT) {
+     const real fraction = (real) (position * (mixed) BUFFERED147_INV_BOX);
+     const real coordinate = (fraction - floor(fraction)) * BUFFERED147_GRID;
+     const int center = (int) floor(coordinate + (real) 0.5);
+     for (int i = 0; i < 5; i++) {
+         nodes[i] = (center + i - 2 + BUFFERED147_GRID) % BUFFERED147_GRID;
+         const real distance = (coordinate - center) - (i - 2);
++#ifdef BUFFERED147_WINDOW_SUBCELLS
++        const real scaled = (distance + (real) 2.5) * BUFFERED147_WINDOW_SUBCELLS;
++        const int cell = max(0, min(5*BUFFERED147_WINDOW_SUBCELLS-1, (int) floor(scaled)));
++        const real local = scaled - cell - (real) 0.5;
++        GLOBAL const float* coefficients = window + cell*(BUFFERED147_WINDOW_DEGREE+1);
++        real value = coefficients[BUFFERED147_WINDOW_DEGREE];
++        real derivative = 0;
++        for (int power = BUFFERED147_WINDOW_DEGREE-1; power >= 0; --power) {
++            derivative = derivative*local + value;
++            value = value*local + coefficients[power];
++        }
++        weights[i] = value;
++        derivatives[i] = derivative*BUFFERED147_WINDOW_SUBCELLS;
++#else
+         // Reflect the centered cardinal order-5 B-spline to its left half.
+         const real a = (real) 2.5 - fabs(distance);
+         const real b = (a > (real) 1 ? a - (real) 1 : (real) 0);
+@@ -19,11 +41,12 @@
+         weights[i] = (a2*a2 - 5*b2*b2 + 10*c2*c2) * (real) (1.0/24.0);
+         const real sign = (distance > 0 ? (real) -1 : (distance < 0 ? (real) 1 : (real) 0));
+         derivatives[i] = sign * (a2*a - 5*b2*b + 10*c2*c) * (real) (1.0/6.0);
++#endif
+     }
+ }
+ 
+ KERNEL void buffered147Spread(GLOBAL const real4* RESTRICT posq, GLOBAL const int* RESTRICT atomType,
+-        GLOBAL real* RESTRICT grid0, GLOBAL real* RESTRICT grid1) {
++        GLOBAL real* RESTRICT grid0, GLOBAL real* RESTRICT grid1 BUFFERED147_WINDOW_ARGUMENT) {
+     for (int atom = GLOBAL_ID; atom < BUFFERED147_NUM_ATOMS; atom += GLOBAL_SIZE) {
+         const int species = buffered147Species(atomType[atom]);
+         if (species < 0)
+@@ -31,9 +54,9 @@
+         const real4 position = posq[atom];
+         int ix[5], iy[5], iz[5];
+         real wx[5], wy[5], wz[5], unused[5];
+-        buffered147Stencil(position.x, ix, wx, unused);
+-        buffered147Stencil(position.y, iy, wy, unused);
+-        buffered147Stencil(position.z, iz, wz, unused);
++        buffered147Stencil(position.x, ix, wx, unused BUFFERED147_WINDOW_VALUE);
++        buffered147Stencil(position.y, iy, wy, unused BUFFERED147_WINDOW_VALUE);
++        buffered147Stencil(position.z, iz, wz, unused BUFFERED147_WINDOW_VALUE);
+         GLOBAL real* grid = (species == 0 ? grid0 : grid1);
+         for (int x = 0; x < 5; x++)
+             for (int y = 0; y < 5; y++) {
+@@ -67,7 +90,7 @@
+ KERNEL void buffered147Gather(GLOBAL const real4* RESTRICT posq, GLOBAL const int* RESTRICT atomType,
+         GLOBAL const real* RESTRICT grid0, GLOBAL const real* RESTRICT grid1,
+         GLOBAL mm_ulong* RESTRICT forces, GLOBAL mixed* RESTRICT energyBuffer,
+-        int includeForces, int includeEnergy) {
++        int includeForces, int includeEnergy BUFFERED147_WINDOW_ARGUMENT) {
+     mixed energy = 0;
+     for (int atom = GLOBAL_ID; atom < BUFFERED147_NUM_ATOMS; atom += GLOBAL_SIZE) {
+         const int species = buffered147Species(atomType[atom]);
+@@ -76,9 +99,9 @@
+         const real4 position = posq[atom];
+         int ix[5], iy[5], iz[5];
+         real wx[5], wy[5], wz[5], dx[5], dy[5], dz[5];
+-        buffered147Stencil(position.x, ix, wx, dx);
+-        buffered147Stencil(position.y, iy, wy, dy);
+-        buffered147Stencil(position.z, iz, wz, dz);
++        buffered147Stencil(position.x, ix, wx, dx BUFFERED147_WINDOW_VALUE);
++        buffered147Stencil(position.y, iy, wy, dy BUFFERED147_WINDOW_VALUE);
++        buffered147Stencil(position.z, iz, wz, dz BUFFERED147_WINDOW_VALUE);
+         GLOBAL const real* grid = (species == 0 ? grid0 : grid1);
+         mixed fx = 0, fy = 0, fz = 0;
+         for (int x = 0; x < 5; x++)
+@@ -135,12 +158,18 @@
+         const mixed invCutoff = (mixed) BUFFERED147_INV_CUTOFF;
+         const mixed scaledR2 = r2*invCutoff*invCutoff;
+         // OO, OH, HH are indexed by the sum of the two species indices.
+-        GLOBAL const mixed* p = parameters + 6*(species1+species2);
++        GLOBAL const mixed* p = parameters + (BUFFERED147_RADIAL_DEGREE+3)*(species1+species2);
+         mixed value, radialDerivativeOverR;
+         if (scaledR2 < 1) {
+             const mixed u = scaledR2 - 1;
++#if BUFFERED147_RADIAL_DEGREE == 5
++            value = p[2] + u*(p[3] + u*(p[4] + u*(p[5] + u*(p[6] + u*p[7]))));
++            radialDerivativeOverR = 2*invCutoff*invCutoff*
++                    (p[3] + u*(2*p[4] + u*(3*p[5] + u*(4*p[6] + u*5*p[7]))));
++#else
+             value = p[2] + u*(p[3] + u*(p[4] + u*p[5]));
+             radialDerivativeOverR = 2*invCutoff*invCutoff*(p[3] + u*(2*p[4] + u*3*p[5]));
++#endif
+         }
+         else {
+             // Beyond the split radius the long kernel is the full potential.

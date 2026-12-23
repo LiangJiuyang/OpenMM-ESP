@@ -1,0 +1,265 @@
+--- a/plugins/amoeba/platforms/common/src/AmoebaC3P5Coefficients.h
++++ b/plugins/amoeba/platforms/common/src/AmoebaC3P5Coefficients.h
+@@ -19,13 +19,27 @@
+     double cutoff;
+ };
+ 
+-inline Parameters load(const std::string& path, int grid, double cutoff) {
+-    auto source = hippoC3::load(path);
++inline Parameters load(const std::string& path, int grid, double cutoff, bool analytic=false) {
++    if (analytic && (grid!=60 || !std::isfinite(cutoff) || std::abs(cutoff-.9)>1e-12))
++        throw std::runtime_error("AMOEBA analytic Coulomb diagnostic requires 60^3 and 0.9 nm");
++    auto source = hippoC3::load(path, analytic);
++    if (analytic && source->scalarSmoothness==3 && source->id!="P5CsCwScan_cs14.471_cw12.432_N90_degree4")
++        throw std::runtime_error("AMOEBA analytic C3 control requires the production P5 profile");
+     if (source->P != 5 || source->subcells != 256)
+         throw std::runtime_error("AMOEBA C3/P5 requires a quartic P5 profile with 256 subcells per lane");
+     if (grid < source->P || !std::isfinite(cutoff) || cutoff <= 0)
+         throw std::runtime_error("AMOEBA C3/P5 requires a valid mesh and a positive finite cutoff");
+     return {source, grid, cutoff};
++}
++
++inline std::string analyticNearSource(const Parameters& parameters) {
++    auto physical = *parameters.source;
++    const double ratio = physical.cutoff/parameters.cutoff;
++    physical.cutoff = parameters.cutoff;
++    for (int m = 0; m < 6; ++m)
++        for (double& coefficient : physical.far[m])
++            coefficient *= std::pow(ratio, 2*m+1);
++    return hippoC3::nearHelper(physical);
+ }
+ 
+ inline void apply(const Parameters& parameters, pswf::EspCoefficients& coefficients) {
+--- a/plugins/amoeba/platforms/common/src/AmoebaCommonKernels.cpp
++++ b/plugins/amoeba/platforms/common/src/AmoebaCommonKernels.cpp
+@@ -3596,6 +3596,7 @@
+     useESP = (usePME && force.getReciprocalSpaceKernelType() == AmoebaMultipoleForce::ESPKernel);
+     pswf::EspCoefficients espCoeffs;
+     std::unique_ptr<amoebaC3P5::Parameters> c3;
++    bool analyticCoulomb = false;
+     bool haveEspCoeffs = false;
+     const bool useDoubleDirectPolyCoeffs = cc.getUseDoublePrecision();
+     if (useESP) {
+@@ -3608,7 +3609,11 @@
+             throw OpenMMException("AmoebaMultipoleForce: ESP requires an Ewald error tolerance between 5e-7 and 0.1");
+         const char* profile = std::getenv("OPENMM_AMOEBA_ESP_C3_COEFFICIENTS");
+         const char* profileGrid = std::getenv("OPENMM_AMOEBA_ESP_C3_GRID");
+-        if (profile || profileGrid) {
++        const char* analyticNear = std::getenv("OPENMM_AMOEBA_ESP_COULOMB_ANALYTIC");
++        if (analyticNear && std::string(analyticNear) != "1")
++            throw OpenMMException("AMOEBA analytic Coulomb diagnostic requires opt-in value 1");
++        analyticCoulomb = (analyticNear != nullptr);
++        if (profile || profileGrid || analyticCoulomb) {
+             if (!profile || !*profile || !profileGrid || !*profileGrid)
+                 throw OpenMMException("AMOEBA C3: coefficients and grid must be specified together");
+             const std::string mesh(profileGrid);
+@@ -3618,7 +3623,7 @@
+                     polarizationType != AmoebaMultipoleForce::Mutual ||
+                     std::abs(cutoffDistance-0.9) > 1e-12 || std::abs(espTolerance-1e-5) > 1e-15)
+                 throw OpenMMException("AMOEBA C3: requires single-device CUDA mixed Mutual ESP, 0.9 nm and tolerance 1e-5");
+-            c3.reset(new amoebaC3P5::Parameters(amoebaC3P5::load(profile, std::stoi(mesh), cutoffDistance)));
++            c3.reset(new amoebaC3P5::Parameters(amoebaC3P5::load(profile, std::stoi(mesh), cutoffDistance, analyticCoulomb)));
+             amoebaC3P5::apply(*c3, espCoeffs);
+         }
+         else {
+@@ -3779,8 +3784,11 @@
+     defines["PADDED_NUM_ATOMS"] = cc.intToString(cc.getPaddedNumAtoms());
+     defines["NUM_BLOCKS"] = cc.intToString(cc.getNumAtomBlocks());
+     defines["ENERGY_SCALE_FACTOR"] = cc.doubleToString(ONE_4PI_EPS0/innerDielectric);
++    const std::string analyticCoulombSource = analyticCoulomb ? amoebaC3P5::analyticNearSource(*c3) : "";
+     if (useESP) {
+         defines["USE_ESP"] = "";
++        if (analyticCoulomb)
++            defines["AMOEBA_ESP_ANALYTIC_COULOMB"] = "1";
+         defines["ESP_REAL_NUM_TABLE_POINTS"] = cc.intToString(EspRealNumTablePoints);
+         defines["ESP_REAL_INV_DX"] = cc.doubleToString((double) EspRealNumTablePoints/force.getCutoffDistance());
+         defines["ESP_SELF_CHARGE_SCALE"] = cc.doubleToString(espCoeffs.psi0/(2.0*espCoeffs.c0*force.getCutoffDistance()));
+@@ -4001,7 +4009,7 @@
+     for (int i = 0; i < 8; i++)
+         computePotentialKernel->addArg();
+     defines["THREAD_BLOCK_SIZE"] = cc.intToString(fixedFieldThreads);
+-    program = cc.compileProgram(CommonAmoebaKernelSources::multipoleFixedField, defines);
++    program = cc.compileProgram(analyticCoulombSource+CommonAmoebaKernelSources::multipoleFixedField, defines);
+     computeFixedFieldKernel = program->createKernel("computeFixedField");
+     computeFixedFieldKernel->addArg(field);
+     computeFixedFieldKernel->addArg(fieldPolar);
+@@ -4048,7 +4056,7 @@
+             defines["AMOEBA_ESP_PACKED_BN123_TABLE"] = "1";
+         else
+             defines.erase("AMOEBA_ESP_PACKED_BN123_TABLE");
+-        program = cc.compileProgram(CommonAmoebaKernelSources::multipoleInducedField, defines);
++        program = cc.compileProgram(analyticCoulombSource+CommonAmoebaKernelSources::multipoleInducedField, defines);
+         computeInducedFieldKernel = program->createKernel("computeInducedField");
+         computeInducedFieldKernel->addArg(inducedField);
+         computeInducedFieldKernel->addArg(inducedFieldPolar);
+@@ -4194,7 +4202,7 @@
+         }
+     }
+     stringstream electrostaticsSource;
+-    electrostaticsSource << CommonAmoebaKernelSources::sphericalMultipoles;
++    electrostaticsSource << analyticCoulombSource << CommonAmoebaKernelSources::sphericalMultipoles;
+     if (usePME)
+         electrostaticsSource << CommonAmoebaKernelSources::pmeMultipoleElectrostatics;
+     else
+@@ -5015,12 +5023,14 @@
+                 std::ostringstream config;
+                 config.imbue(std::locale::classic());
+                 config << std::setprecision(16)
+-                       << "{\"P_charge\":5,\"scalar_smoothness\":3,\"window_endpoint_order\":3"
++                       << "{\"P_charge\":5,\"scalar_smoothness\":" << c3->source->scalarSmoothness
++                       << ",\"window_endpoint_order\":3"
+                        << ",\"window_degree\":4,\"subcells\":" << c3->source->subcells
+                        << ",\"electrostatic_grid\":[" << gridSizeX << "," << gridSizeY << "," << gridSizeZ << "]"
+                        << ",\"cutoff_nm\":" << cutoffDistance << ",\"q_cut\":" << c3->source->reciprocalCut
+                        << ",\"c_s\":" << c3->source->cs << ",\"c_w\":" << c3->source->cw
+-                       << ",\"near_mode\":\"table\",\"table_points\":" << EspRealNumTablePoints
++                       << ",\"near_mode\":\"" << (analyticCoulomb ? "analytic" : "table")
++                       << "\",\"table_points\":" << (analyticCoulomb ? 0 : EspRealNumTablePoints)
+                        << ",\"readback_exact\":true,\"loaded_file_fingerprint\":" << hippoC3::quote(c3->source->fingerprint)
+                        << ",\"coefficient_path\":" << hippoC3::quote(c3->source->path)
+                        << ",\"coefficient_id\":" << hippoC3::quote(c3->source->id)
+--- a/plugins/amoeba/platforms/common/src/HippoC3Coefficients.h
++++ b/plugins/amoeba/platforms/common/src/HippoC3Coefficients.h
+@@ -22,7 +22,7 @@
+     std::string nearMode="analytic", directTablesFingerprint="unused", correctionTablesFingerprint="unused", packedBn0123Fingerprint="unused";
+     int tablePoints=0;
+     int P, grid, order[4];
+-    int subcells=1;
++    int subcells=1, scalarSmoothness=3;
+     double cs, cw, cutoff, psi0, c0, dipole, quadrupole, plasma;
+     std::vector<float> spread[4];
+     std::vector<double> h, far[6], split;
+@@ -41,7 +41,7 @@
+ inline int integer(double value,const std::string& key,int lo,int hi) {
+     if(!std::isfinite(value)||value!=std::floor(value)||value<lo||value>hi)throw error("invalid "+key);return (int)value;
+ }
+-inline std::shared_ptr<Coefficients> load(const std::string& path) {
++inline std::shared_ptr<Coefficients> load(const std::string& path, bool allowAmoebaC5=false) {
+     std::ifstream file(path.c_str(),std::ios::binary);if(!file)throw error("cannot read coefficient file "+path);
+     std::ostringstream contents;contents<<file.rdbuf();std::string bytes=contents.str();
+     if(bytes.size()>4*1024*1024)throw error("coefficient file exceeds 4 MiB");
+@@ -68,7 +68,11 @@
+     c->subcells=scalars.count("subcells")?integer(scalars["subcells"],"subcells",1,256):1;
+     if(c->subcells&(c->subcells-1))throw error("subcells must be a power of two");
+     c->P=integer(scalars["P"],"P",5,7);c->cs=scalars["c_s"];c->cw=scalars["c_w"];c->cutoff=scalars["cutoff_nm"];
+-    if(scalars["scalar_smoothness"]!=3||scalars["window_endpoint_order"]!=3)throw error("requires explicit scalar C3 and window C3");
++    c->scalarSmoothness=integer(scalars["scalar_smoothness"],"scalar_smoothness",3,5);
++    const bool amoebaC5=allowAmoebaC5 && c->scalarSmoothness==5 &&
++            id=="A21-C5-Cs14.471-Cw12.432-P5-N60-q18" && c->P==5 && c->subcells==256;
++    if((c->scalarSmoothness!=3 && !amoebaC5) || scalars["window_endpoint_order"]!=3)
++        throw error("scalar C5 requires the explicit AMOEBA analytic diagnostic");
+     const bool quartic = c->P == 5;
+     const double expectedWindowBandwidth = quartic ? 12.432 : 14.471;
+     c->reciprocalCut = scalars.count("reciprocal_q_cut") ? scalars["reciprocal_q_cut"] : c->cs;
+@@ -109,7 +113,16 @@
+     if (!quartic && (!c->inv.count(21) || !c->inv.count(42) || !c->inv.count(81)))
+         throw error("legacy coefficient file is missing its inverse modulus tables");
+     c->psi0=scalars["psi0"];c->c0=scalars["c0"];c->dipole=scalars["dipole_far_field_A0"];c->quadrupole=scalars["quadrupole_far_field_B0"];c->plasma=scalars["plasma_energy_factor"];
+-    if(c->c0<=0)throw error("nonpositive c0");return c;
++    if(c->c0<=0)throw error("nonpositive c0");
++    if(amoebaC5) {
++        const double bare[6]={1,1,3,15,105,945};
++        for(int m=0;m<6;m++) {
++            const double target=bare[m]/std::pow(c->cutoff,2*m+1);
++            if(c->far[m].size()+m!=c->h.size()||std::abs(farAt(*c,m,c->cutoff)-target)>1e-10*target)
++                throw error("AMOEBA C5 radial cutoff mismatch");
++        }
++    }
++    return c;
+ }
+ 
+ // Stored float buffers use canonical little-endian IEEE754 bytes in their FNV evidence.
+--- a/plugins/amoeba/platforms/common/src/kernels/multipoleFixedField.cc
++++ b/plugins/amoeba/platforms/common/src/kernels/multipoleFixedField.cc
+@@ -186,7 +186,14 @@
+         real r7 = r5*r2;
+         real bn1, bn2, bn3;
+ #ifdef USE_ESP
+-    #ifdef AMOEBA_ESP_DIRECT_POLY_BN123
++    #ifdef AMOEBA_ESP_ANALYTIC_COULOMB
++        const mixed ai = (mixed) 1/r;
++        const mixed ai2 = ai*ai;
++        const mixed ai3 = ai*ai2;
++        bn1 = (real) (ai3-hippoC3Far1(r));
++        bn2 = (real) ((mixed) 3*ai3*ai2-hippoC3Far2(r));
++        bn3 = (real) ((mixed) 15*ai3*ai2*ai2-hippoC3Far3(r));
++    #elif defined(AMOEBA_ESP_DIRECT_POLY_BN123)
+     #ifdef AMOEBA_ESP_DIRECT_POLY_BN123_PACKED
+         evalEspDirectPolyScaleBn123(r, espBn123DirectPolyPackedCoeffs, &bn1, &bn2, &bn3);
+         bn1 /= r3;
+--- a/plugins/amoeba/platforms/common/src/kernels/multipoleInducedField.cc
++++ b/plugins/amoeba/platforms/common/src/kernels/multipoleInducedField.cc
+@@ -325,12 +325,24 @@
+ #else
+     if (r2 < CUTOFF_SQUARED) {
+ #endif
++#ifdef AMOEBA_ESP_ANALYTIC_COULOMB
++    real r = SQRT(r2);
++    real rI = RECIP(r);
++#else
+     real rI = RSQRT(r2);
+     real r = RECIP(rI);
++#endif
+     real rI2 = rI*rI;
+     real bn1, bn2, bn3;
+ #ifdef USE_ESP
+-    #ifdef AMOEBA_ESP_DIRECT_POLY_BN123
++    #ifdef AMOEBA_ESP_ANALYTIC_COULOMB
++        const mixed ai = (mixed) 1/r;
++        const mixed ai2 = ai*ai;
++        const mixed ai3 = ai*ai2;
++        bn1 = (real) (ai3-hippoC3Far1(r));
++        bn2 = (real) ((mixed) 3*ai3*ai2-hippoC3Far2(r));
++        bn3 = (real) ((mixed) 15*ai3*ai2*ai2-hippoC3Far3(r));
++    #elif defined(AMOEBA_ESP_DIRECT_POLY_BN123)
+     #ifdef AMOEBA_ESP_DIRECT_POLY_BN123_PACKED
+         real espF1, espF2, espF3;
+         evalEspDirectPolyScaleBn123(r, espBn123DirectPolyPackedCoeffs, &espF1, &espF2, &espF3);
+--- a/plugins/amoeba/platforms/common/src/kernels/pmeMultipoleElectrostatics.cc
++++ b/plugins/amoeba/platforms/common/src/kernels/pmeMultipoleElectrostatics.cc
+@@ -320,8 +320,13 @@
+     if (r2 > CUTOFF_SQUARED)
+         return;
+ 
++#ifdef AMOEBA_ESP_ANALYTIC_COULOMB
++    real r = SQRT(r2);
++    real rInv = RECIP(r);
++#else
+     real rInv = RSQRT(r2);
+     real r = r2*rInv;
++#endif
+ 
+     // Rotate the various dipoles and quadrupoles.
+ 
+@@ -448,6 +453,21 @@
+ 
+     // C-C terms (m=0)
+ #ifdef USE_ESP
++    #ifdef AMOEBA_ESP_ANALYTIC_COULOMB
++    mixed power = r;
++    const mixed radius2 = power*power;
++    real espF0 = (real) ((mixed) 1-power*hippoC3Far0(r));
++    power *= radius2;
++    real espF1 = (real) ((mixed) 1-power*hippoC3Far1(r));
++    power *= radius2;
++    real espF2 = (real) ((mixed) 3-power*hippoC3Far2(r));
++    power *= radius2;
++    real espF3 = (real) ((mixed) 15-power*hippoC3Far3(r));
++    power *= radius2;
++    real espF4 = (real) ((mixed) 105-power*hippoC3Far4(r));
++    power *= radius2;
++    real espF5 = (real) ((mixed) 945-power*hippoC3Far5(r));
++    #else
+     real espF0 = lookupEspScale(r, espBn0EnergyTable);
+     #ifdef AMOEBA_ESP_DIRECT_POLY_BN123
+     #ifdef AMOEBA_ESP_DIRECT_POLY_BN123_PACKED
+@@ -465,7 +485,8 @@
+     #endif
+     real espF4 = lookupEspScale(r, espBn4ScaleTable);
+     real espF5 = lookupEspScale(r, espBn5ScaleTable);
+-    // The direct-space tables store the full Ewald recurrence factors:
++    #endif
++    // The radial scales include the full recurrence prefactors:
+     // f2(0)=3, f3(0)=15, f4(0)=105, f5(0)=945.
+     // The energy/force kernel expects the normalized radial scales whose
+     // unsplit limits are all 1.

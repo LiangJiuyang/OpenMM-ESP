@@ -1,0 +1,77 @@
+{
+  "026696eb3566000d410ebc74b8a6b4dd0a62624566faf90343bd8c205af53873": {
+    "file": "replay/H21/source/HippoCommonKernels.cpp",
+    "portable": "e4aef0ea0ca80ff1041a94de51f46c8e8ed4cfa8daf1f24675cdfe040096fc88",
+    "reason": "Remove code that no packaged run uses and use the current file and function names."
+  },
+  "2006a5f3ceef90affd41a9ce1d12d692aba22abfa9de0986a43a07f827285bb1": {
+    "file": "plugins/amoeba/platforms/common/src/AmoebaCommonKernels.cpp",
+    "portable": "7a9d2b65d4e08d6f9c1734971f028b1c7f49c6ab838c3cc6154988dab9599e5f",
+    "reason": "Remove an absolute path in a source comment."
+  },
+  "51eeb46e79cb4e29cc88b31b5b8e3add35c16b970b18c42e0ee3269c8f69c7ea": {
+    "file": "replay/H21/source/HippoD6C3Coefficients.h",
+    "portable": "0c96b26e970378b18629966ed91572eb97642fc206e2685b78a7b4049f48b0bf",
+    "reason": "Use the current file and function names."
+  },
+  "5a1a4281d0e8f2ff3a915a055f7e63ef97768786e94070d3b9aa1868825b77fb": {
+    "file": "replay/H21/source/HippoEspPswf.h",
+    "portable": "cb3eb65fbeec41e326d14c54a353bbcf1a827a51e37f3b694510eb8827ea2ffc",
+    "reason": "Edit two comments."
+  },
+  "62372fa085f6479cad7421cb4a9f019a607cd27d3906ce51a36c00c1083311cf": {
+    "file": "replay/H21/include/gpu_engine.hpp",
+    "portable": "adc14fd94613923ac7d64c330ab4b12f5b731eae6de578decd018e75aa7c8b99",
+    "reason": "Make the original diagnostic-only include relative, rename one environment variable and reword two messages and a comment."
+  },
+  "65bf57b43919cf8a4c3a872134bdab45ee804e6a208924f8f79eced66d657f93": {
+    "file": "replay/Hlarge/include/gpu_engine.hpp",
+    "portable": "1387aa56ac1585429a7aa6c22555beb7ac32dd4919d1da7737e05fa6ca853290",
+    "reason": "Make the original diagnostic-only include relative, rename one environment variable and reword two messages and a comment."
+  },
+  "739fe9c500d885648393819e2a03f6d7e519eccd1c7c312bfc51694d7e69a440": {
+    "file": "replay/headers/HippoD6Spread.h",
+    "portable": "3f635f0cecb8a6f06e3b34e9c4101bcae6410a83e61b10001cb6c96c9156390c",
+    "reason": "Use the current file and function names."
+  },
+  "7d25f7a08ca69e3c71baa1b70f732b27fb93ba425bfe9a59cda1f3818203ba86": {
+    "file": "plugins/amoeba/platforms/common/src/kernels/multipolePme.cc",
+    "portable": "4658185f7ad756adf1420cf91d4762a265fe9b2a74b9fd8d4d2ca53855dd289c",
+    "reason": "Remove an absolute path in a source comment."
+  },
+  "8a9e20029319de65be2196325fb2ec83ec5c8b55933a0acfaa659ff0d5d374f9": {
+    "file": "replay/mixed.patch",
+    "portable": "29c731d23593cd41ae36bfa9974b5fdf8aaf1b034aeb4e32aba2fb3675a82b77",
+    "reason": "Leave out a documentation hunk and use the current file and function names."
+  },
+  "8c98ea247a43f14c97d04e05621d3fc32e419de6e7f7b668a93c6fcbfffe4a36": {
+    "file": "replay/H21/inspect.cpp",
+    "portable": "7d0b832b1877d84082be63fce64898dc9a1ac2b3de03b3f77cf6d5ef4e24d203",
+    "reason": "Use the current file and function names."
+  },
+  "991cb15a917d2f1f1fa10e2a0bf531006f3202af8af0a30cd8eac0a796cd93bb": {
+    "file": "plugins/amoeba/platforms/common/src/AmoebaCommonKernels.h",
+    "portable": "4f17b4ae17a9678e5ad886ec10048b2f4cb93041b05ad0ed24051868e0e5e2c9",
+    "reason": "Remove code that no packaged run uses and use the current file and function names."
+  },
+  "a72679b50d65323a5bc2bdad9cb57493258085f1580ca57376b658ce75c7b0a7": {
+    "file": "plugins/amoeba/platforms/common/src/AmoebaCommonKernels.h",
+    "portable": "c3b1abb5ab0ebc9d6e34dc0193e9f0febb19c3deacd5bcbaea21816c98609048",
+    "reason": "Remove code that no packaged run uses and use the current file and function names."
+  },
+  "bbc398e3a6c6b9bc2b5a1f63b71f70eed142f400aa5399329f6711ee40ee8748": {
+    "file": "plugins/amoeba/platforms/common/src/AmoebaCommonKernels.h",
+    "portable": "f95c4ea34082dd1ff4c90c7ec677eead3116f8d7d408947721663a01f94f6eb1",
+    "reason": "Remove code that no packaged run uses and use the current file and function names."
+  },
+  "c53c046b8616b32cfe34c7c2a5d952ca7024f02a3c00259b642ed553519121bd": {
+    "file": "replay/Hlarge/source/HippoD6C3Coefficients.h",
+    "portable": "afc0f93887f3807c7f3b190a54b75e43d3b3978544067d1b35db1ce8e1ba24ab",
+    "reason": "Use the current file and function names."
+  },
+  "cd12508f9eacc41d7e2e60bbc3ec4f50d01f96228ca7d51a4e4cc671061b8261": {
+    "file": "plugins/amoeba/platforms/common/src/kernels/multipolePme.cc",
+    "portable": "a958725f46b6d41416e018a14ba444bd2c983d140a444b5dc0b1a8939f00b6fe",
+    "reason": "Remove an absolute path in a source comment."
+  }
+}

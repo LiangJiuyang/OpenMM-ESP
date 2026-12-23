@@ -1,0 +1,13 @@
+// Seven-point mesh coefficients are degree-major.
+namespace FixedChargeEsp {
+static const double c2Charge[] = {@c2_far_h_cheb@};
+static const double c2Dispersion[] = {@c2_h6_cheb@};
+static const double c2Fourier[] = {@c2_split_cheb@};
+static const double c2Window[] = {@c2_spread@};
+static const double c2DispersionFourier[] = {@c2_fourier_values@};
+static const double c3Charge[] = {@c3_far_h_cheb@};
+static const double c3Dispersion[] = {@d6_h6_cheb@};
+static const double c3Fourier[] = {@c3_split_cheb@};
+static const double c3Window[] = {@c3_spread@};
+static const double c3DispersionFourier[] = {@d6_fourier_values@};
+}

@@ -1,0 +1,214 @@
+{
+ "date": "2026-12-23",
+ "precision": "mixed",
+ "ewald_error_tolerance": 1e-05,
+ "kernel": "AmoebaMultipoleForce.ESPC5Kernel",
+ "systems": {
+  "protein_1EZG": {
+   "atoms": 34255,
+   "cutoff_nm": 0.7,
+   "outer_time_step_fs": 2,
+   "pme_grid": [
+    224,
+    224,
+    224
+   ],
+   "esp_grid": [
+    96,
+    96,
+    96
+   ]
+  },
+  "water": {
+   "atoms": 171840,
+   "cutoff_nm": 0.9,
+   "time_step_fs": 1,
+   "pme_grid": [
+    294,
+    294,
+    294
+   ],
+   "esp_grid": [
+    120,
+    120,
+    120
+   ]
+  }
+ },
+ "relative_rms_difference_of_starting_configuration": {
+  "esp_against_paper_build": {
+   "protein_1EZG": {
+    "multipole_force": 1.306e-06,
+    "induced_dipole": 8.148e-07
+   },
+   "water": {
+    "multipole_force": 2.012e-06,
+    "induced_dipole": 1.017e-06
+   }
+  },
+  "esp_against_pme_1e-5": {
+   "protein_1EZG": {
+    "multipole_force": 4.084e-05,
+    "induced_dipole": 4.065e-05
+   },
+   "water": {
+    "multipole_force": 2.242e-05,
+    "induced_dipole": 2.486e-05
+   }
+  }
+ },
+ "relative_rms_error_against_converged_pme": [
+  {
+   "system": "protein_1EZG",
+   "method": "PME",
+   "cutoff_nm": 0.7,
+   "mesh": 224,
+   "multipole_force": 1.76e-05,
+   "induced_dipole": 2.38e-05
+  },
+  {
+   "system": "protein_1EZG",
+   "method": "PME",
+   "cutoff_nm": 1.1,
+   "mesh": 144,
+   "multipole_force": 8.85e-06,
+   "induced_dipole": 1.88e-05
+  },
+  {
+   "system": "protein_1EZG",
+   "method": "ESP",
+   "cutoff_nm": 0.7,
+   "mesh": 96,
+   "multipole_force": 3.82e-05,
+   "induced_dipole": 4.2e-05
+  },
+  {
+   "system": "protein_1EZG",
+   "method": "ESP",
+   "cutoff_nm": 0.8,
+   "mesh": 80,
+   "multipole_force": 2.7e-05,
+   "induced_dipole": 3.43e-05
+  },
+  {
+   "system": "water",
+   "method": "PME",
+   "cutoff_nm": 0.9,
+   "mesh": 294,
+   "multipole_force": 1.19e-05,
+   "induced_dipole": 1.39e-05
+  },
+  {
+   "system": "water",
+   "method": "PME",
+   "cutoff_nm": 1.2,
+   "mesh": 224,
+   "multipole_force": 9.33e-06,
+   "induced_dipole": 1.07e-05
+  },
+  {
+   "system": "water",
+   "method": "PME",
+   "cutoff_nm": 1.4,
+   "mesh": 189,
+   "multipole_force": 8.95e-06,
+   "induced_dipole": 9.7e-06
+  },
+  {
+   "system": "water",
+   "method": "ESP",
+   "cutoff_nm": 0.9,
+   "mesh": 120,
+   "multipole_force": 2.16e-05,
+   "induced_dipole": 2.38e-05
+  },
+  {
+   "system": "water",
+   "method": "ESP",
+   "cutoff_nm": 0.8,
+   "mesh": 135,
+   "multipole_force": 2.9e-05,
+   "induced_dipole": 3.13e-05
+  }
+ ],
+ "ms_per_step": [
+  {"gpu": "NVIDIA H100 PCIe", "system": "water", "method": "ESP", "cutoff_nm": 0.7, "mesh": [160, 160, 160], "timed_steps": 500, "warmup_steps": 200, "runs": [17.3924]},
+  {"gpu": "NVIDIA H100 PCIe", "system": "water", "method": "ESP", "cutoff_nm": 0.8, "mesh": [135, 135, 135], "timed_steps": 500, "warmup_steps": 200, "runs": [16.158]},
+  {"gpu": "NVIDIA H100 PCIe", "system": "water", "method": "ESP", "cutoff_nm": 0.9, "mesh": [120, 120, 120], "timed_steps": 2000, "warmup_steps": 500, "runs": [17.455, 17.4925, 17.4525, 17.491, 17.4555]},
+  {"gpu": "NVIDIA H100 PCIe", "system": "water", "method": "ESP", "cutoff_nm": 1.0, "mesh": [108, 108, 108], "timed_steps": 500, "warmup_steps": 200, "runs": [20.1329]},
+  {"gpu": "NVIDIA H100 PCIe", "system": "water", "method": "ESP", "cutoff_nm": 1.1, "mesh": [98, 98, 98], "timed_steps": 500, "warmup_steps": 200, "runs": [23.7445]},
+  {"gpu": "NVIDIA H100 PCIe", "system": "water", "method": "PME", "cutoff_nm": 0.9, "mesh": [294, 294, 294], "timed_steps": 2000, "warmup_steps": 500, "runs": [78.3075, 78.3713, 78.3109, 78.391, 78.3812]},
+  {"gpu": "NVIDIA H100 PCIe", "system": "water", "method": "PME", "cutoff_nm": 1.0, "mesh": [270, 270, 270], "timed_steps": 500, "warmup_steps": 200, "runs": [50.0053]},
+  {"gpu": "NVIDIA H100 PCIe", "system": "water", "method": "PME", "cutoff_nm": 1.1, "mesh": [240, 240, 240], "timed_steps": 500, "warmup_steps": 200, "runs": [45.6914]},
+  {"gpu": "NVIDIA H100 PCIe", "system": "water", "method": "PME", "cutoff_nm": 1.2, "mesh": [224, 224, 224], "timed_steps": 500, "warmup_steps": 200, "runs": [46.7144]},
+  {"gpu": "NVIDIA H100 PCIe", "system": "water", "method": "PME", "cutoff_nm": 1.3, "mesh": [210, 210, 210], "timed_steps": 500, "warmup_steps": 200, "runs": [48.6882]},
+  {"gpu": "NVIDIA H100 PCIe", "system": "water", "method": "PME", "cutoff_nm": 1.4, "mesh": [189, 189, 189], "timed_steps": 500, "warmup_steps": 200, "runs": [51.1019]},
+  {"gpu": "NVIDIA H100 PCIe", "system": "water", "method": "PME", "cutoff_nm": 1.5, "mesh": [180, 180, 180], "timed_steps": 500, "warmup_steps": 200, "runs": [55.4978]},
+  {"gpu": "NVIDIA H100 PCIe", "system": "protein_1EZG", "method": "ESP", "cutoff_nm": 0.6, "mesh": [108, 108, 108], "timed_steps": 1000, "warmup_steps": 500, "runs": [4.237]},
+  {"gpu": "NVIDIA H100 PCIe", "system": "protein_1EZG", "method": "ESP", "cutoff_nm": 0.7, "mesh": [96, 96, 96], "timed_steps": 5000, "warmup_steps": 1000, "runs": [3.8166, 3.7741, 3.813, 3.8244, 3.7721]},
+  {"gpu": "NVIDIA H100 PCIe", "system": "protein_1EZG", "method": "ESP", "cutoff_nm": 0.8, "mesh": [80, 80, 80], "timed_steps": 1000, "warmup_steps": 500, "runs": [3.7564]},
+  {"gpu": "NVIDIA H100 PCIe", "system": "protein_1EZG", "method": "ESP", "cutoff_nm": 0.9, "mesh": [72, 72, 72], "timed_steps": 1000, "warmup_steps": 500, "runs": [4.0541]},
+  {"gpu": "NVIDIA H100 PCIe", "system": "protein_1EZG", "method": "ESP", "cutoff_nm": 1.0, "mesh": [64, 64, 64], "timed_steps": 1000, "warmup_steps": 500, "runs": [4.617]},
+  {"gpu": "NVIDIA H100 PCIe", "system": "protein_1EZG", "method": "PME", "cutoff_nm": 0.7, "mesh": [224, 224, 224], "timed_steps": 5000, "warmup_steps": 1000, "runs": [17.5658, 17.8097, 17.795, 17.886, 17.6786]},
+  {"gpu": "NVIDIA H100 PCIe", "system": "protein_1EZG", "method": "PME", "cutoff_nm": 0.8, "mesh": [196, 196, 196], "timed_steps": 1000, "warmup_steps": 500, "runs": [12.7511]},
+  {"gpu": "NVIDIA H100 PCIe", "system": "protein_1EZG", "method": "PME", "cutoff_nm": 0.9, "mesh": [175, 175, 175], "timed_steps": 1000, "warmup_steps": 500, "runs": [11.5131]},
+  {"gpu": "NVIDIA H100 PCIe", "system": "protein_1EZG", "method": "PME", "cutoff_nm": 1.0, "mesh": [160, 160, 160], "timed_steps": 1000, "warmup_steps": 500, "runs": [9.22]},
+  {"gpu": "NVIDIA H100 PCIe", "system": "protein_1EZG", "method": "PME", "cutoff_nm": 1.1, "mesh": [144, 144, 144], "timed_steps": 1000, "warmup_steps": 500, "runs": [7.9906]},
+  {"gpu": "NVIDIA H100 PCIe", "system": "protein_1EZG", "method": "PME", "cutoff_nm": 1.2, "mesh": [135, 135, 135], "timed_steps": 1000, "warmup_steps": 500, "runs": [9.4155]},
+  {"gpu": "NVIDIA H100 PCIe", "system": "protein_1EZG", "method": "PME", "cutoff_nm": 1.3, "mesh": [120, 120, 120], "timed_steps": 1000, "warmup_steps": 500, "runs": [8.9829]},
+  {"gpu": "NVIDIA H100 PCIe", "system": "protein_1EZG", "method": "PME", "cutoff_nm": 1.4, "mesh": [112, 112, 112], "timed_steps": 1000, "warmup_steps": 500, "runs": [9.8974]},
+  {"gpu": "NVIDIA L40S", "system": "water", "method": "ESP", "cutoff_nm": 0.9, "mesh": [120, 120, 120], "timed_steps": 1000, "warmup_steps": 300, "runs": [12.8667, 12.8771, 12.8573, 12.8521, 12.8782]},
+  {"gpu": "NVIDIA L40S", "system": "water", "method": "ESP", "cutoff_nm": 0.7, "mesh": [160, 160, 160], "timed_steps": 500, "warmup_steps": 200, "runs": [15.0848]},
+  {"gpu": "NVIDIA L40S", "system": "water", "method": "ESP", "cutoff_nm": 0.8, "mesh": [135, 135, 135], "timed_steps": 500, "warmup_steps": 200, "runs": [12.3311]},
+  {"gpu": "NVIDIA L40S", "system": "water", "method": "ESP", "cutoff_nm": 1.0, "mesh": [108, 108, 108], "timed_steps": 500, "warmup_steps": 200, "runs": [14.2923]},
+  {"gpu": "NVIDIA L40S", "system": "water", "method": "ESP", "cutoff_nm": 1.1, "mesh": [98, 98, 98], "timed_steps": 500, "warmup_steps": 200, "runs": [16.4255]},
+  {"gpu": "NVIDIA L40S", "system": "water", "method": "ESP", "cutoff_nm": 1.2, "mesh": [90, 90, 90], "timed_steps": 500, "warmup_steps": 200, "runs": [19.2381]},
+  {"gpu": "NVIDIA L40S", "system": "water", "method": "PME", "cutoff_nm": 0.9, "mesh": [294, 294, 294], "timed_steps": 1000, "warmup_steps": 300, "runs": [179.2269, 179.3159, 179.2877, 179.2717, 179.2786]},
+  {"gpu": "NVIDIA L40S", "system": "water", "method": "PME", "cutoff_nm": 1.0, "mesh": [270, 270, 270], "timed_steps": 500, "warmup_steps": 200, "runs": [96.168]},
+  {"gpu": "NVIDIA L40S", "system": "water", "method": "PME", "cutoff_nm": 1.1, "mesh": [240, 240, 240], "timed_steps": 500, "warmup_steps": 200, "runs": [64.7186]},
+  {"gpu": "NVIDIA L40S", "system": "water", "method": "PME", "cutoff_nm": 1.2, "mesh": [224, 224, 224], "timed_steps": 500, "warmup_steps": 200, "runs": [48.5179]},
+  {"gpu": "NVIDIA L40S", "system": "water", "method": "PME", "cutoff_nm": 1.3, "mesh": [210, 210, 210], "timed_steps": 500, "warmup_steps": 200, "runs": [43.2383]},
+  {"gpu": "NVIDIA L40S", "system": "water", "method": "PME", "cutoff_nm": 1.4, "mesh": [189, 189, 189], "timed_steps": 500, "warmup_steps": 200, "runs": [40.2171]},
+  {"gpu": "NVIDIA L40S", "system": "water", "method": "PME", "cutoff_nm": 1.5, "mesh": [180, 180, 180], "timed_steps": 500, "warmup_steps": 200, "runs": [42.3062]},
+  {"gpu": "NVIDIA L40S", "system": "water", "method": "PME", "cutoff_nm": 1.6, "mesh": [168, 168, 168], "timed_steps": 500, "warmup_steps": 200, "runs": [45.8738]},
+  {"gpu": "NVIDIA L40S", "system": "protein_1EZG", "method": "ESP", "cutoff_nm": 0.7, "mesh": [96, 96, 96], "timed_steps": 5000, "warmup_steps": 1000, "runs": [2.5798, 2.6603, 2.56, 2.5647, 2.5657]},
+  {"gpu": "NVIDIA L40S", "system": "protein_1EZG", "method": "ESP", "cutoff_nm": 0.6, "mesh": [108, 108, 108], "timed_steps": 1000, "warmup_steps": 500, "runs": [2.9326, 2.9327, 2.9514]},
+  {"gpu": "NVIDIA L40S", "system": "protein_1EZG", "method": "ESP", "cutoff_nm": 0.8, "mesh": [80, 80, 80], "timed_steps": 1000, "warmup_steps": 500, "runs": [2.4657, 2.4628, 2.4807]},
+  {"gpu": "NVIDIA L40S", "system": "protein_1EZG", "method": "ESP", "cutoff_nm": 0.9, "mesh": [72, 72, 72], "timed_steps": 1000, "warmup_steps": 500, "runs": [2.6064, 2.6349]},
+  {"gpu": "NVIDIA L40S", "system": "protein_1EZG", "method": "ESP", "cutoff_nm": 1.0, "mesh": [64, 64, 64], "timed_steps": 1000, "warmup_steps": 500, "runs": [2.8827, 2.9008]},
+  {"gpu": "NVIDIA L40S", "system": "protein_1EZG", "method": "PME", "cutoff_nm": 0.7, "mesh": [224, 224, 224], "timed_steps": 5000, "warmup_steps": 1000, "runs": [25.7311, 25.3492, 25.6896, 25.5111, 25.665]},
+  {"gpu": "NVIDIA L40S", "system": "protein_1EZG", "method": "PME", "cutoff_nm": 0.8, "mesh": [196, 196, 196], "timed_steps": 1000, "warmup_steps": 500, "runs": [11.0579, 10.9294, 10.9575]},
+  {"gpu": "NVIDIA L40S", "system": "protein_1EZG", "method": "PME", "cutoff_nm": 0.9, "mesh": [175, 175, 175], "timed_steps": 1000, "warmup_steps": 500, "runs": [8.7919, 8.6599, 8.641]},
+  {"gpu": "NVIDIA L40S", "system": "protein_1EZG", "method": "PME", "cutoff_nm": 1.0, "mesh": [160, 160, 160], "timed_steps": 1000, "warmup_steps": 500, "runs": [7.0833, 7.131, 7.143]},
+  {"gpu": "NVIDIA L40S", "system": "protein_1EZG", "method": "PME", "cutoff_nm": 1.1, "mesh": [144, 144, 144], "timed_steps": 1000, "warmup_steps": 500, "runs": [6.3998, 6.3467, 6.3337]},
+  {"gpu": "NVIDIA L40S", "system": "protein_1EZG", "method": "PME", "cutoff_nm": 1.2, "mesh": [135, 135, 135], "timed_steps": 1000, "warmup_steps": 500, "runs": [7.2235, 7.3388]},
+  {"gpu": "NVIDIA L40S", "system": "protein_1EZG", "method": "PME", "cutoff_nm": 1.3, "mesh": [120, 120, 120], "timed_steps": 1000, "warmup_steps": 500, "runs": [6.8893, 6.9295]},
+  {"gpu": "NVIDIA L40S", "system": "protein_1EZG", "method": "PME", "cutoff_nm": 1.4, "mesh": [112, 112, 112], "timed_steps": 1000, "warmup_steps": 500, "runs": [7.486, 7.4924]},
+  {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "system": "water", "method": "ESP", "cutoff_nm": 0.9, "mesh": [120, 120, 120], "timed_steps": 1000, "warmup_steps": 300, "runs": [9.1338, 9.1654, 9.1674, 9.1648, 9.1531]},
+  {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "system": "water", "method": "ESP", "cutoff_nm": 0.7, "mesh": [160, 160, 160], "timed_steps": 500, "warmup_steps": 200, "runs": [9.8342]},
+  {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "system": "water", "method": "ESP", "cutoff_nm": 0.8, "mesh": [135, 135, 135], "timed_steps": 500, "warmup_steps": 200, "runs": [8.7485]},
+  {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "system": "water", "method": "ESP", "cutoff_nm": 1.0, "mesh": [108, 108, 108], "timed_steps": 500, "warmup_steps": 200, "runs": [10.5421]},
+  {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "system": "water", "method": "ESP", "cutoff_nm": 1.1, "mesh": [98, 98, 98], "timed_steps": 500, "warmup_steps": 200, "runs": [12.3203]},
+  {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "system": "water", "method": "ESP", "cutoff_nm": 1.2, "mesh": [90, 90, 90], "timed_steps": 500, "warmup_steps": 200, "runs": [14.4695]},
+  {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "system": "water", "method": "PME", "cutoff_nm": 0.9, "mesh": [294, 294, 294], "timed_steps": 1000, "warmup_steps": 300, "runs": [79.616, 79.6299, 79.6303, 79.6369, 79.6298]},
+  {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "system": "water", "method": "PME", "cutoff_nm": 1.0, "mesh": [270, 270, 270], "timed_steps": 500, "warmup_steps": 200, "runs": [41.3125]},
+  {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "system": "water", "method": "PME", "cutoff_nm": 1.1, "mesh": [240, 240, 240], "timed_steps": 500, "warmup_steps": 200, "runs": [27.8533]},
+  {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "system": "water", "method": "PME", "cutoff_nm": 1.2, "mesh": [224, 224, 224], "timed_steps": 500, "warmup_steps": 200, "runs": [26.8176]},
+  {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "system": "water", "method": "PME", "cutoff_nm": 1.3, "mesh": [210, 210, 210], "timed_steps": 500, "warmup_steps": 200, "runs": [26.974]},
+  {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "system": "water", "method": "PME", "cutoff_nm": 1.4, "mesh": [189, 189, 189], "timed_steps": 500, "warmup_steps": 200, "runs": [28.1681]},
+  {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "system": "water", "method": "PME", "cutoff_nm": 1.5, "mesh": [180, 180, 180], "timed_steps": 500, "warmup_steps": 200, "runs": [30.3813]},
+  {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "system": "protein_1EZG", "method": "ESP", "cutoff_nm": 0.7, "mesh": [96, 96, 96], "timed_steps": 5000, "warmup_steps": 1000, "runs": [1.975, 1.9562, 1.9631, 1.9582, 1.9524]},
+  {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "system": "protein_1EZG", "method": "ESP", "cutoff_nm": 0.6, "mesh": [108, 108, 108], "timed_steps": 1000, "warmup_steps": 500, "runs": [2.2151, 2.233]},
+  {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "system": "protein_1EZG", "method": "ESP", "cutoff_nm": 0.8, "mesh": [80, 80, 80], "timed_steps": 1000, "warmup_steps": 500, "runs": [1.9608, 1.9532]},
+  {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "system": "protein_1EZG", "method": "ESP", "cutoff_nm": 0.9, "mesh": [72, 72, 72], "timed_steps": 1000, "warmup_steps": 500, "runs": [2.0782, 2.0932]},
+  {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "system": "protein_1EZG", "method": "ESP", "cutoff_nm": 1.0, "mesh": [64, 64, 64], "timed_steps": 1000, "warmup_steps": 500, "runs": [2.3631, 2.3567]},
+  {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "system": "protein_1EZG", "method": "PME", "cutoff_nm": 0.7, "mesh": [224, 224, 224], "timed_steps": 5000, "warmup_steps": 1000, "runs": [10.0021, 10.1637, 10.0628, 10.12, 10.0614]},
+  {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "system": "protein_1EZG", "method": "PME", "cutoff_nm": 0.8, "mesh": [196, 196, 196], "timed_steps": 1000, "warmup_steps": 500, "runs": [5.9818, 5.9312]},
+  {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "system": "protein_1EZG", "method": "PME", "cutoff_nm": 0.9, "mesh": [175, 175, 175], "timed_steps": 1000, "warmup_steps": 500, "runs": [5.7137, 5.744]},
+  {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "system": "protein_1EZG", "method": "PME", "cutoff_nm": 1.0, "mesh": [160, 160, 160], "timed_steps": 1000, "warmup_steps": 500, "runs": [4.8068, 4.762]},
+  {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "system": "protein_1EZG", "method": "PME", "cutoff_nm": 1.1, "mesh": [144, 144, 144], "timed_steps": 1000, "warmup_steps": 500, "runs": [4.592, 4.5756]},
+  {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "system": "protein_1EZG", "method": "PME", "cutoff_nm": 1.2, "mesh": [135, 135, 135], "timed_steps": 1000, "warmup_steps": 500, "runs": [5.1924, 5.1126]},
+  {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "system": "protein_1EZG", "method": "PME", "cutoff_nm": 1.3, "mesh": [120, 120, 120], "timed_steps": 1000, "warmup_steps": 500, "runs": [5.0397, 5.0342]},
+  {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "system": "protein_1EZG", "method": "PME", "cutoff_nm": 1.4, "mesh": [112, 112, 112], "timed_steps": 1000, "warmup_steps": 500, "runs": [5.3299, 5.342]}
+ ]
+}

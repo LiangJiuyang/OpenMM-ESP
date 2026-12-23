@@ -1,0 +1,15 @@
+# Unpack optional archives in a separate working tree.
+/Article/
+/validation/h100/
+/validation/raw/
+/validation/options/
+/data-files.json
+/h100-files.json
+*.npz
+*.zip
+*.xml.gz
+*.csv.gz
+*.out
+*.log
+__pycache__/
+*.pyc

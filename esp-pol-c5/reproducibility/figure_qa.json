@@ -1,0 +1,2551 @@
+{
+  "Figure1_ESP_POL": {
+    "file": "figures/main/Figure1_ESP_POL.pdf",
+    "sha256": "ad802a57c40f28714a86c251fed5f5bf40bf99b464e0ee293919ebbeef12a797",
+    "width_mm": 180,
+    "alignment": "PASS",
+    "text_collision": "PASS",
+    "min_pt": 5.6,
+    "layout": {
+      "schema_version": 1,
+      "backend": "python-matplotlib",
+      "figure": {
+        "width_pt": 509.76,
+        "height_pt": 360.0
+      },
+      "panels": [
+        {
+          "id": "a",
+          "bbox_pt": [
+            45.312,
+            232.44094488188975,
+            161.42399999999998,
+            328.81889763779526
+          ],
+          "panel_label": "a",
+          "panel_label_anchor_pt": [
+            5.664000000000006,
+            341.14960629921256
+          ]
+        },
+        {
+          "id": "b",
+          "bbox_pt": [
+            215.232,
+            232.44094488188975,
+            331.344,
+            328.81889763779526
+          ],
+          "panel_label": "b",
+          "panel_label_anchor_pt": [
+            175.584,
+            341.14960629921256
+          ]
+        },
+        {
+          "id": "c",
+          "bbox_pt": [
+            385.152,
+            232.44094488188975,
+            501.26399999999995,
+            328.81889763779526
+          ],
+          "panel_label": "c",
+          "panel_label_anchor_pt": [
+            345.504,
+            341.14960629921256
+          ]
+        },
+        {
+          "id": "d",
+          "bbox_pt": [
+            45.312,
+            45.354330708661415,
+            161.42399999999998,
+            153.0708661417323
+          ],
+          "panel_label": "d",
+          "panel_label_anchor_pt": [
+            5.664000000000006,
+            165.4015748031496
+          ]
+        },
+        {
+          "id": "e",
+          "bbox_pt": [
+            215.232,
+            45.354330708661415,
+            331.344,
+            153.0708661417323
+          ],
+          "panel_label": "e",
+          "panel_label_anchor_pt": [
+            175.584,
+            165.4015748031496
+          ]
+        },
+        {
+          "id": "f",
+          "bbox_pt": [
+            385.152,
+            45.354330708661415,
+            501.26399999999995,
+            153.0708661417323
+          ],
+          "panel_label": "f",
+          "panel_label_anchor_pt": [
+            345.504,
+            165.4015748031496
+          ]
+        }
+      ],
+      "row_groups": [
+        {
+          "id": "row-1",
+          "panels": [
+            "a",
+            "b",
+            "c"
+          ]
+        },
+        {
+          "id": "row-2",
+          "panels": [
+            "d",
+            "e",
+            "f"
+          ]
+        }
+      ],
+      "column_groups": [
+        {
+          "id": "column-1",
+          "panels": [
+            "a",
+            "d"
+          ]
+        },
+        {
+          "id": "column-2",
+          "panels": [
+            "b",
+            "e"
+          ]
+        },
+        {
+          "id": "column-3",
+          "panels": [
+            "c",
+            "f"
+          ]
+        }
+      ],
+      "boundary_groups": [],
+      "exemptions": []
+    }
+  },
+  "accuracy": {
+    "file": "figures/main/accuracy.pdf",
+    "sha256": "8969b6c607569c3e1437d82e78e36b3714ea003f21a9e00146e2f6d5bb4194f3",
+    "width_mm": 180,
+    "alignment": "PASS",
+    "text_collision": "PASS",
+    "min_pt": 5.6,
+    "layout": {
+      "schema_version": 1,
+      "backend": "python-matplotlib",
+      "figure": {
+        "width_pt": 509.76,
+        "height_pt": 478.8
+      },
+      "panels": [
+        {
+          "id": "a",
+          "bbox_pt": [
+            59.472,
+            348.40629921259847,
+            243.552,
+            450.45354330708665
+          ],
+          "panel_label": "a",
+          "panel_label_anchor_pt": [
+            8.495999999999999,
+            462.7842519685039
+          ]
+        },
+        {
+          "id": "b",
+          "bbox_pt": [
+            308.688,
+            348.40629921259847,
+            492.7679999999999,
+            450.45354330708665
+          ],
+          "panel_label": "b",
+          "panel_label_anchor_pt": [
+            257.712,
+            462.7842519685039
+          ]
+        },
+        {
+          "id": "c",
+          "bbox_pt": [
+            59.472,
+            195.33543307086617,
+            243.552,
+            297.3826771653543
+          ],
+          "panel_label": "c",
+          "panel_label_anchor_pt": [
+            8.495999999999999,
+            309.7133858267716
+          ]
+        },
+        {
+          "id": "d",
+          "bbox_pt": [
+            308.688,
+            195.33543307086617,
+            492.7679999999999,
+            297.3826771653543
+          ],
+          "panel_label": "d",
+          "panel_label_anchor_pt": [
+            257.712,
+            309.7133858267716
+          ]
+        },
+        {
+          "id": "e",
+          "bbox_pt": [
+            59.472,
+            42.26456692913383,
+            243.552,
+            144.311811023622
+          ],
+          "panel_label": "e",
+          "panel_label_anchor_pt": [
+            8.495999999999999,
+            156.64251968503933
+          ]
+        },
+        {
+          "id": "f",
+          "bbox_pt": [
+            308.688,
+            42.26456692913383,
+            492.7679999999999,
+            144.311811023622
+          ],
+          "panel_label": "f",
+          "panel_label_anchor_pt": [
+            257.712,
+            156.64251968503933
+          ]
+        }
+      ],
+      "row_groups": [
+        {
+          "id": "row-1",
+          "panels": [
+            "a",
+            "b"
+          ]
+        },
+        {
+          "id": "row-2",
+          "panels": [
+            "c",
+            "d"
+          ]
+        },
+        {
+          "id": "row-3",
+          "panels": [
+            "e",
+            "f"
+          ]
+        }
+      ],
+      "column_groups": [
+        {
+          "id": "column-1",
+          "panels": [
+            "a",
+            "c",
+            "e"
+          ]
+        },
+        {
+          "id": "column-2",
+          "panels": [
+            "b",
+            "d",
+            "f"
+          ]
+        }
+      ],
+      "boundary_groups": [],
+      "exemptions": []
+    }
+  },
+  "application": {
+    "file": "figures/main/application.pdf",
+    "sha256": "d00ac8f25ddf01777cb26918722c64f2956694b9aff4cbf99b7cd164700f4fba",
+    "width_mm": 180,
+    "alignment": "PASS",
+    "text_collision": "PASS",
+    "min_pt": 5.6,
+    "layout": {
+      "schema_version": 1,
+      "backend": "python-matplotlib",
+      "figure": {
+        "width_pt": 509.76,
+        "height_pt": 495.36
+      },
+      "panels": [
+        {
+          "id": "a",
+          "bbox_pt": [
+            50.976,
+            345.123779527559,
+            168.50400000000002,
+            464.1788976377952
+          ],
+          "panel_label": "a",
+          "panel_label_anchor_pt": [
+            11.327999999999996,
+            476.50960629921263
+          ]
+        },
+        {
+          "id": "b",
+          "bbox_pt": [
+            218.064,
+            345.123779527559,
+            335.592,
+            464.1788976377952
+          ],
+          "panel_label": "b",
+          "panel_label_anchor_pt": [
+            178.41600000000003,
+            476.50960629921263
+          ]
+        },
+        {
+          "id": "c",
+          "bbox_pt": [
+            385.152,
+            345.123779527559,
+            502.68,
+            464.1788976377952
+          ],
+          "panel_label": "c",
+          "panel_label_anchor_pt": [
+            345.5039999999999,
+            476.50960629921263
+          ]
+        },
+        {
+          "id": "d",
+          "bbox_pt": [
+            50.976,
+            158.03716535433068,
+            168.50400000000002,
+            248.74582677165353
+          ],
+          "panel_label": "d",
+          "panel_label_anchor_pt": [
+            11.327999999999996,
+            261.07653543307083
+          ]
+        },
+        {
+          "id": "e",
+          "bbox_pt": [
+            218.064,
+            158.03716535433068,
+            335.592,
+            248.74582677165353
+          ],
+          "panel_label": "e",
+          "panel_label_anchor_pt": [
+            178.41600000000003,
+            261.07653543307083
+          ]
+        },
+        {
+          "id": "f",
+          "bbox_pt": [
+            385.152,
+            158.03716535433068,
+            502.68,
+            248.74582677165353
+          ],
+          "panel_label": "f",
+          "panel_label_anchor_pt": [
+            345.5039999999999,
+            261.07653543307083
+          ]
+        },
+        {
+          "id": "g",
+          "bbox_pt": [
+            50.976,
+            24.808818897637764,
+            168.50400000000002,
+            79.51748031496062
+          ],
+          "panel_label": "g",
+          "panel_label_anchor_pt": [
+            11.327999999999996,
+            91.84818897637794
+          ]
+        },
+        {
+          "id": "h",
+          "bbox_pt": [
+            218.064,
+            24.808818897637764,
+            335.592,
+            79.51748031496062
+          ],
+          "panel_label": "h",
+          "panel_label_anchor_pt": [
+            178.41600000000003,
+            91.84818897637794
+          ]
+        },
+        {
+          "id": "i",
+          "bbox_pt": [
+            385.152,
+            24.808818897637764,
+            502.68,
+            79.51748031496062
+          ],
+          "panel_label": "i",
+          "panel_label_anchor_pt": [
+            345.5039999999999,
+            91.84818897637794
+          ]
+        }
+      ],
+      "row_groups": [
+        {
+          "id": "row-1",
+          "panels": [
+            "a",
+            "b",
+            "c"
+          ]
+        },
+        {
+          "id": "row-2",
+          "panels": [
+            "d",
+            "e",
+            "f"
+          ]
+        }
+      ],
+      "column_groups": [
+        {
+          "id": "column-1",
+          "panels": [
+            "a",
+            "d"
+          ]
+        },
+        {
+          "id": "column-2",
+          "panels": [
+            "b",
+            "e"
+          ]
+        },
+        {
+          "id": "column-3",
+          "panels": [
+            "c",
+            "f"
+          ]
+        }
+      ],
+      "boundary_groups": [],
+      "exemptions": []
+    }
+  },
+  "cutoffs": {
+    "file": "figures/main/cutoffs.pdf",
+    "sha256": "e281bf330e90c09d31ea5d14976c223e987e7a0d8bf7ec877bef9d87ace67b43",
+    "width_mm": 180,
+    "alignment": "PASS",
+    "text_collision": "PASS",
+    "min_pt": 5.6,
+    "layout": {
+      "schema_version": 1,
+      "backend": "python-matplotlib",
+      "figure": {
+        "width_pt": 509.76,
+        "height_pt": 498.24
+      },
+      "panels": [
+        {
+          "id": "a",
+          "bbox_pt": [
+            59.472,
+            356.5077165354331,
+            243.552,
+            452.8856692913386
+          ],
+          "panel_label": "a",
+          "panel_label_anchor_pt": [
+            8.495999999999999,
+            465.21637795275586
+          ]
+        },
+        {
+          "id": "b",
+          "bbox_pt": [
+            308.688,
+            356.5077165354331,
+            492.7679999999999,
+            452.8856692913386
+          ],
+          "panel_label": "b",
+          "panel_label_anchor_pt": [
+            257.712,
+            465.21637795275586
+          ]
+        },
+        {
+          "id": "c",
+          "bbox_pt": [
+            59.472,
+            185.01165354330712,
+            243.552,
+            281.38960629921263
+          ],
+          "panel_label": "c",
+          "panel_label_anchor_pt": [
+            8.495999999999999,
+            293.72031496062993
+          ]
+        },
+        {
+          "id": "d",
+          "bbox_pt": [
+            308.688,
+            185.01165354330712,
+            492.7679999999999,
+            281.38960629921263
+          ],
+          "panel_label": "d",
+          "panel_label_anchor_pt": [
+            257.712,
+            293.72031496062993
+          ]
+        },
+        {
+          "id": "e",
+          "bbox_pt": [
+            59.472,
+            24.854173228346436,
+            243.552,
+            109.8935433070866
+          ],
+          "panel_label": "e",
+          "panel_label_anchor_pt": [
+            8.495999999999999,
+            122.2242519685039
+          ]
+        },
+        {
+          "id": "f",
+          "bbox_pt": [
+            308.688,
+            24.854173228346436,
+            492.7679999999999,
+            109.8935433070866
+          ],
+          "panel_label": "f",
+          "panel_label_anchor_pt": [
+            257.712,
+            122.2242519685039
+          ]
+        }
+      ],
+      "row_groups": [
+        {
+          "id": "row-1",
+          "panels": [
+            "a",
+            "b"
+          ]
+        },
+        {
+          "id": "row-2",
+          "panels": [
+            "c",
+            "d"
+          ]
+        },
+        {
+          "id": "row-3",
+          "panels": [
+            "e",
+            "f"
+          ]
+        }
+      ],
+      "column_groups": [
+        {
+          "id": "column-1",
+          "panels": [
+            "a",
+            "c",
+            "e"
+          ]
+        },
+        {
+          "id": "column-2",
+          "panels": [
+            "b",
+            "d",
+            "f"
+          ]
+        }
+      ],
+      "boundary_groups": [],
+      "exemptions": []
+    }
+  },
+  "md_speed": {
+    "file": "figures/main/md_speed.pdf",
+    "sha256": "7f35fac39cdf1f01404a505b2ce6760884838562255fee7feea964fcbf233297",
+    "width_mm": 180,
+    "alignment": "PASS",
+    "text_collision": "PASS",
+    "min_pt": 5.6,
+    "layout": {
+      "schema_version": 1,
+      "backend": "python-matplotlib",
+      "figure": {
+        "width_pt": 509.76,
+        "height_pt": 566.64
+      },
+      "panels": [
+        {
+          "id": "a",
+          "bbox_pt": [
+            67.968,
+            443.33291338582677,
+            242.136,
+            524.1203149606299
+          ],
+          "panel_label": "a",
+          "panel_label_anchor_pt": [
+            8.495999999999999,
+            536.4510236220473
+          ]
+        },
+        {
+          "id": "b",
+          "bbox_pt": [
+            317.184,
+            443.33291338582677,
+            491.352,
+            524.1203149606299
+          ],
+          "panel_label": "b",
+          "panel_label_anchor_pt": [
+            257.712,
+            536.4510236220473
+          ]
+        },
+        {
+          "id": "c",
+          "bbox_pt": [
+            67.968,
+            300.18330708661415,
+            242.136,
+            380.9707086614173
+          ],
+          "panel_label": "c",
+          "panel_label_anchor_pt": [
+            8.495999999999999,
+            393.3014173228346
+          ]
+        },
+        {
+          "id": "d",
+          "bbox_pt": [
+            317.184,
+            300.18330708661415,
+            491.352,
+            380.9707086614173
+          ],
+          "panel_label": "d",
+          "panel_label_anchor_pt": [
+            257.712,
+            393.3014173228346
+          ]
+        },
+        {
+          "id": "e",
+          "bbox_pt": [
+            67.968,
+            157.03370078740159,
+            242.136,
+            237.82110236220473
+          ],
+          "panel_label": "e",
+          "panel_label_anchor_pt": [
+            8.495999999999999,
+            250.1518110236221
+          ]
+        },
+        {
+          "id": "f",
+          "bbox_pt": [
+            317.184,
+            157.03370078740159,
+            491.352,
+            237.82110236220473
+          ],
+          "panel_label": "f",
+          "panel_label_anchor_pt": [
+            257.712,
+            250.1518110236221
+          ]
+        },
+        {
+          "id": "g",
+          "bbox_pt": [
+            67.968,
+            40.813228346456654,
+            242.136,
+            94.67149606299209
+          ],
+          "panel_label": "g",
+          "panel_label_anchor_pt": [
+            8.495999999999999,
+            107.00220472440941
+          ]
+        },
+        {
+          "id": "h",
+          "bbox_pt": [
+            317.184,
+            40.813228346456654,
+            491.352,
+            94.67149606299209
+          ],
+          "panel_label": "h",
+          "panel_label_anchor_pt": [
+            257.712,
+            107.00220472440941
+          ]
+        }
+      ],
+      "row_groups": [
+        {
+          "id": "row-1",
+          "panels": [
+            "a",
+            "b"
+          ]
+        },
+        {
+          "id": "row-2",
+          "panels": [
+            "c",
+            "d"
+          ]
+        },
+        {
+          "id": "row-3",
+          "panels": [
+            "e",
+            "f"
+          ]
+        },
+        {
+          "id": "row-4",
+          "panels": [
+            "g",
+            "h"
+          ]
+        }
+      ],
+      "column_groups": [
+        {
+          "id": "column-1",
+          "panels": [
+            "a",
+            "c",
+            "e",
+            "g"
+          ]
+        },
+        {
+          "id": "column-2",
+          "panels": [
+            "b",
+            "d",
+            "f",
+            "h"
+          ]
+        }
+      ],
+      "boundary_groups": [],
+      "exemptions": []
+    }
+  },
+  "quality": {
+    "file": "figures/main/quality.pdf",
+    "sha256": "3a01142ea440c19f8c3a102ad9107aa27f60912da09feba7756dd27a6289e15a",
+    "width_mm": 180,
+    "alignment": "PASS",
+    "text_collision": "PASS",
+    "min_pt": 5.6,
+    "layout": {
+      "schema_version": 1,
+      "backend": "python-matplotlib",
+      "figure": {
+        "width_pt": 509.76,
+        "height_pt": 493.2
+      },
+      "panels": [
+        {
+          "id": "a",
+          "bbox_pt": [
+            59.472,
+            368.4755905511811,
+            243.552,
+            464.8535433070866
+          ],
+          "panel_label": "a",
+          "panel_label_anchor_pt": [
+            8.495999999999999,
+            477.184251968504
+          ]
+        },
+        {
+          "id": "b",
+          "bbox_pt": [
+            308.688,
+            368.4755905511811,
+            492.7679999999999,
+            464.8535433070866
+          ],
+          "panel_label": "b",
+          "panel_label_anchor_pt": [
+            257.712,
+            477.184251968504
+          ]
+        },
+        {
+          "id": "c",
+          "bbox_pt": [
+            59.472,
+            206.90078740157475,
+            243.552,
+            303.2787401574803
+          ],
+          "panel_label": "c",
+          "panel_label_anchor_pt": [
+            8.495999999999999,
+            315.6094488188976
+          ]
+        },
+        {
+          "id": "d",
+          "bbox_pt": [
+            308.688,
+            206.90078740157475,
+            492.7679999999999,
+            303.2787401574803
+          ],
+          "panel_label": "d",
+          "panel_label_anchor_pt": [
+            257.712,
+            315.6094488188976
+          ]
+        },
+        {
+          "id": "e",
+          "bbox_pt": [
+            59.472,
+            45.32598425196846,
+            243.552,
+            141.703937007874
+          ],
+          "panel_label": "e",
+          "panel_label_anchor_pt": [
+            8.495999999999999,
+            154.0346456692913
+          ]
+        },
+        {
+          "id": "f",
+          "bbox_pt": [
+            308.688,
+            45.32598425196846,
+            492.7679999999999,
+            141.703937007874
+          ],
+          "panel_label": "f",
+          "panel_label_anchor_pt": [
+            257.712,
+            154.0346456692913
+          ]
+        }
+      ],
+      "row_groups": [
+        {
+          "id": "row-1",
+          "panels": [
+            "a",
+            "b"
+          ]
+        },
+        {
+          "id": "row-2",
+          "panels": [
+            "c",
+            "d"
+          ]
+        },
+        {
+          "id": "row-3",
+          "panels": [
+            "e",
+            "f"
+          ]
+        }
+      ],
+      "column_groups": [
+        {
+          "id": "column-1",
+          "panels": [
+            "a",
+            "c",
+            "e"
+          ]
+        },
+        {
+          "id": "column-2",
+          "panels": [
+            "b",
+            "d",
+            "f"
+          ]
+        }
+      ],
+      "boundary_groups": [],
+      "exemptions": []
+    }
+  },
+  "transfer": {
+    "file": "figures/main/transfer.pdf",
+    "sha256": "efc2e0dfa54cf0480de43613a065a9e2c216e431d0fd531dd82a8f345315e783",
+    "width_mm": 180,
+    "alignment": "PASS",
+    "text_collision": "PASS",
+    "min_pt": 5.46,
+    "layout": {
+      "schema_version": 1,
+      "backend": "python-matplotlib",
+      "figure": {
+        "width_pt": 509.76,
+        "height_pt": 518.4
+      },
+      "panels": [
+        {
+          "id": "a",
+          "bbox_pt": [
+            67.968,
+            396.5102362204724,
+            243.552,
+            490.0535433070866
+          ],
+          "panel_label": "a",
+          "panel_label_anchor_pt": [
+            8.49600000000001,
+            502.38425196850386
+          ]
+        },
+        {
+          "id": "b",
+          "bbox_pt": [
+            317.184,
+            396.5102362204724,
+            492.768,
+            490.0535433070866
+          ],
+          "panel_label": "b",
+          "panel_label_anchor_pt": [
+            257.71200000000005,
+            502.38425196850386
+          ]
+        },
+        {
+          "id": "c",
+          "bbox_pt": [
+            67.968,
+            233.23464566929135,
+            243.552,
+            326.7779527559056
+          ],
+          "panel_label": "c",
+          "panel_label_anchor_pt": [
+            8.49600000000001,
+            339.10866141732293
+          ]
+        },
+        {
+          "id": "d",
+          "bbox_pt": [
+            317.184,
+            233.23464566929135,
+            492.768,
+            326.7779527559056
+          ],
+          "panel_label": "d",
+          "panel_label_anchor_pt": [
+            257.71200000000005,
+            339.10866141732293
+          ]
+        },
+        {
+          "id": "e",
+          "bbox_pt": [
+            67.968,
+            50.116535433070865,
+            243.552,
+            163.5023622047244
+          ],
+          "panel_label": "e",
+          "panel_label_anchor_pt": [
+            8.49600000000001,
+            175.83307086614172
+          ]
+        },
+        {
+          "id": "f",
+          "bbox_pt": [
+            317.184,
+            50.116535433070865,
+            492.768,
+            163.5023622047244
+          ],
+          "panel_label": "f",
+          "panel_label_anchor_pt": [
+            257.71200000000005,
+            175.83307086614172
+          ]
+        }
+      ],
+      "row_groups": [
+        {
+          "id": "row-1",
+          "panels": [
+            "a",
+            "b"
+          ]
+        },
+        {
+          "id": "row-2",
+          "panels": [
+            "c",
+            "d"
+          ]
+        },
+        {
+          "id": "row-3",
+          "panels": [
+            "e",
+            "f"
+          ]
+        }
+      ],
+      "column_groups": [
+        {
+          "id": "column-1",
+          "panels": [
+            "a",
+            "c",
+            "e"
+          ]
+        },
+        {
+          "id": "column-2",
+          "panels": [
+            "b",
+            "d",
+            "f"
+          ]
+        }
+      ],
+      "boundary_groups": [],
+      "exemptions": []
+    }
+  },
+  "coefficient_checks": {
+    "file": "figures/supplementary/coefficient_checks.pdf",
+    "sha256": "c66a38346a5b0a1ab89b24e4f37a4109bdda54b21fdc4b9e0cec38cfcff6886b",
+    "width_mm": 180,
+    "alignment": "PASS",
+    "text_collision": "PASS",
+    "min_pt": 5.6,
+    "layout": {
+      "schema_version": 1,
+      "backend": "python-matplotlib",
+      "figure": {
+        "width_pt": 509.76,
+        "height_pt": 538.5600000000001
+      },
+      "panels": [
+        {
+          "id": "a",
+          "bbox_pt": [
+            56.63999999999999,
+            430.13480314960634,
+            240.72,
+            510.2135433070867
+          ],
+          "panel_label": "a",
+          "panel_label_anchor_pt": [
+            8.495999999999988,
+            522.5442519685039
+          ]
+        },
+        {
+          "id": "b",
+          "bbox_pt": [
+            305.856,
+            430.13480314960634,
+            489.9359999999999,
+            510.2135433070867
+          ],
+          "panel_label": "b",
+          "panel_label_anchor_pt": [
+            257.71200000000005,
+            522.5442519685039
+          ]
+        },
+        {
+          "id": "c",
+          "bbox_pt": [
+            56.63999999999999,
+            299.74110236220474,
+            240.72,
+            379.81984251968504
+          ],
+          "panel_label": "c",
+          "panel_label_anchor_pt": [
+            8.495999999999988,
+            392.15055118110234
+          ]
+        },
+        {
+          "id": "d",
+          "bbox_pt": [
+            305.856,
+            299.74110236220474,
+            489.9359999999999,
+            379.81984251968504
+          ],
+          "panel_label": "d",
+          "panel_label_anchor_pt": [
+            257.71200000000005,
+            392.15055118110234
+          ]
+        },
+        {
+          "id": "e",
+          "bbox_pt": [
+            56.63999999999999,
+            169.34740157480314,
+            240.72,
+            249.42614173228347
+          ],
+          "panel_label": "e",
+          "panel_label_anchor_pt": [
+            8.495999999999988,
+            261.7568503937008
+          ]
+        },
+        {
+          "id": "f",
+          "bbox_pt": [
+            305.856,
+            169.34740157480314,
+            489.9359999999999,
+            249.42614173228347
+          ],
+          "panel_label": "f",
+          "panel_label_anchor_pt": [
+            257.71200000000005,
+            261.7568503937008
+          ]
+        },
+        {
+          "id": "g",
+          "bbox_pt": [
+            56.63999999999999,
+            38.95370078740156,
+            240.72,
+            119.0324409448819
+          ],
+          "panel_label": "g",
+          "panel_label_anchor_pt": [
+            8.495999999999988,
+            131.3631496062992
+          ]
+        },
+        {
+          "id": "h",
+          "bbox_pt": [
+            305.856,
+            38.95370078740156,
+            489.9359999999999,
+            119.0324409448819
+          ],
+          "panel_label": "h",
+          "panel_label_anchor_pt": [
+            257.71200000000005,
+            131.3631496062992
+          ]
+        }
+      ],
+      "row_groups": [
+        {
+          "id": "row-1",
+          "panels": [
+            "a",
+            "b"
+          ]
+        },
+        {
+          "id": "row-2",
+          "panels": [
+            "c",
+            "d"
+          ]
+        },
+        {
+          "id": "row-3",
+          "panels": [
+            "e",
+            "f"
+          ]
+        },
+        {
+          "id": "row-4",
+          "panels": [
+            "g",
+            "h"
+          ]
+        }
+      ],
+      "column_groups": [
+        {
+          "id": "column-1",
+          "panels": [
+            "a",
+            "c",
+            "e",
+            "g"
+          ]
+        },
+        {
+          "id": "column-2",
+          "panels": [
+            "b",
+            "d",
+            "f",
+            "h"
+          ]
+        }
+      ],
+      "boundary_groups": [],
+      "exemptions": []
+    }
+  },
+  "cutoff_survey": {
+    "file": "figures/supplementary/cutoff_survey.pdf",
+    "sha256": "3719b1483c2fb5c0b73645678659f5f103bcb84e5a4237c79f43eafc59819fe2",
+    "width_mm": 180,
+    "alignment": "PASS",
+    "text_collision": "PASS",
+    "min_pt": 5.6,
+    "layout": {
+      "schema_version": 1,
+      "backend": "python-matplotlib",
+      "figure": {
+        "width_pt": 509.76,
+        "height_pt": 515.52
+      },
+      "panels": [
+        {
+          "id": "a",
+          "bbox_pt": [
+            59.472,
+            376.3388976377953,
+            243.552,
+            468.46488188976383
+          ],
+          "panel_label": "a",
+          "panel_label_anchor_pt": [
+            8.495999999999999,
+            480.79559055118114
+          ]
+        },
+        {
+          "id": "b",
+          "bbox_pt": [
+            308.688,
+            376.3388976377953,
+            492.7679999999999,
+            468.46488188976383
+          ],
+          "panel_label": "b",
+          "panel_label_anchor_pt": [
+            257.712,
+            480.79559055118114
+          ]
+        },
+        {
+          "id": "c",
+          "bbox_pt": [
+            59.472,
+            206.54362204724407,
+            243.552,
+            298.6696062992126
+          ],
+          "panel_label": "c",
+          "panel_label_anchor_pt": [
+            8.495999999999999,
+            311.00031496062996
+          ]
+        },
+        {
+          "id": "d",
+          "bbox_pt": [
+            308.688,
+            206.54362204724407,
+            492.7679999999999,
+            298.6696062992126
+          ],
+          "panel_label": "d",
+          "panel_label_anchor_pt": [
+            257.712,
+            311.00031496062996
+          ]
+        },
+        {
+          "id": "e",
+          "bbox_pt": [
+            59.472,
+            36.74834645669291,
+            243.552,
+            128.8743307086614
+          ],
+          "panel_label": "e",
+          "panel_label_anchor_pt": [
+            8.495999999999999,
+            141.20503937007874
+          ]
+        },
+        {
+          "id": "f",
+          "bbox_pt": [
+            308.688,
+            36.74834645669291,
+            492.7679999999999,
+            128.8743307086614
+          ],
+          "panel_label": "f",
+          "panel_label_anchor_pt": [
+            257.712,
+            141.20503937007874
+          ]
+        }
+      ],
+      "row_groups": [
+        {
+          "id": "row-1",
+          "panels": [
+            "a",
+            "b"
+          ]
+        },
+        {
+          "id": "row-2",
+          "panels": [
+            "c",
+            "d"
+          ]
+        },
+        {
+          "id": "row-3",
+          "panels": [
+            "e",
+            "f"
+          ]
+        }
+      ],
+      "column_groups": [
+        {
+          "id": "column-1",
+          "panels": [
+            "a",
+            "c",
+            "e"
+          ]
+        },
+        {
+          "id": "column-2",
+          "panels": [
+            "b",
+            "d",
+            "f"
+          ]
+        }
+      ],
+      "boundary_groups": [],
+      "exemptions": []
+    }
+  },
+  "decisions": {
+    "file": "figures/supplementary/decisions.pdf",
+    "sha256": "defde187d226062b6a50e7069da4273cdefbbe20c3629d53692e2f3bc37b8e2c",
+    "width_mm": 180,
+    "alignment": "PASS",
+    "text_collision": "PASS",
+    "min_pt": 5.6,
+    "layout": {
+      "schema_version": 1,
+      "backend": "python-matplotlib",
+      "figure": {
+        "width_pt": 509.76,
+        "height_pt": 552.24
+      },
+      "panels": [
+        {
+          "id": "a",
+          "bbox_pt": [
+            59.472,
+            426.3817322834646,
+            243.552,
+            505.4683464566929
+          ],
+          "panel_label": "a",
+          "panel_label_anchor_pt": [
+            8.495999999999999,
+            517.7990551181102
+          ]
+        },
+        {
+          "id": "b",
+          "bbox_pt": [
+            308.688,
+            426.3817322834646,
+            492.7679999999999,
+            505.4683464566929
+          ],
+          "panel_label": "b",
+          "panel_label_anchor_pt": [
+            257.712,
+            517.7990551181102
+          ]
+        },
+        {
+          "id": "c",
+          "bbox_pt": [
+            59.472,
+            298.53921259842514,
+            243.552,
+            377.6258267716535
+          ],
+          "panel_label": "c",
+          "panel_label_anchor_pt": [
+            8.495999999999999,
+            389.9565354330708
+          ]
+        },
+        {
+          "id": "d",
+          "bbox_pt": [
+            308.688,
+            298.53921259842514,
+            492.7679999999999,
+            377.6258267716535
+          ],
+          "panel_label": "d",
+          "panel_label_anchor_pt": [
+            257.712,
+            389.9565354330708
+          ]
+        },
+        {
+          "id": "e",
+          "bbox_pt": [
+            59.472,
+            170.69669291338582,
+            243.552,
+            249.7833070866142
+          ],
+          "panel_label": "e",
+          "panel_label_anchor_pt": [
+            8.495999999999999,
+            262.11401574803153
+          ]
+        },
+        {
+          "id": "f",
+          "bbox_pt": [
+            308.688,
+            170.69669291338582,
+            492.7679999999999,
+            249.7833070866142
+          ],
+          "panel_label": "f",
+          "panel_label_anchor_pt": [
+            257.712,
+            262.11401574803153
+          ]
+        },
+        {
+          "id": "g",
+          "bbox_pt": [
+            59.472,
+            42.854173228346376,
+            243.552,
+            121.94078740157472
+          ],
+          "panel_label": "g",
+          "panel_label_anchor_pt": [
+            8.495999999999999,
+            134.27149606299204
+          ]
+        },
+        {
+          "id": "h",
+          "bbox_pt": [
+            308.688,
+            42.854173228346376,
+            492.7679999999999,
+            121.94078740157472
+          ],
+          "panel_label": "h",
+          "panel_label_anchor_pt": [
+            257.712,
+            134.27149606299204
+          ]
+        }
+      ],
+      "row_groups": [
+        {
+          "id": "row-1",
+          "panels": [
+            "a",
+            "b"
+          ]
+        },
+        {
+          "id": "row-2",
+          "panels": [
+            "c",
+            "d"
+          ]
+        },
+        {
+          "id": "row-3",
+          "panels": [
+            "e",
+            "f"
+          ]
+        },
+        {
+          "id": "row-4",
+          "panels": [
+            "g",
+            "h"
+          ]
+        }
+      ],
+      "column_groups": [
+        {
+          "id": "column-1",
+          "panels": [
+            "a",
+            "c",
+            "e",
+            "g"
+          ]
+        },
+        {
+          "id": "column-2",
+          "panels": [
+            "b",
+            "d",
+            "f",
+            "h"
+          ]
+        }
+      ],
+      "boundary_groups": [],
+      "exemptions": []
+    }
+  },
+  "energy_by_start": {
+    "file": "figures/supplementary/energy_by_start.pdf",
+    "sha256": "f61a08d90abfba6576eab84449e6c737fbce466e68202ff0f2aab18bd410f77b",
+    "width_mm": 180,
+    "alignment": "PASS",
+    "text_collision": "PASS",
+    "min_pt": 5.6,
+    "layout": {
+      "schema_version": 1,
+      "backend": "python-matplotlib",
+      "figure": {
+        "width_pt": 509.76,
+        "height_pt": 206.64000000000001
+      },
+      "panels": [
+        {
+          "id": "a",
+          "bbox_pt": [
+            50.976,
+            46.19905511811024,
+            240.72,
+            159.5848818897638
+          ],
+          "panel_label": "a",
+          "panel_label_anchor_pt": [
+            8.496000000000004,
+            171.9155905511811
+          ]
+        },
+        {
+          "id": "b",
+          "bbox_pt": [
+            303.024,
+            46.19905511811024,
+            492.768,
+            159.5848818897638
+          ],
+          "panel_label": "b",
+          "panel_label_anchor_pt": [
+            260.54400000000004,
+            171.9155905511811
+          ]
+        }
+      ],
+      "row_groups": [
+        {
+          "id": "row-1",
+          "panels": [
+            "a",
+            "b"
+          ]
+        }
+      ],
+      "column_groups": [],
+      "boundary_groups": [],
+      "exemptions": []
+    }
+  },
+  "hippo_p5_diagnostics": {
+    "file": "figures/supplementary/hippo_p5_diagnostics.pdf",
+    "sha256": "c009e732a898a945586ceae40c0cacb8e446a6d429481088a80582253e6aa52a",
+    "width_mm": 180,
+    "alignment": "PASS",
+    "text_collision": "PASS",
+    "min_pt": 5.6,
+    "layout": {
+      "schema_version": 1,
+      "backend": "python-matplotlib",
+      "figure": {
+        "width_pt": 509.76,
+        "height_pt": 306.0
+      },
+      "panels": [
+        {
+          "id": "a",
+          "bbox_pt": [
+            53.808,
+            186.94488188976374,
+            243.55200000000002,
+            277.6535433070866
+          ],
+          "panel_label": "a",
+          "panel_label_anchor_pt": [
+            8.495999999999999,
+            289.9842519685039
+          ]
+        },
+        {
+          "id": "b",
+          "bbox_pt": [
+            303.024,
+            186.94488188976374,
+            492.768,
+            277.6535433070866
+          ],
+          "panel_label": "b",
+          "panel_label_anchor_pt": [
+            257.712,
+            289.9842519685039
+          ]
+        },
+        {
+          "id": "c",
+          "bbox_pt": [
+            53.808,
+            36.70866141732282,
+            243.55200000000002,
+            127.41732283464567
+          ],
+          "panel_label": "c",
+          "panel_label_anchor_pt": [
+            8.495999999999999,
+            139.748031496063
+          ]
+        },
+        {
+          "id": "d",
+          "bbox_pt": [
+            303.024,
+            36.70866141732282,
+            492.768,
+            127.41732283464567
+          ],
+          "panel_label": "d",
+          "panel_label_anchor_pt": [
+            257.712,
+            139.748031496063
+          ]
+        }
+      ],
+      "row_groups": [
+        {
+          "id": "row-1",
+          "panels": [
+            "a",
+            "b"
+          ]
+        },
+        {
+          "id": "row-2",
+          "panels": [
+            "c",
+            "d"
+          ]
+        }
+      ],
+      "column_groups": [
+        {
+          "id": "column-1",
+          "panels": [
+            "a",
+            "c"
+          ]
+        },
+        {
+          "id": "column-2",
+          "panels": [
+            "b",
+            "d"
+          ]
+        }
+      ],
+      "boundary_groups": [],
+      "exemptions": []
+    }
+  },
+  "profiling_details": {
+    "file": "figures/supplementary/profiling_details.pdf",
+    "sha256": "a39e003e12a837b2626665d12622d25a8e0280e864ceaca39fb714987fff201b",
+    "width_mm": 180,
+    "alignment": "PASS",
+    "text_collision": "PASS",
+    "min_pt": 7.0,
+    "layout": {
+      "schema_version": 1,
+      "backend": "python-matplotlib",
+      "figure": {
+        "width_pt": 509.76,
+        "height_pt": 303.12
+      },
+      "panels": [
+        {
+          "id": "a",
+          "bbox_pt": [
+            53.808,
+            167.05700787401574,
+            243.55200000000002,
+            257.7656692913386
+          ],
+          "panel_label": "a",
+          "panel_label_anchor_pt": [
+            8.495999999999999,
+            270.0963779527559
+          ]
+        },
+        {
+          "id": "b",
+          "bbox_pt": [
+            303.024,
+            167.05700787401574,
+            492.768,
+            257.7656692913386
+          ],
+          "panel_label": "b",
+          "panel_label_anchor_pt": [
+            257.712,
+            270.0963779527559
+          ]
+        },
+        {
+          "id": "c",
+          "bbox_pt": [
+            53.808,
+            28.159370078740157,
+            243.55200000000002,
+            118.868031496063
+          ],
+          "panel_label": "c",
+          "panel_label_anchor_pt": [
+            8.495999999999999,
+            131.19874015748033
+          ]
+        },
+        {
+          "id": "d",
+          "bbox_pt": [
+            303.024,
+            28.159370078740157,
+            492.768,
+            118.868031496063
+          ],
+          "panel_label": "d",
+          "panel_label_anchor_pt": [
+            257.712,
+            131.19874015748033
+          ]
+        }
+      ],
+      "row_groups": [
+        {
+          "id": "row-1",
+          "panels": [
+            "a",
+            "b"
+          ]
+        },
+        {
+          "id": "row-2",
+          "panels": [
+            "c",
+            "d"
+          ]
+        }
+      ],
+      "column_groups": [
+        {
+          "id": "column-1",
+          "panels": [
+            "a",
+            "c"
+          ]
+        },
+        {
+          "id": "column-2",
+          "panels": [
+            "b",
+            "d"
+          ]
+        }
+      ],
+      "boundary_groups": [],
+      "exemptions": []
+    }
+  },
+  "sensitivity": {
+    "file": "figures/supplementary/sensitivity.pdf",
+    "sha256": "135fc240922bbf35845013661ea945cce8f553c4f74e1f069363431ebd77fec5",
+    "width_mm": 180,
+    "alignment": "PASS",
+    "text_collision": "PASS",
+    "min_pt": 5.6,
+    "layout": {
+      "schema_version": 1,
+      "backend": "python-matplotlib",
+      "figure": {
+        "width_pt": 509.76,
+        "height_pt": 518.4
+      },
+      "panels": [
+        {
+          "id": "a",
+          "bbox_pt": [
+            62.303999999999995,
+            353.9905511811023,
+            246.384,
+            473.0456692913385
+          ],
+          "panel_label": "a",
+          "panel_label_anchor_pt": [
+            8.495999999999999,
+            485.37637795275583
+          ]
+        },
+        {
+          "id": "b",
+          "bbox_pt": [
+            308.688,
+            353.9905511811023,
+            492.7679999999999,
+            473.0456692913385
+          ],
+          "panel_label": "b",
+          "panel_label_anchor_pt": [
+            254.87999999999997,
+            485.37637795275583
+          ]
+        },
+        {
+          "id": "c",
+          "bbox_pt": [
+            62.303999999999995,
+            198.0850393700787,
+            246.384,
+            297.29763779527553
+          ],
+          "panel_label": "c",
+          "panel_label_anchor_pt": [
+            8.495999999999999,
+            309.62834645669295
+          ]
+        },
+        {
+          "id": "d",
+          "bbox_pt": [
+            308.688,
+            198.0850393700787,
+            492.7679999999999,
+            297.29763779527553
+          ],
+          "panel_label": "d",
+          "panel_label_anchor_pt": [
+            254.87999999999997,
+            309.62834645669295
+          ]
+        },
+        {
+          "id": "e",
+          "bbox_pt": [
+            62.303999999999995,
+            45.014173228346465,
+            246.384,
+            141.39212598425198
+          ],
+          "panel_label": "e",
+          "panel_label_anchor_pt": [
+            8.495999999999999,
+            153.72283464566934
+          ]
+        },
+        {
+          "id": "f",
+          "bbox_pt": [
+            308.688,
+            45.014173228346465,
+            492.7679999999999,
+            141.39212598425198
+          ],
+          "panel_label": "f",
+          "panel_label_anchor_pt": [
+            254.87999999999997,
+            153.72283464566934
+          ]
+        }
+      ],
+      "row_groups": [
+        {
+          "id": "row-1",
+          "panels": [
+            "a",
+            "b"
+          ]
+        },
+        {
+          "id": "row-2",
+          "panels": [
+            "c",
+            "d"
+          ]
+        },
+        {
+          "id": "row-3",
+          "panels": [
+            "e",
+            "f"
+          ]
+        }
+      ],
+      "column_groups": [
+        {
+          "id": "column-1",
+          "panels": [
+            "a",
+            "c",
+            "e"
+          ]
+        },
+        {
+          "id": "column-2",
+          "panels": [
+            "b",
+            "d",
+            "f"
+          ]
+        }
+      ],
+      "boundary_groups": [],
+      "exemptions": []
+    }
+  },
+  "signed_windows": {
+    "file": "figures/supplementary/signed_windows.pdf",
+    "sha256": "9802f848376136c00e1957423123f278e48c7ebb56673671be12cf427b44fa92",
+    "width_mm": 180,
+    "alignment": "PASS",
+    "text_collision": "PASS",
+    "min_pt": 5.6,
+    "layout": {
+      "schema_version": 1,
+      "backend": "python-matplotlib",
+      "figure": {
+        "width_pt": 509.76,
+        "height_pt": 215.28000000000003
+      },
+      "panels": [
+        {
+          "id": "a",
+          "bbox_pt": [
+            48.144,
+            48.03590551181102,
+            240.72,
+            161.4217322834646
+          ],
+          "panel_label": "a",
+          "panel_label_anchor_pt": [
+            8.496000000000004,
+            173.75244094488187
+          ]
+        },
+        {
+          "id": "b",
+          "bbox_pt": [
+            300.192,
+            48.03590551181102,
+            492.768,
+            161.4217322834646
+          ],
+          "panel_label": "b",
+          "panel_label_anchor_pt": [
+            260.54400000000004,
+            173.75244094488187
+          ]
+        }
+      ],
+      "row_groups": [
+        {
+          "id": "row-1",
+          "panels": [
+            "a",
+            "b"
+          ]
+        }
+      ],
+      "column_groups": [],
+      "boundary_groups": [],
+      "exemptions": []
+    }
+  },
+  "static_gaps": {
+    "file": "figures/supplementary/static_gaps.pdf",
+    "sha256": "7e961b970a15dcc0cf17a9856bd0cd891eb7c495287f238c7852574f95d718e3",
+    "width_mm": 180,
+    "alignment": "PASS",
+    "text_collision": "PASS",
+    "min_pt": 5.6,
+    "layout": {
+      "schema_version": 1,
+      "backend": "python-matplotlib",
+      "figure": {
+        "width_pt": 509.76,
+        "height_pt": 424.8
+      },
+      "panels": [
+        {
+          "id": "a",
+          "bbox_pt": [
+            67.968,
+            234.87874015748034,
+            212.39999999999998,
+            379.44566929133856
+          ],
+          "panel_label": "a",
+          "panel_label_anchor_pt": [
+            19.824000000000012,
+            391.77637795275587
+          ]
+        },
+        {
+          "id": "b",
+          "bbox_pt": [
+            317.184,
+            234.87874015748034,
+            461.616,
+            379.44566929133856
+          ],
+          "panel_label": "b",
+          "panel_label_anchor_pt": [
+            269.0400000000001,
+            391.77637795275587
+          ]
+        },
+        {
+          "id": "c",
+          "bbox_pt": [
+            67.968,
+            39.288188976378,
+            212.39999999999998,
+            183.85511811023628
+          ],
+          "panel_label": "c",
+          "panel_label_anchor_pt": [
+            19.824000000000012,
+            196.18582677165355
+          ]
+        },
+        {
+          "id": "d",
+          "bbox_pt": [
+            317.184,
+            39.288188976378,
+            461.616,
+            183.85511811023628
+          ],
+          "panel_label": "d",
+          "panel_label_anchor_pt": [
+            269.0400000000001,
+            196.18582677165355
+          ]
+        }
+      ],
+      "row_groups": [
+        {
+          "id": "row-1",
+          "panels": [
+            "a",
+            "b"
+          ]
+        },
+        {
+          "id": "row-2",
+          "panels": [
+            "c",
+            "d"
+          ]
+        }
+      ],
+      "column_groups": [
+        {
+          "id": "column-1",
+          "panels": [
+            "a",
+            "c"
+          ]
+        },
+        {
+          "id": "column-2",
+          "panels": [
+            "b",
+            "d"
+          ]
+        }
+      ],
+      "boundary_groups": [],
+      "exemptions": []
+    }
+  },
+  "trial_selection": {
+    "file": "figures/supplementary/trial_selection.pdf",
+    "sha256": "af6c31537813cf88f5da43ecb5a9cf5f8ed7c079d933a0cee37679137f81479e",
+    "width_mm": 180,
+    "alignment": "PASS",
+    "text_collision": "PASS",
+    "min_pt": 5.6,
+    "layout": {
+      "schema_version": 1,
+      "backend": "python-matplotlib",
+      "figure": {
+        "width_pt": 509.76,
+        "height_pt": 467.28000000000003
+      },
+      "panels": [
+        {
+          "id": "a",
+          "bbox_pt": [
+            59.472,
+            340.8548031496063,
+            243.552,
+            437.23275590551185
+          ],
+          "panel_label": "a",
+          "panel_label_anchor_pt": [
+            8.495999999999999,
+            449.5634645669291
+          ]
+        },
+        {
+          "id": "b",
+          "bbox_pt": [
+            308.688,
+            340.8548031496063,
+            492.7679999999999,
+            437.23275590551185
+          ],
+          "panel_label": "b",
+          "panel_label_anchor_pt": [
+            257.712,
+            449.5634645669291
+          ]
+        },
+        {
+          "id": "c",
+          "bbox_pt": [
+            59.472,
+            190.6185826771654,
+            243.552,
+            286.9965354330709
+          ],
+          "panel_label": "c",
+          "panel_label_anchor_pt": [
+            8.495999999999999,
+            299.3272440944882
+          ]
+        },
+        {
+          "id": "d",
+          "bbox_pt": [
+            308.688,
+            190.6185826771654,
+            492.7679999999999,
+            286.9965354330709
+          ],
+          "panel_label": "d",
+          "panel_label_anchor_pt": [
+            257.712,
+            299.3272440944882
+          ]
+        },
+        {
+          "id": "e",
+          "bbox_pt": [
+            59.472,
+            40.382362204724416,
+            243.552,
+            136.76031496062993
+          ],
+          "panel_label": "e",
+          "panel_label_anchor_pt": [
+            8.495999999999999,
+            149.09102362204726
+          ]
+        },
+        {
+          "id": "f",
+          "bbox_pt": [
+            308.688,
+            40.382362204724416,
+            492.7679999999999,
+            136.76031496062993
+          ],
+          "panel_label": "f",
+          "panel_label_anchor_pt": [
+            257.712,
+            149.09102362204726
+          ]
+        }
+      ],
+      "row_groups": [
+        {
+          "id": "row-1",
+          "panels": [
+            "a",
+            "b"
+          ]
+        },
+        {
+          "id": "row-2",
+          "panels": [
+            "c",
+            "d"
+          ]
+        },
+        {
+          "id": "row-3",
+          "panels": [
+            "e",
+            "f"
+          ]
+        }
+      ],
+      "column_groups": [
+        {
+          "id": "column-1",
+          "panels": [
+            "a",
+            "c",
+            "e"
+          ]
+        },
+        {
+          "id": "column-2",
+          "panels": [
+            "b",
+            "d",
+            "f"
+          ]
+        }
+      ],
+      "boundary_groups": [],
+      "exemptions": []
+    }
+  },
+  "water_validation": {
+    "file": "figures/supplementary/water_validation.pdf",
+    "sha256": "cb78d4b7124b97af7990f39589f7b519f4997b0f177bd9a3e433fa18b6bd81a7",
+    "width_mm": 180,
+    "alignment": "PASS",
+    "text_collision": "PASS",
+    "min_pt": 7.0,
+    "layout": {
+      "schema_version": 1,
+      "backend": "python-matplotlib",
+      "figure": {
+        "width_pt": 509.76,
+        "height_pt": 351.36
+      },
+      "panels": [
+        {
+          "id": "a",
+          "bbox_pt": [
+            67.968,
+            203.95842519685038,
+            242.136,
+            308.84031496062994
+          ],
+          "panel_label": "a",
+          "panel_label_anchor_pt": [
+            8.495999999999999,
+            321.17102362204724
+          ]
+        },
+        {
+          "id": "b",
+          "bbox_pt": [
+            317.184,
+            203.95842519685038,
+            491.352,
+            308.84031496062994
+          ],
+          "panel_label": "b",
+          "panel_label_anchor_pt": [
+            257.712,
+            321.17102362204724
+          ]
+        },
+        {
+          "id": "c",
+          "bbox_pt": [
+            67.968,
+            33.87968503937003,
+            242.136,
+            138.76157480314959
+          ],
+          "panel_label": "c",
+          "panel_label_anchor_pt": [
+            8.495999999999999,
+            151.0922834645669
+          ]
+        },
+        {
+          "id": "d",
+          "bbox_pt": [
+            317.184,
+            33.87968503937003,
+            491.352,
+            138.76157480314959
+          ],
+          "panel_label": "d",
+          "panel_label_anchor_pt": [
+            257.712,
+            151.0922834645669
+          ]
+        }
+      ],
+      "row_groups": [
+        {
+          "id": "row-1",
+          "panels": [
+            "a",
+            "b"
+          ]
+        },
+        {
+          "id": "row-2",
+          "panels": [
+            "c",
+            "d"
+          ]
+        }
+      ],
+      "column_groups": [
+        {
+          "id": "column-1",
+          "panels": [
+            "a",
+            "c"
+          ]
+        },
+        {
+          "id": "column-2",
+          "panels": [
+            "b",
+            "d"
+          ]
+        }
+      ],
+      "boundary_groups": [],
+      "exemptions": []
+    }
+  },
+  "window_comparison": {
+    "file": "figures/supplementary/window_comparison.pdf",
+    "sha256": "9a4b7de150e95f3352fe9d03a24a90a5005190f7b7e3bd0d0766c91b0ef0e72e",
+    "width_mm": 180,
+    "alignment": "PASS",
+    "text_collision": "PASS",
+    "min_pt": 5.6,
+    "layout": {
+      "schema_version": 1,
+      "backend": "python-matplotlib",
+      "figure": {
+        "width_pt": 509.76,
+        "height_pt": 342.71999999999997
+      },
+      "panels": [
+        {
+          "id": "a",
+          "bbox_pt": [
+            56.63999999999999,
+            195.31842519685037,
+            243.552,
+            297.3656692913386
+          ],
+          "panel_label": "a",
+          "panel_label_anchor_pt": [
+            8.495999999999988,
+            309.696377952756
+          ]
+        },
+        {
+          "id": "b",
+          "bbox_pt": [
+            305.856,
+            195.31842519685037,
+            492.7679999999999,
+            297.3656692913386
+          ],
+          "panel_label": "b",
+          "panel_label_anchor_pt": [
+            257.712,
+            309.696377952756
+          ]
+        },
+        {
+          "id": "c",
+          "bbox_pt": [
+            56.63999999999999,
+            36.5782677165354,
+            243.552,
+            138.6255118110236
+          ],
+          "panel_label": "c",
+          "panel_label_anchor_pt": [
+            8.495999999999988,
+            150.95622047244095
+          ]
+        },
+        {
+          "id": "d",
+          "bbox_pt": [
+            305.856,
+            36.5782677165354,
+            492.7679999999999,
+            138.6255118110236
+          ],
+          "panel_label": "d",
+          "panel_label_anchor_pt": [
+            257.712,
+            150.95622047244095
+          ]
+        }
+      ],
+      "row_groups": [
+        {
+          "id": "row-1",
+          "panels": [
+            "a",
+            "b"
+          ]
+        },
+        {
+          "id": "row-2",
+          "panels": [
+            "c",
+            "d"
+          ]
+        }
+      ],
+      "column_groups": [
+        {
+          "id": "column-1",
+          "panels": [
+            "a",
+            "c"
+          ]
+        },
+        {
+          "id": "column-2",
+          "panels": [
+            "b",
+            "d"
+          ]
+        }
+      ],
+      "boundary_groups": [],
+      "exemptions": []
+    }
+  }
+}

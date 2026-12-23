@@ -1,0 +1,46 @@
+{
+  "A_base": "a70d0d0fa1bfb108e75131d83f9391655fbf4afb",
+  "H_base": "a91322b8612ef7c295e843d74f64fb18963f382b",
+  "A_overlay": {
+    "plugins/amoeba/platforms/common/src/AmoebaBuffered147EspProfile.h": "453d8cd4a4e83cf09178575d3143cf3585451bbb5ba05a842e2640b089267f4e",
+    "plugins/amoeba/platforms/common/src/AmoebaBuffered147EspReciprocal.h": "decb18e160a8676024157ebd55b92aa5099767cd06a76f73dfe55616903231b0",
+    "plugins/amoeba/platforms/common/src/AmoebaC3P5Coefficients.h": "fa3cdfb62e5a2ba772ad4fbb1ab756a1fac14329bdf8bb23638cd90df7d6dce6",
+    "plugins/amoeba/platforms/common/src/AmoebaC5Spline8.h": "90860f1d2b339fbaec3ee76feb314ccf44ac13225df95aedae8b48145f97db5b",
+    "plugins/amoeba/platforms/common/src/AmoebaCommonKernels.cpp": "854437cb9dccab6d4b57bf95c89db2cdbb83189d3ae17ed67c4e3bcc038fb464",
+    "plugins/amoeba/platforms/common/src/AmoebaCommonKernels.h": "a72679b50d65323a5bc2bdad9cb57493258085f1580ca57376b658ce75c7b0a7",
+    "plugins/amoeba/platforms/common/src/C5NearTableData.h": "7d0c17cef95b6d4bd04b6a03e4cd4de4f17c7b2a8248ba9bda3f130c4cd6e859",
+    "plugins/amoeba/platforms/common/src/HippoC3Coefficients.h": "b5184e573879e4726b087d7bc8aad21cebdbc3ed175ba75ab3924512d1b11225",
+    "plugins/amoeba/platforms/common/src/kernels/amoebaVdwForce2.cc": "f9499897a40dd1f0ec12b5db27f758d6cc4f961daa8a30a064f14a2c542fb717",
+    "plugins/amoeba/platforms/common/src/kernels/buffered147Esp.cc": "6b2ac3139644195af34455ac939f0ea2dcfdf713b6a877fe4f93966df41b74ab",
+    "plugins/amoeba/platforms/common/src/kernels/multipoleFixedField.cc": "beb52bc5945a331669b948574406a9e8cfa6fd87f56679bc02963fe76d41bd37",
+    "plugins/amoeba/platforms/common/src/kernels/multipoleInducedField.cc": "c1efda24a0b3c4590bcfa74a959f4f2307996ae46d9f12c8f68ec928e2564e8f",
+    "plugins/amoeba/platforms/common/src/kernels/multipolePme.cc": "7d25f7a08ca69e3c71baa1b70f732b27fb93ba425bfe9a59cda1f3818203ba86",
+    "plugins/amoeba/platforms/common/src/kernels/pmeMultipoleElectrostatics.cc": "3939276c50c3edbdaa0586f5d9e3873188de4a4b1cf8c4934d6142aa7b39a1f3"
+  },
+  "A_input": {
+    "state_sha256": "42a9b6aec941b855520523db8c8f43834abbe1afa1242d2013ce27de626c3447",
+    "system_sha256": "bad22259376ee8676c2b8adc72dcfecd3fd616d007e0f68503f2daef788715b6",
+    "snapshots_sha256": "59507b825359b97c8cbc5809d183372166e2f02cbdad2eb49a71356218c7e647",
+    "frame_indices": [
+      15,
+      16,
+      17,
+      18,
+      19
+    ],
+    "integrator": {
+      "type": "Verlet",
+      "dt_fs": 1.0,
+      "constraint_tolerance": 1e-08
+    },
+    "frames_archive_sha256": "fc599efae48f1a16370621d7f029bb12b009585e721437e4156cd3263760d22e"
+  },
+  "L1_input": {
+    "system_07": "3e1735219606c365c1e8742a365fb1be5fcc83212653d0464b61284f1553745a",
+    "state": "c6dcf33cd951b15b64f77f1c6ed56866106fc9e2ff0748e8c0c69216cfcc047e",
+    "seed": "379f798a56093b3e1c1df11dff15bf5e64926b0b49b3e6b9b1c1169fd7d63525",
+    "snapshots": "051252a399aa82c39ee0b6dd4052c7465f692567359517d3ed375b7ed8bce0a9",
+    "system_09": "029e4fec192c8f502e6483931651edd3298e6faf74b7991f3921dde7fcc3aa9c",
+    "frames": "834671143fe4766c0777701fc5660686134db3e7a778e2a14d15a86ad54f2e92"
+  }
+}

@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+type: software
+title: "ESP-POL for OpenMM"
+message: >-
+  If you use ESP-POL, please cite this software and identify the release
+  tag or Git commit used for your calculations.
+authors:
+  - name: "ESP-POL contributors"
+repository-code: "https://github.com/LiangJiuyang/OpenMM-ESP"
+abstract: >-
+  ESP-POL implements fast Ewald summation with prolates for polarizable
+  molecular dynamics in OpenMM. It includes C3 and C5 profiles for
+  AMOEBA and HIPPO water and tools for comparing multipole forces,
+  induced dipoles and molecular dynamics step times.
+keywords:
+  - molecular dynamics
+  - polarizable force fields
+  - Ewald summation
+  - prolate spheroidal wave functions
+  - OpenMM
+  - AMOEBA
+  - HIPPO

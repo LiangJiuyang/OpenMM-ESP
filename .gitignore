@@ -1,0 +1,13 @@
+__pycache__
+build
+build?
+
+# macOS
+.DS_Store
+
+# Local installation and Python environment
+/install/
+/.venv/
+
+# Local Doxygen output
+/wrappers/python/src/swig_doxygen/doxygen/doxygen.out

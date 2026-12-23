@@ -1,0 +1,65 @@
+diff --git a/serialization/src/NonbondedForceProxy.cpp b/serialization/src/NonbondedForceProxy.cpp
+index c55d1ac..cdffe23 100644
+--- a/serialization/src/NonbondedForceProxy.cpp
++++ b/serialization/src/NonbondedForceProxy.cpp
+@@ -40,13 +40,8 @@ NonbondedForceProxy::NonbondedForceProxy() : SerializationProxy("NonbondedForce"
+ }
+ 
+ void NonbondedForceProxy::serialize(const void* object, SerializationNode& node) const {
++    node.setIntProperty("version", 4);
+     const NonbondedForce& force = *reinterpret_cast<const NonbondedForce*>(object);
+-    if (force.getReciprocalSpaceKernelType() == NonbondedForce::PMEKernel)
+-        node.setIntProperty("version", 4);
+-    else {
+-        node.setIntProperty("version", 5);
+-        node.setIntProperty("reciprocalSpaceKernelType", force.getReciprocalSpaceKernelType());
+-    }
+     node.setIntProperty("forceGroup", force.getForceGroup());
+     node.setStringProperty("name", force.getName());
+     node.setIntProperty("method", (int) force.getNonbondedMethod());
+@@ -107,7 +102,7 @@ void NonbondedForceProxy::serialize(const void* object, SerializationNode& node)
+ 
+ void* NonbondedForceProxy::deserialize(const SerializationNode& node) const {
+     int version = node.getIntProperty("version");
+-    if (version < 1 || version > 5)
++    if (version < 1 || version > 4)
+         throw OpenMMException("Unsupported version number");
+     NonbondedForce* force = new NonbondedForce();
+     try {
+@@ -117,8 +112,6 @@ void* NonbondedForceProxy::deserialize(const SerializationNode& node) const {
+         force->setCutoffDistance(node.getDoubleProperty("cutoff"));
+         force->setUseSwitchingFunction(node.getBoolProperty("useSwitchingFunction", false));
+         force->setSwitchingDistance(node.getDoubleProperty("switchingDistance", -1.0));
+-        if (version >= 5)
+-            force->setReciprocalSpaceKernelType((NonbondedForce::ReciprocalSpaceKernelType) node.getIntProperty("reciprocalSpaceKernelType"));
+         force->setEwaldErrorTolerance(node.getDoubleProperty("ewaldTolerance"));
+         force->setReactionFieldDielectric(node.getDoubleProperty("rfDielectric"));
+         force->setUseDispersionCorrection(node.getIntProperty("dispersionCorrection"));
+diff --git a/serialization/tests/TestSerializeNonbondedForce.cpp b/serialization/tests/TestSerializeNonbondedForce.cpp
+index d98a10e..1d2d5d5 100644
+--- a/serialization/tests/TestSerializeNonbondedForce.cpp
++++ b/serialization/tests/TestSerializeNonbondedForce.cpp
+@@ -27,7 +27,6 @@
+  * USE OR OTHER DEALINGS IN THE SOFTWARE.                                     *
+  * -------------------------------------------------------------------------- */
+ 
+-#include <memory>
+ #include "openmm/internal/AssertionUtilities.h"
+ #include "openmm/NonbondedForce.h"
+ #include "openmm/serialization/XmlSerializer.h"
+@@ -164,15 +163,6 @@ void testSerialization() {
+ int main() {
+     try {
+         testSerialization();
+-        NonbondedForce force;
+-        for (auto kernel : {NonbondedForce::PMEKernel, NonbondedForce::ESPKernel, NonbondedForce::ESPC2Kernel}) {
+-            force.setReciprocalSpaceKernelType(kernel);
+-            stringstream xml;
+-            XmlSerializer::serialize(&force, "Force", xml);
+-            ASSERT((xml.str().find("reciprocalSpaceKernelType") != string::npos) == (kernel != NonbondedForce::PMEKernel));
+-            std::unique_ptr<NonbondedForce> copy(XmlSerializer::deserialize<NonbondedForce>(xml));
+-            ASSERT_EQUAL(kernel, copy->getReciprocalSpaceKernelType());
+-        }
+     }
+     catch(const exception& e) {
+         cout << "exception: " << e.what() << endl;

@@ -1,0 +1,134 @@
+{
+  "amoeba_source": "development version by Libin Lu",
+  "amoeba_commit": "6a61bfc7fd672e95e51846a6318eef143abd300f",
+  "hippo_source": "development version by Xuanzhao Gao",
+  "hippo_commit": "ca879135539c1fc77f9d5059dc3e7fe3333e9053",
+  "scope": "Record of the first integrated build of 4 November 2026. Later commits changed some of the listed files.",
+  "protected_amoeba_sha256": {
+    "plugins/amoeba/platforms/common/src/kernels/pmeMultipoleElectrostatics.cc": "559c3c28f40d700981af295c61ce6b75dd43c2494cc82a1b8f9a39e6427cc81b",
+    "plugins/amoeba/openmmapi/include/openmm/AmoebaMultipoleForce.h": "cc74e9996acd5174aaf73494e7cfa0c91dbebe47ef785c8fabf96c8cab9b01dc",
+    "plugins/amoeba/openmmapi/src/AmoebaMultipoleForce.cpp": "c68acb5aac814fe00d1040db8546a8181d600ea5ce2dd6e26262951a1c0a7737",
+    "plugins/amoeba/openmmapi/src/AmoebaMultipoleForceImpl.cpp": "ce3e68d67e4c4ca1c52fafab1d580fee4db50aadfadcf8ad55bae3f9a7b270b8",
+    "plugins/amoeba/serialization/src/AmoebaMultipoleForceProxy.cpp": "b1751c230e1988521127790f91e0b36823c5864ab282f74aa39c7e85c9b9c8a8",
+    "plugins/amoeba/serialization/tests/TestSerializeAmoebaMultipoleForce.cpp": "90f95dc59f176319d6c3d95da49573ccc354c0be784b48773e62fdc9da24d78c"
+  },
+  "hippo_defaults": {
+    "differentiation": "window AD",
+    "taper": 0,
+    "window_gamma": 1.0,
+    "direct_table_points": 4096,
+    "dispersion": "ESP for single-device CUDA ESP; PME otherwise",
+    "scope": "Current periodic plain PSWF default; C3 is an explicit opt-in configuration"
+  },
+  "isolation": "Separate HIPPO host translation unit, GPU reciprocal source, and PSWF C++ namespace.",
+  "hippo_kernel_cleanup": {
+    "original_lines": 5057,
+    "clean_lines": 2144,
+    "preprocessor_checks": [
+      {
+        "esp": false,
+        "fixed_point": false,
+        "identical": true
+      },
+      {
+        "esp": false,
+        "fixed_point": true,
+        "identical": true
+      },
+      {
+        "esp": true,
+        "fixed_point": false,
+        "identical": true
+      },
+      {
+        "esp": true,
+        "fixed_point": true,
+        "identical": true
+      }
+    ],
+    "final_formatting": "Whitespace-only cleanup, with compiled/published hashes retained in validation.json."
+  },
+  "preservation_checks": {
+    "amoeba_common_host_prefix": {
+      "unchanged": false,
+      "baseline_sha256": "9df8d2b541ddd5447976f40afa1816e6dd3fd23d851c87ff0c493e5d5d308303",
+      "change": "Only the PSWF neutralizing-background correction; public AMOEBA interface and particle parameters retained."
+    },
+    "CommonCalcAmoebaMultipoleForceKernel": {
+      "unchanged": false,
+      "baseline_sha256": "9ffbbf18c27fd6707ad67843d2a45d84d9e66d1d4e314a15e5be1a12bb819692",
+      "change": "Only the PSWF neutralizing-background correction; public AMOEBA interface and particle parameters retained."
+    },
+    "CudaCalcAmoebaMultipoleForceKernel": {
+      "unchanged": true,
+      "sha256": "f73bb85c447c45601282127ae977cb0a79de3b9e328b629e51729d138cc05648"
+    }
+  },
+  "corrected_amoeba_files": {
+    "plugins/amoeba/platforms/common/src/AmoebaEspPswf.h": {
+      "baseline_sha256": "8b3e88b6de7f58b85e36c962bacaedc63fae89fe5ab13fe58829a7648583b47a",
+      "integrated_sha256": "88b1f00369d5256bb4479ac1216314ede4d38b64746303eab3cfd6af7a382db5"
+    },
+    "plugins/amoeba/platforms/common/src/kernels/multipolePme.cc": {
+      "baseline_sha256": "d569a9ecfc8d0112b09bedc8c143c7d482961c7cd2eb25a26a24421db58a5a50",
+      "integrated_sha256": "cd12508f9eacc41d7e2e60bbc3ec4f50d01f96228ca7d51a4e4cc671061b8261"
+    },
+    "plugins/amoeba/platforms/cuda/tests/TestCudaAmoebaEspMultipole.cpp": {
+      "baseline_sha256": "eacbbce8449065fa87aed13073383d4b8374a06d09792d711a25b5b27644385c",
+      "integrated_sha256": "07c7df19951a86ea7c3c4f0490b68c0f02948f4cdb13a6a738b7f842f3459442"
+    }
+  },
+  "amoeba_correctness_fixes": [
+    {
+      "source_commit": "03cdfe0e02a971ad7522d64bcd89e9b328919314",
+      "scope": "grid-stride loop in cached Mutual induced-field recovery",
+      "reason": "Process all atom batches after CUDA caps the physical grid."
+    },
+    {
+      "source_commit": "f80516d7517c9a0529a0c090436509523ecb8152",
+      "scope": "PSWF background energy and charged-system regression",
+      "reason": "Use the correct neutralizing-plasma energy for a net charge; neutral forces and model parameters are unchanged."
+    }
+  ],
+  "amoeba_neutral_coefficients_check": {
+    "tolerances": [
+      0.001,
+      0.0001,
+      1e-05,
+      1e-06
+    ],
+    "vectors_per_tolerance": 7,
+    "result": "All pre-existing coefficient vectors are bit-identical to the clean baseline; self-energy factors are exactly equal.",
+    "compiler_platform": "Apple C++17 compiler, arm64; GPU numerical tests separately use GCC 13.3/CUDA 12.5.1."
+  },
+  "hippo_cache_refresh_test": {
+    "precision_thresholds": {
+      "single_mixed": 5e-06,
+      "double": 1e-10
+    },
+    "scope": "Three independently checked frames for three extrapolation coefficient sets; compare energy, force and induced dipoles.",
+    "coordinates": "Keep float positions in the primary cell to avoid first-vs-later OpenMM molecule-wrapping roundoff; double additionally moves a water by periodic cell vectors. Independent periodic-boundary rounding regressions cover float."
+  },
+  "historical_initial_hippo_defaults": {
+    "differentiation": "window AD",
+    "taper": 2,
+    "window_gamma": 1.0,
+    "direct_table_points": 4096,
+    "dispersion": "ESP for single-device CUDA ESP; PME otherwise"
+  },
+  "PSWF_header_citation_update": {
+    "scope": "Comments only; release preprocessing of the numerical implementation is byte-identical",
+    "headers": {
+      "plugins/amoeba/platforms/common/src/HippoEspPswf.h": {
+        "historical_integration_sha256": "369255f927590e965296cc653577466ba204d32ca5459866e9bfc4fe899ee246",
+        "current_sha256": "2ac6a7f5c811b63d55e6deacf1bbd1e398cb95b387423ba0c2e34a281799b145",
+        "release_preprocessed_sha256": "8d0490923552f64e25ca965d5e2ffec0878563140c866621b4843e7dd8e1412c"
+      },
+      "plugins/amoeba/platforms/common/src/AmoebaEspPswf.h": {
+        "historical_integration_sha256": "88b1f00369d5256bb4479ac1216314ede4d38b64746303eab3cfd6af7a382db5",
+        "current_sha256": "c06d3e5ded03a2b79c213158a27514f91d9e987f9fd240e511c16c58f0feb80f",
+        "release_preprocessed_sha256": "5735a78451161b10d1e4078ebbd49055d8a2cc94f154d11417c40049786c5231"
+      }
+    }
+  }
+}

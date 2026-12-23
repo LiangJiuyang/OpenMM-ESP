@@ -1,0 +1,59 @@
+ESP-POL source archive
+======================
+
+Independent ESP-POL tooling
+---------------------------
+
+The original ESP-POL code in the files listed below is licensed under the
+Apache License, Version 2.0 (SPDX identifier Apache-2.0). The complete
+license is in LICENSES/Apache-2.0.txt.
+
+Paths are relative to the directory containing esp.py. Each * matches only
+a filename within the indicated directory. This list covers the matching
+source files distributed in code-files.json.
+
+    esp.py
+    esp_pol.py
+    tests/*.py
+    validation/*.py
+    validation/protocol/*.py
+    reproducibility/*.py
+    reproducibility/replay/*.py
+    reproducibility/window_analysis/*.py
+
+reproducibility/dispersion_design.py contains code from esp_spread. Its MIT
+License is in NOTICE.
+
+Third-party code and excerpts from other works retain their own terms.
+The grant above does not extend to imported modules, code generated from
+other sources, or data read or written by the tools.
+
+OpenMM source trees and patches
+-------------------------------
+
+OpenMM/, variants/ and patches/ are outside the Apache-2.0 grant above.
+The same applies to the C++ sources in reproducibility/replay/. Each
+component and modifications to it retain the applicable upstream license.
+The OpenMM API, the Reference and CPU platforms, the serialization code,
+the Python layer and the tests outside the GPU folders named below use the
+MIT License. The files under
+platforms/{common,cuda,opencl,hip} and
+plugins/*/platforms/{common,cuda,opencl,hip} of each source tree and the
+C++ sources in reproducibility/replay/ use the GNU Lesser General Public
+License, version 3 or later (LGPL-3.0-or-later). This includes files
+without a notice and the coefficient files that the build embeds or
+installs. A notice in a file takes precedence.
+
+See the individual source notices, NOTICE and the following files.
+
+    OpenMM/docs-source/licenses/Licenses.txt
+    OpenMM/docs-source/licenses/LGPL.txt
+    OpenMM/docs-source/licenses/GPL.txt
+
+Research materials
+------------------
+
+This grant does not cover reproducibility/source_data/, coefficient
+profiles, results, raw vectors, trajectories, data archives, the manuscript
+or its figures. These materials retain any separately stated terms. No
+additional license is granted here for other unlisted material.
