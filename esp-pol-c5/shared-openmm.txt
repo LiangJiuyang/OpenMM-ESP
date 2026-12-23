@@ -1417,7 +1417,6 @@ plugins/amoeba/platforms/reference/src/SimTKReference/AmoebaReferenceForce.cpp
 plugins/amoeba/platforms/reference/src/SimTKReference/AmoebaReferenceForce.h
 plugins/amoeba/platforms/reference/src/SimTKReference/AmoebaReferenceGeneralizedKirkwoodForce.cpp
 plugins/amoeba/platforms/reference/src/SimTKReference/AmoebaReferenceGeneralizedKirkwoodForce.h
-plugins/amoeba/platforms/reference/src/SimTKReference/AmoebaReferenceHippoNonbondedForce.cpp
 plugins/amoeba/platforms/reference/src/SimTKReference/AmoebaReferenceHippoNonbondedForce.h
 plugins/amoeba/platforms/reference/src/SimTKReference/AmoebaReferenceMultipoleForce.cpp
 plugins/amoeba/platforms/reference/src/SimTKReference/AmoebaReferenceMultipoleForce.h

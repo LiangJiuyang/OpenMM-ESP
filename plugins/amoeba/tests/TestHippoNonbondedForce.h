@@ -373,6 +373,44 @@ static void compareHippoPmeAndEsp(const vector<Vec3>& positions, const Vec3& a, 
         ASSERT_EQUAL_VEC(pmeInduced[i], espInduced[i], inducedTolerance);
 }
 
+// The force must be the derivative of the energy where repulsion and charge transfer are switched off.  The damping is weak, so
+// that these interactions are not negligible there.  Particles that are not polarizable must not cause NaN.
+static void testSwitchingFunction() {
+    for (bool repulsion : {false, true}) {
+        System system;
+        system.setDefaultPeriodicBoxVectors(Vec3(2, 0, 0), Vec3(0, 2, 0), Vec3(0, 0, 2));
+        HippoNonbondedForce* force = new HippoNonbondedForce();
+        system.addForce(force);
+        force->setNonbondedMethod(HippoNonbondedForce::PME);
+        force->setCutoffDistance(0.7);
+        force->setSwitchingDistance(0.5);
+        const vector<double> dipole(3, 0.0), quadrupole(9, 0.0);
+        const double epsilon = (repulsion ? 0 : 5), damping = (repulsion ? 40 : 5);
+        const double pauliK = (repulsion ? 1 : 0), pauliQ = pauliK, pauliAlpha = (repulsion ? 8 : 40);
+        for (int i = 0; i < 2; i++) {
+            system.addParticle(1);
+            force->addParticle(0.0, dipole, quadrupole, 0.0, 40.0, epsilon, damping, 0.0, pauliK, pauliQ, pauliAlpha, 0.0,
+                    HippoNonbondedForce::NoAxisType, -1, -1, -1);
+        }
+        VerletIntegrator integrator(0.001);
+        Context context(system, integrator, platform);
+        const double h = 1e-3;
+        for (double r : {0.45, 0.55, 0.6, 0.65}) {
+            vector<Vec3> positions = {Vec3(0.5, 0.5, 0.5), Vec3(0.5+r, 0.5, 0.5)};
+            context.setPositions(positions);
+            const double f = context.getState(State::Forces).getForces()[1][0];
+            double difference = 0.0;
+            for (int sign : {-1, 1}) {
+                positions[1][0] = 0.5+r+sign*h;
+                context.setPositions(positions);
+                difference -= sign*context.getState(State::Energy).getPotentialEnergy();
+            }
+            ASSERT(fabs(f) > 1.0);
+            ASSERT_EQUAL_TOL(difference/(2*h), f, 1e-3);
+        }
+    }
+}
+
 void testReciprocalSpaceKernelType() {
     HippoNonbondedForce force;
     ASSERT_EQUAL(HippoNonbondedForce::PMEKernel, force.getReciprocalSpaceKernelType());
@@ -2181,6 +2219,7 @@ int main(int argc, char* argv[]) {
         testWaterBox();
         testChangingParameters();
         testNeutralizingPlasmaCorrection();
+        testSwitchingFunction();
         runPlatformTests();
     }
     catch (const std::exception& e) {

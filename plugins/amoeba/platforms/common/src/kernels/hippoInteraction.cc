@@ -460,7 +460,7 @@ real bn5 = (9*bn4+alsq2n*exp2a)*rInv2;
         real x = r-SWITCH_CUTOFF;
         real switchValue = 1+x*x*x*(SWITCH_C3+x*(SWITCH_C4+x*SWITCH_C5));
         real switchDeriv = x*x*(3*SWITCH_C3+x*(4*SWITCH_C4+x*5*SWITCH_C5));
-        ctForce = ctForce*switchValue - ctEnergy*switchDeriv*r;
+        ctForce = ctForce*switchValue + ctEnergy*switchDeriv*rInv;
         ctEnergy *= switchValue;
     }
 #endif

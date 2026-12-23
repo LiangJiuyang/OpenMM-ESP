@@ -1077,7 +1077,7 @@ double AmoebaReferenceHippoNonbondedForce::calculateRepulsionPairIxn(const Multi
         double switchValue = 1+t*t*t*(-10+t*(15-t*6));
         double switchDeriv = t*t*(-30+t*(60-t*30))/(_cutoffDistance-_switchingDistance);
         f *= switchValue;
-        f[2] += energy*switchDeriv;
+        f[2] -= energy*switchDeriv;
         energy *= switchValue;
         tI *= switchValue;
         tK *= switchValue;
@@ -1095,12 +1095,12 @@ double AmoebaReferenceHippoNonbondedForce::calculateChargeTransferPairIxn(const 
     double term1 = particleI.epsilon*exp(-particleK.damping*r);
     double term2 = particleK.epsilon*exp(-particleI.damping*r);
     double energy = -(term1+term2);
-    double dEnergydR = -(term1*particleK.damping + term2*particleI.damping);
+    double dEnergydR = -(term1*particleK.damping + term2*particleI.damping); // This has the opposite sign of the derivative.
     if (_nonbondedMethod == HippoNonbondedForce::PME && r > _switchingDistance) {
         double t = (r-_switchingDistance)/(_cutoffDistance-_switchingDistance);
         double switchValue = 1+t*t*t*(-10+t*(15-t*6));
         double switchDeriv = t*t*(-30+t*(60-t*30))/(_cutoffDistance-_switchingDistance);
-        dEnergydR = dEnergydR*switchValue + energy*switchDeriv;
+        dEnergydR = dEnergydR*switchValue - energy*switchDeriv;
         energy *= switchValue;
     }
     auto exception = exceptions.find(make_pair(particleI.index, particleK.index));
@@ -1346,7 +1346,8 @@ double AmoebaReferenceHippoNonbondedForce::calculateInteractions(vector<Vec3>& t
         }
     }
     for (int i = 0; i < _numParticles; i++)
-        energy -= (0.5*_electric/particleData[i].polarizability)*_ptDipoleD[0][i].dot(_inducedDipole[i]);
+        if (particleData[i].polarizability != 0)
+            energy -= (0.5*_electric/particleData[i].polarizability)*_ptDipoleD[0][i].dot(_inducedDipole[i]);
     
     return energy;
 }

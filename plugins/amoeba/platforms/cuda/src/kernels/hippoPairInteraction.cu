@@ -236,7 +236,7 @@ if (useSwitch) {
     tempEnergy += ctEnergy*switchValue;
     cR -= (term1*damping2 + term2*damping1)*rInv*switchValue;
     if (useSwitch)
-        cR += ctEnergy*switchDeriv*r;
+        cR -= ctEnergy*switchDeriv*rInv;
 }
 
 // Induced dipoles in the field of the permanent multipoles.
