@@ -9,7 +9,7 @@ description = "AMOEBA and HIPPO ESP forces for stock OpenMM"
 requires-python = ">=3.11"
 dependencies = ["openmm[cuda12]==8.5.0"]
 readme = "standalone/README.md"
-license-files = ["LICENSE", "NOTICE", "docs-source/licenses/Licenses.txt", "docs-source/licenses/LGPL.txt", "docs-source/licenses/GPL.txt"]
+license-files = ["LICENSE", "NOTICE", "LICENSES/Apache-2.0.txt", "docs-source/licenses/Licenses.txt", "docs-source/licenses/LGPL.txt", "docs-source/licenses/GPL.txt"]
 
 [project.urls]
 Repository = "https://github.com/LiangJiuyang/OpenMM-ESP/tree/standalone-esp-plugin"

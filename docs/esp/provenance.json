@@ -1,7 +1,7 @@
 {
   "amoeba_source": "development version by Libin Lu",
   "amoeba_commit": "6a61bfc7fd672e95e51846a6318eef143abd300f",
-  "hippo_source": "development version by Xuanzhao Gao",
+  "hippo_source": "development version by Libin Lu with contributions by Xuanzhao Gao",
   "hippo_commit": "ca879135539c1fc77f9d5059dc3e7fe3333e9053",
   "scope": "Record of the first integrated build of 4 November 2026. Later commits changed some of the listed files.",
   "protected_amoeba_sha256": {
