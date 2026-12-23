@@ -1,8 +1,19 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/esp/images/logo-dark.svg">
+    <img src="docs/esp/images/logo-light.svg" alt="OpenMM-ESP: polarizable molecular dynamics on GPUs" width="520">
+  </picture>
+</p>
+
 # Fast Ewald summation with prolates for OpenMM
 
 ESP splits long-range interactions between real space and a Fourier mesh with prolate spheroidal wave functions. At the same cutoff and tolerance it needs a much coarser mesh than PME. This fork of OpenMM 8.5 adds CUDA solvers for periodic **AMOEBA**, **HIPPO** and **fixed-charge** systems. PME remains the default.
 
 ## Performance
+
+<p align="center">
+  <img src="docs/esp/images/systems.png" alt="Two of the benchmark systems: a solvated protein with 34,255 atoms and a box of water with 171,840 atoms" width="100%">
+</p>
 
 Time per MD step at equal accuracy with the default Ewald cutoff of Tinker, 0.7 nm. The HIPPO forces of OpenMM 8.5.0 are less accurate than those of ESP:
 
@@ -22,7 +33,17 @@ All runs used one GPU and mixed precision. One step is 2 fs for the protein and 
 - **AMOEBA**: The errors of the multipole forces and the induced dipoles were below 5 × 10⁻⁵ for PME and C⁵ ESP. Both versions of PME used a tolerance of 3 × 10⁻⁵, the largest tested one that meets this limit. [Same tolerance, longer cutoffs, meshes and all timings](docs/esp/PERFORMANCE_BENCHMARKS.md#amoeba-with-c5-esp)
 - **HIPPO**: ESP used the default preset of `create_hippo_esp_context` with a force error of 3.7 × 10⁻⁴. The PME of this build ran with `HippoDamping=Standard` and the fastest tested tolerance with at most this error. The PME of OpenMM 8.5.0 cannot reach this accuracy in mixed precision because its damping functions lose digits. It used a tolerance of 2 × 10⁻⁴, the largest tested one with a force error below 10⁻³. [Tolerances, higher accuracy, meshes and all timings](docs/esp/PERFORMANCE_BENCHMARKS.md#hippo-at-equal-accuracy)
 
-On the L40S, PME and C⁵ ESP ran with the same error tolerance of 10⁻⁵. At the same tolerance the forces of PME are more accurate than those of ESP. [All L40S timings, also with longer cutoffs](docs/esp/PERFORMANCE_BENCHMARKS.md#amoeba-with-c5-esp)
+The next two tables compare PME and ESP at the same error tolerance of 10⁻⁵. In these runs the forces of PME are more accurate than those of ESP.
+
+Water boxes with millions of atoms ran on one H100 PCIe for the paper on polarizable models. PME and C⁵ ESP ran in the same development version of this fork. The ESP meshes were set by hand for errors below 10⁻⁴ in the electrostatic forces and the induced dipoles. For HIPPO they are finer than those of the default preset. [Settings of these runs](esp-pol-c5/patches/timed-build/README.md)
+
+| Force field | System | Cutoff | PME (ms) | ESP (ms) | Speedup over PME |
+|---|---|---|---:|---:|---:|
+| AMOEBA | Water, 1,374,720 atoms | 0.9 nm | 447.3 | 145.0 | **3.1×** |
+| | Water, 10,997,760 atoms | 0.9 nm | 4,265.5 | 1,324.9 | **3.2×** |
+| HIPPO | Water, 1,374,720 atoms | 0.7 nm | 154.2 | 55.2 | **2.8×** |
+
+AMOEBA with C⁵ ESP also ran on the L40S. [All L40S timings, also with longer cutoffs](docs/esp/PERFORMANCE_BENCHMARKS.md#amoeba-with-c5-esp)
 
 | AMOEBA system | Cutoff | PME, this build (ms) | ESP (ms) | Speedup over PME of this build |
 |---|---|---:|---:|---:|
