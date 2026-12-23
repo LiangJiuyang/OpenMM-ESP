@@ -125,11 +125,30 @@ KERNEL void computeInteractionGroups(
 }
 
 /**
+ * Check whether any atom has moved enough since the neighbor list was built that it needs to be rebuilt.  If so, record
+ * this by storing the number of the current check.
+ *
+ * The main neighbor list has a similar flag, but it only describes the most recent evaluation of the forces that use that
+ * list.  If this force is in a different force group, it would miss that the atoms have moved in the meantime.
+ */
+KERNEL void checkNeighborList(GLOBAL const real4* RESTRICT posq, GLOBAL const real4* RESTRICT oldPositions, GLOBAL int* RESTRICT rebuildNeighborList,
+        int check, int forceRebuild) {
+    bool rebuild = (forceRebuild != 0);
+    for (int i = GLOBAL_ID; i < NUM_ATOMS; i += GLOBAL_SIZE) {
+        real4 delta = oldPositions[i]-posq[i];
+        if (delta.x*delta.x + delta.y*delta.y + delta.z*delta.z > 0.25f*PADDING*PADDING)
+            rebuild = true;
+    }
+    if (rebuild)
+        rebuildNeighborList[0] = check;
+}
+
+/**
  * If the neighbor list needs to be rebuilt, reset the number of tiles to 0.  This is
  * executed by a single thread.
  */
-KERNEL void prepareToBuildNeighborList(GLOBAL int* RESTRICT rebuildNeighborList, GLOBAL int* RESTRICT numGroupTiles) {
-    if (rebuildNeighborList[0] == 1)
+KERNEL void prepareToBuildNeighborList(GLOBAL int* RESTRICT rebuildNeighborList, GLOBAL int* RESTRICT numGroupTiles, int check) {
+    if (rebuildNeighborList[0] == check)
         numGroupTiles[0] = 0;
 }
 
@@ -139,11 +158,12 @@ KERNEL void prepareToBuildNeighborList(GLOBAL int* RESTRICT rebuildNeighborList,
  */
 KERNEL void buildNeighborList(GLOBAL int* RESTRICT rebuildNeighborList, GLOBAL int* RESTRICT numGroupTiles,
         GLOBAL const real4* RESTRICT posq, GLOBAL const int4* RESTRICT groupData, GLOBAL int4* RESTRICT filteredGroupData,
-        real4 periodicBoxSize, real4 invPeriodicBoxSize, real4 periodicBoxVecX, real4 periodicBoxVecY, real4 periodicBoxVecZ) {
+        real4 periodicBoxSize, real4 invPeriodicBoxSize, real4 periodicBoxVecX, real4 periodicBoxVecY, real4 periodicBoxVecZ,
+        GLOBAL real4* RESTRICT oldPositions, int check) {
     
     // If the neighbor list doesn't need to be rebuilt on this step, return immediately.
     
-    if (rebuildNeighborList[0] == 0)
+    if (rebuildNeighborList[0] != check)
         return;
 
     const unsigned int totalWarps = GLOBAL_SIZE/TILE_SIZE;
@@ -196,4 +216,9 @@ KERNEL void buildNeighborList(GLOBAL int* RESTRICT rebuildNeighborList, GLOBAL i
             filteredGroupData[TILE_SIZE*tileIndex[local_warp]+tgx] = atomData;
         }
     }
+
+    // Record the positions the neighbor list is based on.
+
+    for (int i = GLOBAL_ID; i < NUM_ATOMS; i += GLOBAL_SIZE)
+        oldPositions[i] = posq[i];
 }

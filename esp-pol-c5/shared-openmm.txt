@@ -660,7 +660,6 @@ platforms/common/include/openmm/common/CommonCalcConstantPotentialForce.h
 platforms/common/include/openmm/common/CommonCalcCustomGBForceKernel.h
 platforms/common/include/openmm/common/CommonCalcCustomHbondForceKernel.h
 platforms/common/include/openmm/common/CommonCalcCustomManyParticleForceKernel.h
-platforms/common/include/openmm/common/CommonCalcCustomNonbondedForceKernel.h
 platforms/common/include/openmm/common/CommonIntegrateCustomStepKernel.h
 platforms/common/include/openmm/common/CommonIntegrateNoseHooverStepKernel.h
 platforms/common/include/openmm/common/CommonIntegrateQTBStepKernel.h
@@ -689,7 +688,6 @@ platforms/common/src/CommonCalcConstantPotentialForce.cpp
 platforms/common/src/CommonCalcCustomGBForceKernel.cpp
 platforms/common/src/CommonCalcCustomHbondForceKernel.cpp
 platforms/common/src/CommonCalcCustomManyParticleForceKernel.cpp
-platforms/common/src/CommonCalcCustomNonbondedForceKernel.cpp
 platforms/common/src/CommonIntegrateCustomStepKernel.cpp
 platforms/common/src/CommonIntegrateNoseHooverStepKernel.cpp
 platforms/common/src/CommonIntegrateQTBStepKernel.cpp
@@ -736,7 +734,6 @@ platforms/common/src/kernels/customIntegratorPerDof.cc
 platforms/common/src/kernels/customManyParticle.cc
 platforms/common/src/kernels/customNonbonded.cc
 platforms/common/src/kernels/customNonbondedComputedValues.cc
-platforms/common/src/kernels/customNonbondedGroups.cc
 platforms/common/src/kernels/dpd.cc
 platforms/common/src/kernels/ewald.cc
 platforms/common/src/kernels/gayBerne.cc
@@ -1750,7 +1747,6 @@ tests/TestCustomGBForce.h
 tests/TestCustomHbondForce.h
 tests/TestCustomIntegrator.h
 tests/TestCustomManyParticleForce.h
-tests/TestCustomNonbondedForce.h
 tests/TestCustomTorsionForce.h
 tests/TestCustomVolumeForce.cpp
 tests/TestDPDIntegrator.h
