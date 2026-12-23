@@ -4,24 +4,23 @@ ESP splits long-range interactions between real space and a Fourier mesh with pr
 
 ## Performance
 
-Time per MD step with the default Ewald cutoff of Tinker, 0.7 nm:
+Time per MD step at equal accuracy with the default Ewald cutoff of Tinker, 0.7 nm. The HIPPO forces of OpenMM 8.5.0 are less accurate than those of ESP:
 
-| Force field | System | GPU | PME (ms) | ESP (ms) | Speedup |
-|---|---|---|---:|---:|---:|
-| AMOEBA | Solvated protein, 34,255 atoms | L40S | 25.59 | 2.59 | **9.9×** |
-| | | RTX PRO 6000 Blackwell | 10.08 | 1.96 | **5.1×** |
-| | | H100 PCIe | 17.75 | 3.80 | **4.7×** |
-| | Water, 171,840 atoms | RTX PRO 6000 Blackwell | 86.51 | 9.82 | **8.8×** |
-| | | H100 PCIe | 82.69 | 17.39 | **4.8×** |
-| HIPPO | Water, 21,480 atoms | RTX PRO 6000 Blackwell | 1.48 | 0.55 | **2.7×** |
-| | | H100 PCIe | 3.15 | 0.87 | **3.6×** |
-| | Water, 171,840 atoms | RTX PRO 6000 Blackwell | 16.75 | 2.48 | **6.8×** |
-| | | H100 PCIe | 21.26 | 4.53 | **4.7×** |
+| Force field | System | GPU | PME, OpenMM 8.5.0 (ms) | PME, this build (ms) | ESP (ms) | Speedup over OpenMM 8.5.0 | Speedup over PME of this build |
+|---|---|---|---:|---:|---:|---:|---:|
+| AMOEBA | Solvated protein, 34,255 atoms | RTX PRO 6000 Blackwell | 7.02 | 5.43 | 1.98 | **3.5×** | 2.7× |
+| | | H100 PCIe | 13.80 | 10.75 | 3.80 | **3.6×** | 2.8× |
+| | Water, 171,840 atoms | RTX PRO 6000 Blackwell | 52.12 | 44.84 | 9.83 | **5.3×** | 4.6× |
+| | | H100 PCIe | 57.92 | 47.33 | 17.36 | **3.3×** | 2.7× |
+| HIPPO | Water, 21,480 atoms | RTX PRO 6000 Blackwell | 1.09 | 0.69 | 0.57 | **1.9×** | 1.2× |
+| | | H100 PCIe | 2.39 | 1.14 | 0.88 | **2.7×** | 1.3× |
+| | Water, 171,840 atoms | RTX PRO 6000 Blackwell | 5.40 | 3.78 | 2.49 | **2.2×** | 1.5× |
+| | | H100 PCIe | 10.56 | 6.42 | 4.54 | **2.3×** | 1.4× |
 
-All runs used one GPU, mixed precision and an error tolerance of 10⁻⁵. OpenMM selected the PME parameters and the ESP meshes.
+All runs used one GPU and mixed precision. One step is 2 fs for the protein and 1 fs for water. ESP used an error tolerance of 10⁻⁵. OpenMM selected the PME parameters and the ESP meshes. The newer official release 8.6.1 has the same AMOEBA and HIPPO kernels as 8.5.0. The PME of this build shares the near-field kernels of ESP with one exception. On the RTX PRO 6000 the default HIPPO preset has its own kernel for the field of the induced dipoles. ESP also has its own kernels for spreading, interpolation and FFT. Errors are relative RMS errors against converged PME in double precision.
 
-- **AMOEBA**: PME and C⁵ ESP ran in the same build. Multipole forces and induced dipoles were within 5 × 10⁻⁵ of converged PME. [Longer cutoffs, meshes and all timings](docs/esp/PERFORMANCE_BENCHMARKS.md#amoeba-with-c5-esp)
-- **HIPPO**: PME ran in official OpenMM 8.5.0. ESP ran in this build with its default preset, which targets the accuracy of that PME. The relative force error was 3.7 × 10⁻⁴ with ESP and 8.6 × 10⁻⁴ with PME. [Meshes, errors and all timings](docs/esp/PERFORMANCE_BENCHMARKS.md#hippo-with-the-default-preset)
+- **AMOEBA**: The errors of the multipole forces and the induced dipoles were below 5 × 10⁻⁵ for PME and C⁵ ESP. Both versions of PME used a tolerance of 3 × 10⁻⁵, the largest tested one that meets this limit. [Same tolerance, longer cutoffs, meshes and all timings](docs/esp/PERFORMANCE_BENCHMARKS.md#amoeba-with-c5-esp)
+- **HIPPO**: ESP used the default preset of `create_hippo_esp_context` with a force error of 3.7 × 10⁻⁴. The PME of this build ran with `HippoDamping=Standard` and the fastest tested tolerance with at most this error. The PME of OpenMM 8.5.0 cannot reach this accuracy in mixed precision because its damping functions lose digits. It used a tolerance of 2 × 10⁻⁴, the largest tested one with a force error below 10⁻³. [Tolerances, higher accuracy, meshes and all timings](docs/esp/PERFORMANCE_BENCHMARKS.md#hippo-at-equal-accuracy)
 
 ## Use ESP
 

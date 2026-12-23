@@ -67,19 +67,15 @@ private:
         }
         return sum;
     }
-    // Derivative of a Legendre series (numpy.polynomial.legendre.legder).
-    static std::vector<double> legendreDeriv(std::vector<double> c) {
-        int n = (int) c.size();
-        if (n <= 1)
-            return std::vector<double>();
-        std::vector<double> d(n-1);
-        for (int j = n-1; j > 2; j--) {
-            d[j-1] = (2*j-1)*c[j];
-            c[j-2] += c[j];
+    // Derivative of a Legendre series.  P_n' = (2n-1) P_(n-1) + (2n-5) P_(n-3) + ..., so the coefficient of P_k is 2k+1
+    // times the sum of c[k+1], c[k+3], ...
+    static std::vector<double> legendreDeriv(const std::vector<double>& c) {
+        std::vector<double> d(c.empty() ? 0 : c.size()-1);
+        double sum[2] = {0.0, 0.0};                // for even and odd k
+        for (int k = (int) d.size()-1; k >= 0; k--) {
+            sum[k%2] += c[k+1];
+            d[k] = (2*k+1)*sum[k%2];
         }
-        if (n > 2)
-            d[1] = 3*c[2];
-        d[0] = c[1];
         return d;
     }
     hippopswf::Prolate0Fun fun;
@@ -151,59 +147,35 @@ struct MultiplierTable {
 
 namespace detail {
 
-// Sine and cosine integrals Si(x), Ci(x) for x > 0: power series for x <= 2, the continued fraction of E1(ix) beyond
-// (Numerical Recipes, cisi), to about 1e-15.
+// Sine and cosine integrals Si(x), Ci(x) for x > 0, to about 1e-15.  Up to x = 2 they are power series in -x^2.  Beyond,
+// they follow from E1(ix) = -Ci(x) + i (Si(x)-pi/2) and the continued fraction
+//     E1(z) = exp(-z)/(z+1 - 1/(z+3 - 4/(z+5 - 9/(z+7 - ...)))),
+// which is evaluated from its last term to the first.
 inline void sici(double x, double& si, double& ci) {
-    const double eps = 1e-16, euler = 0.57721566490153286061;
-    if (x > 2.0) {
-        // E1(ix) = -Ci(x) + i (Si(x) - pi/2), by modified Lentz on the continued fraction.
-        double br = 1.0, bi = x, cr = 1.0/1e-300, ci_ = 0.0;
-        double den = br*br+bi*bi, dr = br/den, di = -bi/den;
-        double hr = dr, hi = di;
-        for (int i = 2; i <= 200; i++) {
-            const double a = -(double) (i-1)*(i-1);
-            br += 2.0;
-            // d = 1/(a d + b), c = b + a/c
-            double tr = a*dr+br, ti = a*di+bi;
-            den = tr*tr+ti*ti;
-            dr = tr/den;
-            di = -ti/den;
-            double ur = cr, ui = ci_;
-            den = ur*ur+ui*ui;
-            cr = br+a*ur/den;
-            ci_ = bi-a*ui/den;
-            const double delr = cr*dr-ci_*di, deli = ci_*dr+cr*di;
-            const double nhr = hr*delr-hi*deli, nhi = hr*deli+hi*delr;
-            hr = nhr;
-            hi = nhi;
-            if (fabs(delr-1.0)+fabs(deli) < eps)
-                break;
+    if (x <= 2.0) {
+        const double euler = 0.57721566490153286061;
+        double power = 1.0;                          // (-x^2)^n/(2n)!
+        si = 1.0;
+        ci = 0.0;
+        for (int n = 1; n <= 14; n++) {
+            power *= -x*x/(2*n*(2*n-1));
+            si += power/((2*n+1)*(2*n+1));
+            ci += power/(2*n);
         }
-        // h *= (cos x - i sin x)
-        const double cs = cos(x), sn = sin(x);
-        const double er = hr*cs+hi*sn, ei = hi*cs-hr*sn;
-        ci = -er;
-        si = M_PI/2+ei;
+        si *= x;
+        ci += euler+log(x);
         return;
     }
-    // Series: Si = sum (-1)^k x^(2k+1)/((2k+1)(2k+1)!), Ci = gamma + ln x + sum (-1)^k x^(2k)/((2k)(2k)!)
-    double sum_s = 0.0, sum_c = 0.0, term = 1.0;
-    for (int k = 1; k < 60; k++) {
-        term *= x/k;
-        double contribution;
-        if (k%2 == 1) {
-            contribution = ((k/2)%2 == 0 ? 1.0 : -1.0)*term/k;
-            sum_s += contribution;
-        }
-        else {
-            contribution = ((k/2)%2 == 1 ? -1.0 : 1.0)*term/k;
-            sum_c += contribution;
-        }
-        if (fabs(contribution) < eps*std::max(fabs(sum_s), 1e-300) && k > 4)
-            break;
+    const int terms = 100;
+    double u = 2*terms+1, v = x;                     // the denominator u + i v
+    for (int n = terms; n > 0; n--) {
+        const double d = n*n/(u*u+v*v);
+        u = 2*n-1-d*u;
+        v = x+d*v;
     }
-    si = sum_s;
-    ci = euler+log(x)+sum_c;
+    const double cs = cos(x), sn = sin(x), norm = u*u+v*v;
+    si = M_PI/2-(v*cs+u*sn)/norm;
+    ci = (v*sn-u*cs)/norm;
 }
 
 // T(a) = int_1^inf s^-4 sinc(a s) ds = I5(a)/a, I_n = int_1^inf sin(a s) s^-n ds, J_n the same with cos, from

@@ -234,5 +234,252 @@
   {"gpu": "NVIDIA H100 PCIe", "system": "water", "method": "PME", "cutoff_nm": 0.7, "mesh": [378, 378, 378], "timed_steps": 1000, "warmup_steps": 300, "runs": [93.159, 93.238]},
   {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "system": "protein_1EZG", "method": "PME", "cutoff_nm": 0.7, "mesh": [224, 224, 224], "timed_steps": 5000, "warmup_steps": 1000, "runs": [12.03, 11.897]},
   {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "system": "water", "method": "PME", "cutoff_nm": 0.7, "mesh": [378, 378, 378], "timed_steps": 1000, "warmup_steps": 300, "runs": [93.703, 93.7]}
+ ],
+ "equal_accuracy_ms_per_step": [
+  {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "system": "protein_1EZG", "build": "official OpenMM 8.5.0", "method": "PME", "cutoff_nm": 0.7, "ewald_error_tolerance": 3e-05, "mesh": [175, 175, 175], "timed_steps": 5000, "warmup_steps": 1000, "runs": [7.075, 6.988, 7.083, 7.021, 6.953]},
+  {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "system": "protein_1EZG", "build": "this build", "method": "PME", "cutoff_nm": 0.7, "ewald_error_tolerance": 3e-05, "mesh": [175, 175, 175], "timed_steps": 5000, "warmup_steps": 1000, "runs": [5.439, 5.462, 5.471, 5.433, 5.338]},
+  {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "system": "protein_1EZG", "build": "this build", "method": "ESP", "cutoff_nm": 0.7, "ewald_error_tolerance": 1e-05, "mesh": [96, 96, 96], "timed_steps": 5000, "warmup_steps": 1000, "runs": [1.985, 1.966, 1.985, 2.008, 1.977]},
+  {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "system": "water", "build": "official OpenMM 8.5.0", "method": "PME", "cutoff_nm": 0.7, "ewald_error_tolerance": 3e-05, "mesh": [288, 288, 288], "timed_steps": 1000, "warmup_steps": 300, "runs": [52.106, 52.136, 52.146, 52.114, 52.103]},
+  {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "system": "water", "build": "this build", "method": "PME", "cutoff_nm": 0.7, "ewald_error_tolerance": 3e-05, "mesh": [288, 288, 288], "timed_steps": 1000, "warmup_steps": 300, "runs": [44.842, 44.852, 44.827, 44.848, 44.839]},
+  {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "system": "water", "build": "this build", "method": "ESP", "cutoff_nm": 0.7, "ewald_error_tolerance": 1e-05, "mesh": [160, 160, 160], "timed_steps": 1000, "warmup_steps": 300, "runs": [9.811, 9.833, 9.831, 9.822, 9.831]},
+  {"gpu": "NVIDIA H100 PCIe", "system": "protein_1EZG", "build": "official OpenMM 8.5.0", "method": "PME", "cutoff_nm": 0.7, "ewald_error_tolerance": 3e-05, "mesh": [175, 175, 175], "timed_steps": 5000, "warmup_steps": 1000, "runs": [13.752, 13.789, 13.822, 13.648, 13.996]},
+  {"gpu": "NVIDIA H100 PCIe", "system": "protein_1EZG", "build": "this build", "method": "PME", "cutoff_nm": 0.7, "ewald_error_tolerance": 3e-05, "mesh": [175, 175, 175], "timed_steps": 5000, "warmup_steps": 1000, "runs": [10.698, 10.632, 10.765, 10.759, 10.891]},
+  {"gpu": "NVIDIA H100 PCIe", "system": "protein_1EZG", "build": "this build", "method": "ESP", "cutoff_nm": 0.7, "ewald_error_tolerance": 1e-05, "mesh": [96, 96, 96], "timed_steps": 5000, "warmup_steps": 1000, "runs": [3.871, 3.772, 3.781, 3.784, 3.81]},
+  {"gpu": "NVIDIA H100 PCIe", "system": "water", "build": "official OpenMM 8.5.0", "method": "PME", "cutoff_nm": 0.7, "ewald_error_tolerance": 3e-05, "mesh": [288, 288, 288], "timed_steps": 1000, "warmup_steps": 300, "runs": [57.953, 57.904, 57.961, 57.997, 57.801]},
+  {"gpu": "NVIDIA H100 PCIe", "system": "water", "build": "this build", "method": "PME", "cutoff_nm": 0.7, "ewald_error_tolerance": 3e-05, "mesh": [288, 288, 288], "timed_steps": 1000, "warmup_steps": 300, "runs": [47.365, 47.27, 47.372, 47.279, 47.377]},
+  {"gpu": "NVIDIA H100 PCIe", "system": "water", "build": "this build", "method": "ESP", "cutoff_nm": 0.7, "ewald_error_tolerance": 1e-05, "mesh": [160, 160, 160], "timed_steps": 1000, "warmup_steps": 300, "runs": [17.347, 17.347, 17.302, 17.439, 17.358]}
+ ],
+ "tolerance_scan_ms_per_step": [
+  {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "system": "protein_1EZG", "build": "this build", "method": "PME", "cutoff_nm": 0.7, "ewald_error_tolerance": 1e-05, "mesh": [224, 224, 224], "timed_steps": 3000, "warmup_steps": 600, "runs": [10.043]},
+  {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "system": "protein_1EZG", "build": "this build", "method": "PME", "cutoff_nm": 0.7, "ewald_error_tolerance": 2e-05, "mesh": [189, 189, 189], "timed_steps": 3000, "warmup_steps": 600, "runs": [6.33]},
+  {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "system": "protein_1EZG", "build": "this build", "method": "PME", "cutoff_nm": 0.7, "ewald_error_tolerance": 2.5e-05, "mesh": [180, 180, 180], "timed_steps": 5000, "warmup_steps": 1000, "runs": [5.195]},
+  {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "system": "protein_1EZG", "build": "this build", "method": "PME", "cutoff_nm": 0.7, "ewald_error_tolerance": 2.8e-05, "mesh": [175, 175, 175], "timed_steps": 5000, "warmup_steps": 1000, "runs": [5.431]},
+  {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "system": "protein_1EZG", "build": "this build", "method": "PME", "cutoff_nm": 0.7, "ewald_error_tolerance": 5e-05, "mesh": [150, 150, 150], "timed_steps": 3000, "warmup_steps": 600, "runs": [4.208]},
+  {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "system": "protein_1EZG", "build": "this build", "method": "PME", "cutoff_nm": 0.7, "ewald_error_tolerance": 0.0001, "mesh": [125, 125, 125], "timed_steps": 3000, "warmup_steps": 600, "runs": [3.496]},
+  {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "system": "water", "build": "this build", "method": "PME", "cutoff_nm": 0.7, "ewald_error_tolerance": 1e-05, "mesh": [378, 378, 378], "timed_steps": 1000, "warmup_steps": 300, "runs": [86.498]},
+  {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "system": "water", "build": "this build", "method": "PME", "cutoff_nm": 0.7, "ewald_error_tolerance": 2e-05, "mesh": [320, 320, 320], "timed_steps": 1000, "warmup_steps": 300, "runs": [58.025]},
+  {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "system": "water", "build": "this build", "method": "PME", "cutoff_nm": 0.7, "ewald_error_tolerance": 2.5e-05, "mesh": [300, 300, 300], "timed_steps": 1000, "warmup_steps": 300, "runs": [49.663]},
+  {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "system": "water", "build": "this build", "method": "PME", "cutoff_nm": 0.7, "ewald_error_tolerance": 5e-05, "mesh": [252, 252, 252], "timed_steps": 1000, "warmup_steps": 300, "runs": [26.368]},
+  {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "system": "water", "build": "this build", "method": "PME", "cutoff_nm": 0.7, "ewald_error_tolerance": 0.0001, "mesh": [210, 210, 210], "timed_steps": 1000, "warmup_steps": 300, "runs": [16.848]},
+  {"gpu": "NVIDIA H100 PCIe", "system": "protein_1EZG", "build": "this build", "method": "PME", "cutoff_nm": 0.7, "ewald_error_tolerance": 1e-05, "mesh": [224, 224, 224], "timed_steps": 3000, "warmup_steps": 600, "runs": [17.613]},
+  {"gpu": "NVIDIA H100 PCIe", "system": "protein_1EZG", "build": "this build", "method": "PME", "cutoff_nm": 0.7, "ewald_error_tolerance": 2.5e-05, "mesh": [180, 180, 180], "timed_steps": 5000, "warmup_steps": 1000, "runs": [11.051]},
+  {"gpu": "NVIDIA H100 PCIe", "system": "protein_1EZG", "build": "this build", "method": "PME", "cutoff_nm": 0.7, "ewald_error_tolerance": 2.8e-05, "mesh": [175, 175, 175], "timed_steps": 5000, "warmup_steps": 1000, "runs": [10.714]},
+  {"gpu": "NVIDIA H100 PCIe", "system": "water", "build": "this build", "method": "PME", "cutoff_nm": 0.7, "ewald_error_tolerance": 1e-05, "mesh": [378, 378, 378], "timed_steps": 1000, "warmup_steps": 300, "runs": [82.535]},
+  {"gpu": "NVIDIA H100 PCIe", "system": "water", "build": "this build", "method": "PME", "cutoff_nm": 0.7, "ewald_error_tolerance": 2e-05, "mesh": [320, 320, 320], "timed_steps": 1000, "warmup_steps": 300, "runs": [58.136]},
+  {"gpu": "NVIDIA H100 PCIe", "system": "water", "build": "this build", "method": "PME", "cutoff_nm": 0.7, "ewald_error_tolerance": 2.5e-05, "mesh": [300, 300, 300], "timed_steps": 1000, "warmup_steps": 300, "runs": [51.244]},
+  {"gpu": "NVIDIA H100 PCIe", "system": "water", "build": "this build", "method": "PME", "cutoff_nm": 0.7, "ewald_error_tolerance": 5e-05, "mesh": [252, 252, 252], "timed_steps": 1000, "warmup_steps": 300, "runs": [37.395]},
+  {"gpu": "NVIDIA H100 PCIe", "system": "water", "build": "this build", "method": "PME", "cutoff_nm": 0.7, "ewald_error_tolerance": 0.0001, "mesh": [210, 210, 210], "timed_steps": 1000, "warmup_steps": 300, "runs": [28.673]}
+ ],
+ "equal_accuracy_relative_rms_error": [
+  {
+   "system": "protein_1EZG",
+   "build": "official OpenMM 8.5.0",
+   "method": "PME",
+   "ewald_error_tolerance": 1e-05,
+   "cutoff_nm": 0.7,
+   "mesh": 224,
+   "multipole_force": 1.76e-05,
+   "induced_dipole": 2.38e-05
+  },
+  {
+   "system": "protein_1EZG",
+   "build": "official OpenMM 8.5.0",
+   "method": "PME",
+   "ewald_error_tolerance": 3e-05,
+   "cutoff_nm": 0.7,
+   "mesh": 175,
+   "multipole_force": 3.85e-05,
+   "induced_dipole": 4.97e-05
+  },
+  {
+   "system": "protein_1EZG",
+   "build": "official OpenMM 8.5.0",
+   "method": "PME",
+   "ewald_error_tolerance": 5e-05,
+   "cutoff_nm": 0.7,
+   "mesh": 150,
+   "multipole_force": 5.94e-05,
+   "induced_dipole": 7.73e-05
+  },
+  {
+   "system": "protein_1EZG",
+   "build": "this build",
+   "method": "ESP",
+   "ewald_error_tolerance": 1e-05,
+   "cutoff_nm": 0.7,
+   "mesh": 96,
+   "multipole_force": 3.82e-05,
+   "induced_dipole": 4.2e-05
+  },
+  {
+   "system": "protein_1EZG",
+   "build": "this build",
+   "method": "ESP",
+   "ewald_error_tolerance": 2e-05,
+   "cutoff_nm": 0.7,
+   "mesh": 96,
+   "multipole_force": 3.82e-05,
+   "induced_dipole": 4.2e-05
+  },
+  {
+   "system": "protein_1EZG",
+   "build": "this build",
+   "method": "PME",
+   "ewald_error_tolerance": 1e-05,
+   "cutoff_nm": 0.7,
+   "mesh": 224,
+   "multipole_force": 1.76e-05,
+   "induced_dipole": 2.38e-05
+  },
+  {
+   "system": "protein_1EZG",
+   "build": "this build",
+   "method": "PME",
+   "ewald_error_tolerance": 2e-05,
+   "cutoff_nm": 0.7,
+   "mesh": 189,
+   "multipole_force": 2.82e-05,
+   "induced_dipole": 3.64e-05
+  },
+  {
+   "system": "protein_1EZG",
+   "build": "this build",
+   "method": "PME",
+   "ewald_error_tolerance": 3e-05,
+   "cutoff_nm": 0.7,
+   "mesh": 175,
+   "multipole_force": 3.85e-05,
+   "induced_dipole": 4.97e-05
+  },
+  {
+   "system": "protein_1EZG",
+   "build": "this build",
+   "method": "PME",
+   "ewald_error_tolerance": 5e-05,
+   "cutoff_nm": 0.7,
+   "mesh": 150,
+   "multipole_force": 5.94e-05,
+   "induced_dipole": 7.73e-05
+  },
+  {
+   "system": "protein_1EZG",
+   "build": "this build",
+   "method": "PME",
+   "ewald_error_tolerance": 0.0001,
+   "cutoff_nm": 0.7,
+   "mesh": 125,
+   "multipole_force": 0.000109,
+   "induced_dipole": 0.000145
+  },
+  {
+   "system": "water",
+   "build": "official OpenMM 8.5.0",
+   "method": "PME",
+   "ewald_error_tolerance": 1e-05,
+   "cutoff_nm": 0.7,
+   "mesh": 378,
+   "multipole_force": 1.83e-05,
+   "induced_dipole": 1.86e-05
+  },
+  {
+   "system": "water",
+   "build": "official OpenMM 8.5.0",
+   "method": "PME",
+   "ewald_error_tolerance": 3e-05,
+   "cutoff_nm": 0.7,
+   "mesh": 288,
+   "multipole_force": 4.12e-05,
+   "induced_dipole": 4.91e-05
+  },
+  {
+   "system": "water",
+   "build": "official OpenMM 8.5.0",
+   "method": "PME",
+   "ewald_error_tolerance": 5e-05,
+   "cutoff_nm": 0.7,
+   "mesh": 252,
+   "multipole_force": 6.35e-05,
+   "induced_dipole": 7.85e-05
+  },
+  {
+   "system": "water",
+   "build": "this build",
+   "method": "ESP",
+   "ewald_error_tolerance": 1e-05,
+   "cutoff_nm": 0.7,
+   "mesh": 160,
+   "multipole_force": 4.28e-05,
+   "induced_dipole": 4.15e-05
+  },
+  {
+   "system": "water",
+   "build": "this build",
+   "method": "ESP",
+   "ewald_error_tolerance": 2e-05,
+   "cutoff_nm": 0.7,
+   "mesh": 160,
+   "multipole_force": 4.28e-05,
+   "induced_dipole": 4.15e-05
+  },
+  {
+   "system": "water",
+   "build": "this build",
+   "method": "PME",
+   "ewald_error_tolerance": 1e-05,
+   "cutoff_nm": 0.7,
+   "mesh": 378,
+   "multipole_force": 1.83e-05,
+   "induced_dipole": 1.86e-05
+  },
+  {
+   "system": "water",
+   "build": "this build",
+   "method": "PME",
+   "ewald_error_tolerance": 2e-05,
+   "cutoff_nm": 0.7,
+   "mesh": 320,
+   "multipole_force": 2.97e-05,
+   "induced_dipole": 3.39e-05
+  },
+  {
+   "system": "water",
+   "build": "this build",
+   "method": "PME",
+   "ewald_error_tolerance": 3e-05,
+   "cutoff_nm": 0.7,
+   "mesh": 288,
+   "multipole_force": 4.12e-05,
+   "induced_dipole": 4.91e-05
+  },
+  {
+   "system": "water",
+   "build": "this build",
+   "method": "PME",
+   "ewald_error_tolerance": 5e-05,
+   "cutoff_nm": 0.7,
+   "mesh": 252,
+   "multipole_force": 6.35e-05,
+   "induced_dipole": 7.85e-05
+  },
+  {
+   "system": "water",
+   "build": "this build",
+   "method": "PME",
+   "ewald_error_tolerance": 0.0001,
+   "cutoff_nm": 0.7,
+   "mesh": 210,
+   "multipole_force": 0.000117,
+   "induced_dipole": 0.00015
+  },
+  {
+   "system": "water",
+   "build": "this build",
+   "method": "PME",
+   "ewald_error_tolerance": 0.0002,
+   "cutoff_nm": 0.7,
+   "mesh": 180,
+   "multipole_force": 0.000218,
+   "induced_dipole": 0.000285
+  }
  ]
 }

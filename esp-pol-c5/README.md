@@ -230,6 +230,6 @@ Each stage writes `report.json` only after its checks complete. Keep partial log
 
 Please cite *ESP-POL for OpenMM* using [CITATION.cff](CITATION.cff) and include the tag or commit used for your calculations.
 
-[LICENSE](LICENSE) identifies the original Python tools covered by [Apache 2.0](LICENSES/Apache-2.0.txt). OpenMM, its variants and patches retain their component licenses, including MIT and LGPL. See [NOTICE](NOTICE), [OpenMM licenses](OpenMM/docs-source/licenses/Licenses.txt) and [source provenance](PROVENANCE.md#notices).
+[LICENSE](LICENSE) identifies the original tools and guides covered by [Apache 2.0](LICENSES/Apache-2.0.txt). OpenMM, its variants and patches retain their component licenses, including MIT and LGPL. See [NOTICE](NOTICE), [OpenMM licenses](OpenMM/docs-source/licenses/Licenses.txt) and [source provenance](PROVENANCE.md#notices).
 
 The exported ZIP includes the source code, verification tables, citation file, notices and license texts. It omits compiled libraries, the manuscript and companion data archives. The Apache grant excludes the manuscript, figures, coefficient profiles and research data.

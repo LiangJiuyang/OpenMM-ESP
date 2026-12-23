@@ -4,25 +4,40 @@ ESP-POL source archive
 Independent ESP-POL tooling
 ---------------------------
 
-The original ESP-POL code in the files listed below is licensed under the
-Apache License, Version 2.0 (SPDX identifier Apache-2.0). The complete
-license is in LICENSES/Apache-2.0.txt.
+The original ESP-POL code and documentation in the files listed below are
+licensed under the Apache License, Version 2.0 (SPDX identifier Apache-2.0).
+The complete license is in LICENSES/Apache-2.0.txt.
 
 Paths are relative to the directory containing esp.py. Each * matches only
-a filename within the indicated directory. This list covers the matching
-source files distributed in code-files.json.
+a filename within the indicated directory. This list covers code-files.json
+and the matching files that it names.
 
+    README.md
+    PROVENANCE.md
+    CITATION.cff
+    requirements.txt
+    code-files.json
+    sources.json
+    shared-openmm.txt
     esp.py
     esp_pol.py
     tests/*.py
     validation/*.py
     validation/protocol/*.py
+    validation/protocol/run.sbatch
+    patches/timed-build/README.md
+    reproducibility/*.md
     reproducibility/*.py
+    reproducibility/*.cpp
+    reproducibility/replay/*.json
+    reproducibility/replay/*.md
     reproducibility/replay/*.py
+    reproducibility/window_analysis/*.md
     reproducibility/window_analysis/*.py
+    reproducibility/window_analysis/*.cpp
 
-reproducibility/dispersion_design.py contains code from esp_spread. Its MIT
-License is in NOTICE.
+reproducibility/dispersion_design.py and reproducibility/endpoint_test.py
+contain code from esp_spread. Its MIT License is in NOTICE.
 
 Third-party code and excerpts from other works retain their own terms.
 The grant above does not extend to imported modules, code generated from
@@ -31,18 +46,24 @@ other sources, or data read or written by the tools.
 OpenMM source trees and patches
 -------------------------------
 
-OpenMM/, variants/ and patches/ are outside the Apache-2.0 grant above.
-The same applies to the C++ sources in reproducibility/replay/. Each
-component and modifications to it retain the applicable upstream license.
+OpenMM/, variants/ and the *.patch files in patches/ are outside the
+Apache-2.0 grant above.
+The same applies to the C++ sources in reproducibility/replay/ and to all
+*.patch files in reproducibility/ and its subfolders. Each component and
+modifications to it retain the applicable upstream license.
 The OpenMM API, the Reference and CPU platforms, the serialization code,
 the Python layer and the tests outside the GPU folders named below use the
 MIT License. The files under
 platforms/{common,cuda,opencl,hip} and
-plugins/*/platforms/{common,cuda,opencl,hip} of each source tree and the
-C++ sources in reproducibility/replay/ use the GNU Lesser General Public
-License, version 3 or later (LGPL-3.0-or-later). This includes files
+plugins/*/platforms/{common,cuda,opencl,hip} of each source tree, the C++
+sources in reproducibility/replay/ and all *.patch files in
+patches/timed-build/, reproducibility/ and its subfolders use the GNU
+Lesser General Public License, version 3 or later (LGPL-3.0-or-later).
+This includes files
 without a notice and the coefficient files that the build embeds or
-installs. A notice in a file takes precedence.
+installs. A notice in a file takes precedence. The files in
+OpenMM/tools/esp/hippo_c3/coefficients/ are an exception. They are under
+the Apache License, Version 2.0.
 
 See the individual source notices, NOTICE and the following files.
 

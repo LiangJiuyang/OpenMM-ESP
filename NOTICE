@@ -10,12 +10,13 @@ https://openmm.org/development
 
 This fork modifies OpenMM 8.5 to add Ewald summation with prolates for
 AMOEBA, HIPPO and fixed-charge systems. The files were modified in 2026.
-The solvers started from development versions of OpenMM by two authors.
+The AMOEBA and HIPPO solvers started from two development versions of
+OpenMM.
 
     AMOEBA ESP by Libin Lu
     6a61bfc7fd672e95e51846a6318eef143abd300f
 
-    HIPPO ESP by Xuanzhao Gao
+    HIPPO ESP by Libin Lu, with contributions by Xuanzhao Gao
     ca879135539c1fc77f9d5059dc3e7fe3333e9053
 
 GROMACS ESP by Libin Lu
@@ -23,7 +24,9 @@ https://github.com/lu1and10/Ewald-Splitting-with-Prolates
 The PSWF routines in plugins/amoeba/platforms/common/src/AmoebaEspPswf.h
 and HippoEspPswf.h are translated from src/gromacs/math/pswf.cpp. GROMACS
 is distributed under the GNU Lesser General Public License, version 2.1 or
-later. The routines go back to Fortran code by Vladimir Rokhlin.
+later. This fork distributes the routines under version 3 or later of that
+license, which is in docs-source/licenses/LGPL.txt. They go back
+to Fortran code by Vladimir Rokhlin.
 
 torch-esp, based on torch-pme
 https://github.com/lab-cosmo/torch-pme
@@ -33,8 +36,8 @@ torch-esp. The BSD 3-Clause License of torch-pme is in
 docs-source/licenses/Licenses.txt.
 
 esp_spread
-tools/esp/hippo_c3/hippo_c3_coefficients.py contains code from
-esp_spread. Its MIT License is in docs-source/licenses/Licenses.txt.
+The Python files in tools/esp/hippo_c3/ contain code from esp_spread. Its
+MIT License is in docs-source/licenses/Licenses.txt.
 
 Hilbert Curve implementation copyright 1998, Rice University
 

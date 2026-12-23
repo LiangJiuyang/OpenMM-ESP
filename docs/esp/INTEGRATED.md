@@ -287,8 +287,8 @@ are from November 2026. The present kernels are faster.
 These speedups measure complete 1 fs MD steps for periodic water in CUDA mixed
 precision. Both `ESPKernel` and official OpenMM 8.5.0 PME met a 1e-4
 relative RMS multipole-force error target, for which PME used a tolerance of 1e-4. The
-[C⁵ ESP benchmarks](PERFORMANCE_BENCHMARKS.md#amoeba-with-c5-esp) compare with PME at a tolerance of 1e-5,
-which needs a denser mesh.
+[C⁵ ESP benchmarks](PERFORMANCE_BENCHMARKS.md#amoeba-with-c5-esp) compare with PME at tolerances of 3e-5 and
+1e-5, which need denser meshes.
 
 | Water model | Atoms | H100 PCIe | RTX PRO 6000 Blackwell |
 |---|---:|---:|---:|
@@ -303,10 +303,10 @@ At 171,840 atoms on Blackwell, AMOEBA went from 17.98 to 10.99 ms/step. [Step ti
 
 | Water atoms | H100 PCIe, official PME → ESP (ms/step) | RTX PRO 6000 Blackwell, official PME → ESP (ms/step) |
 |---|---:|---:|
-| 21,480 | 3.145 → 0.874 (3.60×) | 1.478 → 0.546 (2.71×) |
-| 171,840 | 21.264 → 4.530 (4.69×) | 16.748 → 2.480 (6.75×) |
+| 21,480 | 2.385 → 0.876 (2.7×) | 1.089 → 0.568 (1.9×) |
+| 171,840 | 10.563 → 4.538 (2.3×) | 5.397 → 2.490 (2.2×) |
 
-Times are means over five runs of complete 1 fs MD steps at a 0.7 nm cutoff, measured on 2026-12-23 with the present kernels. [All runs and errors](PERFORMANCE_BENCHMARKS.md#hippo-with-the-default-preset) · [Meshes, energy drift and earlier timings](HIPPO_P5_PRESETS.md#c3-at-official-pme-accuracy)
+Times are means over five runs of complete 1 fs MD steps at a 0.7 nm cutoff, measured on 2026-12-23 with the present kernels. Both methods kept the relative RMS force error below 1e-3. ESP used a tolerance of 1e-5 and the PME of the official OpenMM 8.5.0 release used 2e-4. [All runs, errors and the PME of this build](PERFORMANCE_BENCHMARKS.md#hippo-at-equal-accuracy) · [Meshes, energy drift and earlier timings](HIPPO_P5_PRESETS.md#c3-at-official-pme-accuracy)
 
 ## Fixed-charge ESP performance
 
@@ -429,7 +429,7 @@ The table gives the time of official OpenMM 8.5.0 PME divided by the time of `ES
 ### HIPPO P5 benchmark
 
 This benchmark of the high-accuracy P5 preset used one H100 PCIe and CUDA mixed precision.
-It is from November 2026. The present kernels are faster. [Current timings](PERFORMANCE_BENCHMARKS.md#hippo-with-the-default-preset)
+It is from November 2026. The present kernels are faster. [Current timings](PERFORMANCE_BENCHMARKS.md#hippo-at-equal-accuracy)
 Each method ran 1,000 warm-up and 5,000 timed 1 fs steps from the same
 initial state. The matching-cutoff comparison uses 0.7 nm and a PME
 Ewald tolerance of 1e-5.
@@ -441,8 +441,8 @@ Ewald tolerance of 1e-5.
 | 1,374,720 atoms | 112.881 | 214.325 | 1.90× |
 
 Both methods evaluated the damping functions in double precision. Official OpenMM 8.5.0
-uses single precision for them. Its PME took 3.123 and 21.180 ms/step for the two smaller boxes,
-with a force error of 8.7e-4 instead of 5.5e-5.
+uses single precision for them. With a tolerance of 1e-5 its PME took 3.123 and 21.180 ms/step for the
+two smaller boxes, with a force error of 8.7e-4 instead of 5.5e-5.
 
 The largest system is an exact 2×2×2 periodic replica. The [P5 preset guide](HIPPO_P5_PRESETS.md)
 records the five-frame force and dipole checks, the separate 1.0 nm PME

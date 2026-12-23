@@ -18,8 +18,9 @@ configurations. The standalone plugin exposes its original presets through
 Select the replica preset by name for the exact 2×2×2 replica. It uses its
 original configuration when accuracy is omitted.
 
-The timings on this page are from November 2026. The present kernels are faster.
-[Current timings](PERFORMANCE_BENCHMARKS.md#hippo-with-the-default-preset)
+The timings on this page are from November 2026. They compare PME and ESP at the same tolerance of 1e-5.
+The present ESP kernels are faster. The [current timings](PERFORMANCE_BENCHMARKS.md#hippo-at-equal-accuracy) use a tolerance of 2e-4 for the official
+PME. This makes it faster with nearly the same error.
 
 ## Original high-accuracy P5 parameters
 
@@ -276,8 +277,8 @@ short-range switch interval also changes.
 | 1,374,720 | 112.881 | 214.325 | 217.471 | 1.90× | 1.93× |
 
 PME and ESP evaluated the damping functions in double precision here. Official
-OpenMM 8.5.0 uses single precision for them. At 0.7 nm its PME took 3.123 and
-21.180 ms/step for the two smaller boxes, with a force error of 8.7e-4 instead of 5.5e-5.
+OpenMM 8.5.0 uses single precision for them. At 0.7 nm and a tolerance of 1e-5
+its PME took 3.123 and 21.180 ms/step for the two smaller boxes, with a force error of 8.7e-4 instead of 5.5e-5.
 
 ## Installed-build validation
 

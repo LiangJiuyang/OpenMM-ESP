@@ -60,9 +60,11 @@ The C³/C⁵ hardware check used an earlier version of the launcher. The file di
 
 ## Packaged solver sources
 
-The packaged solver sources contain the methods used in the paper. Code that no packaged run selects was removed after the measurements. The files and functions of the dispersion mesh now have the names used by the integrated solver. Apart from these names, the device programs of the packaged runs are the measured ones.
+The packaged solver sources contain the methods used in the paper. Some code that no packaged run selects was removed after the measurements. The plain HIPPO kernel remains. It runs when no coefficient files are given. The files and functions of the dispersion mesh now have the names used by the integrated solver. Apart from these names, the device programs of the packaged runs are the measured ones.
 
 `reproducibility/replay/portable_sources.json` lists the original and packaged SHA-256 of the files that the source checks in `reproducibility/replay` compare. The build records in the companion data keep the original file names and digests. The scripted edits of the P4 and controls trees were repeated on the packaged AMOEBA tree and reproduce the packaged variants. The Reference and serialization tests pass for both source families. The builds and timings above were made with the original files.
+
+The sine and cosine integrals and the derivative of a Legendre series in `EspDispersionSplit.h` were rewritten for the release. Only the plain HIPPO kernel uses them. The packaged runs read the dispersion tables from their coefficient files.
 
 ## Build of the updated timings
 
@@ -82,6 +84,6 @@ The integrated solver contains the first patch and has the kernels of the timed 
 
 ## Notices
 
-The [ESP-POL license](LICENSE) specifies which launcher, test, validation and analysis files use [Apache 2.0](LICENSES/Apache-2.0.txt). The file list preserves the original script bytes recorded for the experiments. [NOTICE](NOTICE) identifies upstream sources. [CITATION.cff](CITATION.cff) describes the software.
+The [ESP-POL license](LICENSE) specifies which guides and which launcher, test, validation and analysis files use [Apache 2.0](LICENSES/Apache-2.0.txt). The file list preserves the original script bytes recorded for the experiments. [NOTICE](NOTICE) identifies upstream sources. [CITATION.cff](CITATION.cff) describes the software.
 
-OpenMM and its dependencies retain their own copyright and license notices. See [Licenses.txt](OpenMM/docs-source/licenses/Licenses.txt), [LGPL.txt](OpenMM/docs-source/licenses/LGPL.txt), [GPL.txt](OpenMM/docs-source/licenses/GPL.txt) and the notices in individual source files. The new Apache grant excludes OpenMM sources, variants, patches, third-party code, coefficient profiles, archived results, companion data and manuscript materials.
+OpenMM and its dependencies retain their own copyright and license notices. See [Licenses.txt](OpenMM/docs-source/licenses/Licenses.txt), [LGPL.txt](OpenMM/docs-source/licenses/LGPL.txt), [GPL.txt](OpenMM/docs-source/licenses/GPL.txt) and the notices in individual source files. The coefficient files in `OpenMM/tools/esp/hippo_c3/coefficients/` are also under Apache 2.0. The new Apache grant excludes all other OpenMM sources, variants, patches, third-party code, coefficient profiles, archived results, companion data and manuscript materials.

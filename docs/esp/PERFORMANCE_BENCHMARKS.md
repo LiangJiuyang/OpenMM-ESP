@@ -3,7 +3,7 @@
 The [integrated solver guide](INTEGRATED.md) reports speedups within each GPU as native PME or LJPME time divided
 by ESP time. Unless a section states otherwise, the measurements below used CUDA mixed precision on one NVIDIA H100
 PCIe or RTX PRO 6000 Blackwell Server Edition per comparison. They were made in November 2026 with earlier
-kernels, except for [AMOEBA with C5 ESP](#amoeba-with-c5-esp) and [HIPPO with the default preset](#hippo-with-the-default-preset). The
+kernels, except for [AMOEBA with C5 ESP](#amoeba-with-c5-esp) and [HIPPO at equal accuracy](#hippo-at-equal-accuracy). The
 [source data](performance_measurements.json) of the first fixed-charge tables, the LJPME near-field comparison and
 the polarizable water runs include the times of every round and the accuracy checks. The other sections link their
 own data files.
@@ -222,12 +222,12 @@ and from 0.0704 to 0.0493 ms for C3. Full force evaluation improved by
 ## AMOEBA with C5 ESP
 
 These are the systems of the paper's AMOEBA benchmarks, timed on 2026-12-22 and 23 with the current solver on one
-GPU in mixed precision. PME and `ESPC5Kernel` ran alternately in the same build. Each run was a new process
-that started from the same state.
+GPU in mixed precision. In the first table PME and `ESPC5Kernel` ran alternately in the same build with an
+Ewald error tolerance of 1e-5. Each run was a new process that started from the same state.
 A run measures complete MD steps: 5,000 timed steps after 1,000 warm-up steps for the protein; 1,000 timed steps after 300 warm-up steps for the water (2,000 after 500 at 0.9 nm on the H100 PCIe).
 The protein used a multiple time step integrator with a 2 fs outer step and eight 0.25 fs inner steps. The water
 used 1 fs Verlet steps.
-The Ewald error tolerance was 1e-5 and OpenMM selected the PME parameters. The induced dipoles were converged to
+OpenMM selected the PME parameters from the tolerance. The induced dipoles were converged to
 1e-5 D for the protein and 1e-6 D for the water. The paper reports speedups of 2.92× for the protein at 0.7 nm and 2.64×
 for the water at 0.9 nm. They were measured on an H100 PCIe with the [build of the paper](../../esp-pol-c5/README.md#amoeba-benchmarks),
 before the kernels were rewritten.
@@ -262,9 +262,34 @@ At 0.7 nm and 1e-5 the PME of this build is faster than that of the official Ope
 | Water, official OpenMM 8.5.0 | 93.70 | 93.20 |
 | Water, this build | 86.51 | 82.69 |
 
-The official values are means of two runs of the same length.
+The official values are means of two runs of the same length. The release 8.6.1 has the same AMOEBA kernels as 8.5.0.
 
-The next table compares electrostatic cutoffs at the same Ewald error tolerance (times in ms/step, fastest in
+With the same tolerance the forces of PME are more accurate than those of ESP. The forces of both methods are equally accurate
+with a PME tolerance of 3e-5. It is the largest tested one that keeps the errors of the multipole forces and the induced
+dipoles below 5e-5, as ESP does with 1e-5. The PME of this build shares the near-field kernels of ESP. ESP also has its own
+kernels for spreading, interpolation and FFT. The following times at 0.7 nm are from separate runs of the same length:
+
+| System | GPU | Method | Tolerance | Times of the runs (ms/step) | Mean | PME / ESP |
+|---|---|---|---:|---:|---:|---:|
+| Solvated protein (1EZG) | RTX PRO 6000 Blackwell | PME, official OpenMM 8.5.0 | 3e-5 | 7.075 / 6.988 / 7.083 / 7.021 / 6.953 | 7.024 | 3.5× |
+| Solvated protein (1EZG) | RTX PRO 6000 Blackwell | PME, this build | 3e-5 | 5.439 / 5.462 / 5.471 / 5.433 / 5.338 | 5.429 | 2.7× |
+| Solvated protein (1EZG) | RTX PRO 6000 Blackwell | C⁵ ESP | 1e-5 | 1.985 / 1.966 / 1.985 / 2.008 / 1.977 | 1.984 | |
+| Solvated protein (1EZG) | H100 PCIe | PME, official OpenMM 8.5.0 | 3e-5 | 13.752 / 13.789 / 13.822 / 13.648 / 13.996 | 13.801 | 3.6× |
+| Solvated protein (1EZG) | H100 PCIe | PME, this build | 3e-5 | 10.698 / 10.632 / 10.765 / 10.759 / 10.891 | 10.749 | 2.8× |
+| Solvated protein (1EZG) | H100 PCIe | C⁵ ESP | 1e-5 | 3.871 / 3.772 / 3.781 / 3.784 / 3.810 | 3.804 | |
+| Water | RTX PRO 6000 Blackwell | PME, official OpenMM 8.5.0 | 3e-5 | 52.106 / 52.136 / 52.146 / 52.114 / 52.103 | 52.121 | 5.3× |
+| Water | RTX PRO 6000 Blackwell | PME, this build | 3e-5 | 44.842 / 44.852 / 44.827 / 44.848 / 44.839 | 44.842 | 4.6× |
+| Water | RTX PRO 6000 Blackwell | C⁵ ESP | 1e-5 | 9.811 / 9.833 / 9.831 / 9.822 / 9.831 | 9.826 | |
+| Water | H100 PCIe | PME, official OpenMM 8.5.0 | 3e-5 | 57.953 / 57.904 / 57.961 / 57.997 / 57.801 | 57.923 | 3.3× |
+| Water | H100 PCIe | PME, this build | 3e-5 | 47.365 / 47.270 / 47.372 / 47.279 / 47.377 | 47.333 | 2.7× |
+| Water | H100 PCIe | C⁵ ESP | 1e-5 | 17.347 / 17.347 / 17.302 / 17.439 / 17.358 | 17.359 | |
+
+The speedup grows with the accuracy that a simulation needs, because a looser tolerance makes PME faster but not C⁵ ESP.
+In single runs with tolerances of 5e-5 and 1e-4 the PME of this build took 26.4 and 16.8 ms/step for the water
+on the RTX PRO 6000 Blackwell and 37.4 and 28.7 ms/step on the H100 PCIe. The errors of its multipole forces
+were 6.35e-5 and 1.17e-4.
+
+The next table compares electrostatic cutoffs with a tolerance of 1e-5 for PME and ESP (times in ms/step, fastest in
 bold). The cutoff of the van der Waals interactions did not change. Cutoffs that the first table does not list were
 timed in one to three shorter runs each.
 
@@ -285,7 +310,7 @@ timed in one to three shorter runs each.
 
 PME gains from a longer cutoff because its mesh becomes smaller. The PME mesh of the protein shrinks from
 224³ at 0.7 nm to 144³ at 1.1 nm, and that of the water from 378³ at 0.7 nm to 189³ at 1.4 nm. ESP already
-uses 96³ and 160³ at 0.7 nm. With each method at its own fastest cutoff, ESP was 2.6× / 2.3× / 2.1× faster for the protein
+uses 96³ and 160³ at 0.7 nm. With the same tolerance of 1e-5 and each method at its own fastest cutoff, ESP was 2.6× / 2.3× / 2.1× faster for the protein
 and 3.3× / 3.1× / 2.8× faster for the water on the L40S / RTX PRO 6000 Blackwell / H100 PCIe.
 
 | Compared forces of the starting configuration | Protein | Water |
@@ -293,24 +318,26 @@ and 3.3× / 3.1× / 2.8× faster for the water on the L40S / RTX PRO 6000 Blackw
 | Multipole forces, integrated C⁵ ESP against the paper's build | 1.3e-6 | 2.0e-6 |
 | Induced dipoles, integrated C⁵ ESP against the paper's build | 8.1e-7 | 1.0e-6 |
 
-All differences are relative RMS values over the whole system. The next table gives the errors at the cutoffs of the first table
-and at the fastest ones. The fastest PME cutoff of the water on the H100 PCIe, 1.1 nm, lies between those
+All differences are relative RMS values over the whole system. The next table gives the errors of the starting
+configuration at the cutoffs of the first table and at the fastest ones. At 0.7 nm the official PME has the same errors as the PME of this build. The fastest PME cutoff of the water on the H100 PCIe, 1.1 nm, lies between those
 of the table. The reference is PME in double precision with a 1.2 nm cutoff, the splitting
 parameter for a tolerance of 1e-7, meshes of 400³ and 672³ points and induced dipoles converged to 1e-7 D.
 
-| System | Method | Cutoff | Mesh | Multipole forces | Induced dipoles |
-|---|---|---:|---:|---:|---:|
-| Solvated protein (1EZG) | PME | 0.7 nm | 224³ | 1.76e-5 | 2.38e-5 |
-| Solvated protein (1EZG) | PME | 1.1 nm | 144³ | 8.85e-6 | 1.88e-5 |
-| Solvated protein (1EZG) | C⁵ ESP | 0.7 nm | 96³ | 3.82e-5 | 4.20e-5 |
-| Solvated protein (1EZG) | C⁵ ESP | 0.8 nm | 80³ | 2.70e-5 | 3.43e-5 |
-| Water | PME | 0.7 nm | 378³ | 1.83e-5 | 1.86e-5 |
-| Water | PME | 0.9 nm | 294³ | 1.19e-5 | 1.39e-5 |
-| Water | PME | 1.2 nm | 224³ | 9.33e-6 | 1.07e-5 |
-| Water | PME | 1.4 nm | 189³ | 8.95e-6 | 9.70e-6 |
-| Water | C⁵ ESP | 0.7 nm | 160³ | 4.28e-5 | 4.15e-5 |
-| Water | C⁵ ESP | 0.9 nm | 120³ | 2.16e-5 | 2.38e-5 |
-| Water | C⁵ ESP | 0.8 nm | 135³ | 2.90e-5 | 3.13e-5 |
+| System | Method | Tolerance | Cutoff | Mesh | Multipole forces | Induced dipoles |
+|---|---|---:|---:|---:|---:|---:|
+| Solvated protein (1EZG) | PME | 1e-5 | 0.7 nm | 224³ | 1.76e-5 | 2.38e-5 |
+| Solvated protein (1EZG) | PME | 3e-5 | 0.7 nm | 175³ | 3.85e-5 | 4.97e-5 |
+| Solvated protein (1EZG) | PME | 1e-5 | 1.1 nm | 144³ | 8.85e-6 | 1.88e-5 |
+| Solvated protein (1EZG) | C⁵ ESP | 1e-5 | 0.7 nm | 96³ | 3.82e-5 | 4.20e-5 |
+| Solvated protein (1EZG) | C⁵ ESP | 1e-5 | 0.8 nm | 80³ | 2.70e-5 | 3.43e-5 |
+| Water | PME | 1e-5 | 0.7 nm | 378³ | 1.83e-5 | 1.86e-5 |
+| Water | PME | 3e-5 | 0.7 nm | 288³ | 4.12e-5 | 4.91e-5 |
+| Water | PME | 1e-5 | 0.9 nm | 294³ | 1.19e-5 | 1.39e-5 |
+| Water | PME | 1e-5 | 1.2 nm | 224³ | 9.33e-6 | 1.07e-5 |
+| Water | PME | 1e-5 | 1.4 nm | 189³ | 8.95e-6 | 9.70e-6 |
+| Water | C⁵ ESP | 1e-5 | 0.7 nm | 160³ | 4.28e-5 | 4.15e-5 |
+| Water | C⁵ ESP | 1e-5 | 0.9 nm | 120³ | 2.16e-5 | 2.38e-5 |
+| Water | C⁵ ESP | 1e-5 | 0.8 nm | 135³ | 2.90e-5 | 3.13e-5 |
 
 [Source data](amoeba_c5_measurements.json)
 
@@ -322,66 +349,110 @@ python tools/esp/espbench.py timing --model amoeba --tiles 4 --what full --cutof
   --epsilon 1e-6 --method pme --method esp-c5
 ```
 
-## HIPPO with the default preset
+## HIPPO at equal accuracy
 
 These are the two smaller water boxes of the paper's HIPPO benchmarks, timed on 2026-12-23 with the current solver on
-one GPU in mixed precision. ESP used the default preset of
-[`create_hippo_esp_context`](INTEGRATED.md#hippo-esp-presets), which is calibrated to the accuracy of the official PME.
-The baseline is therefore the PME of the official OpenMM 8.5.0 wheel. The table also lists the PME of this build with
-`HippoDamping=Standard` and the high-accuracy ESP preset with `HippoDamping=Auto`. The
-[damping functions](HIPPO_P5_PRESETS.md#optional-cuda-damping-policy) of this build avoid the rounding errors of the
-official version. With `Standard` damping the PME of this build is faster than the official one and gives more accurate
-forces and induced dipoles.
+one GPU in mixed precision. ESP used the presets of [`create_hippo_esp_context`](INTEGRATED.md#hippo-esp-presets) with
+a tolerance of 1e-5. The baselines are two versions of PME:
+
+- the PME of the official OpenMM 8.5.0 release (wheels `OpenMM` and `OpenMM-CUDA-12`, git revision b55e608). The release
+  8.6.1 has the same HIPPO kernels.
+- the PME of this build with `HippoDamping=Standard`. It shares the near-field kernels of ESP with one exception.
+  On the RTX PRO 6000 Blackwell the default preset has its own
+  [kernel for the field of the induced dipoles](HIPPO_P5_PRESETS.md#blackwell-polarization-fields-at-21480-atoms).
+  ESP also has its own kernels for spreading, interpolation and FFT.
+
+Both used the fifth-order PME of OpenMM with the parameters that OpenMM selects from the tolerance. The force error is the
+relative RMS error over the whole system against PME in double precision. The tables give the largest value over 5
+configurations of the smaller box and 3 of the larger one. For the PME of this build each row uses the fastest tested
+tolerance with a force error not larger than that of ESP. For the official release each row uses the largest tested
+tolerance with a force error below 1e-3:
+
+| Atoms | PME, tolerance | Its force error | ESP | Its force error | RTX PRO 6000 Blackwell, PME → ESP (ms/step) | H100 PCIe, PME → ESP (ms/step) |
+|---:|---|---:|---|---:|---:|---:|
+| 21,480 | official OpenMM 8.5.0, 2e-4 | 9.83e-4 | default preset | 3.67e-4 | 1.089 → 0.568 (1.9×) | 2.385 → 0.876 (2.7×) |
+| 21,480 | this build, 1.3e-4 | 3.21e-4 | default preset | 3.67e-4 | 0.693 → 0.568 (1.2×) | 1.144 → 0.876 (1.3×) |
+| 21,480 | this build, 2.8e-5 | 9.55e-5 | `accuracy="high"` | 9.65e-5 | 0.901 → 0.815 (1.1×) | 1.544 → 1.129 (1.4×) |
+| 171,840 | official OpenMM 8.5.0, 2e-4 | 9.74e-4 | default preset | 3.67e-4 | 5.397 → 2.490 (2.2×) | 10.563 → 4.538 (2.3×) |
+| 171,840 | this build, 1.5e-4 | 3.57e-4 | default preset | 3.67e-4 | 3.779 → 2.490 (1.5×) | 6.417 → 4.538 (1.4×) |
+| 171,840 | this build, 2.8e-5 | 9.54e-5 | `accuracy="high"` | 9.74e-5 | 6.470 → 5.146 (1.3×) | 10.911 → 6.396 (1.7×) |
+
+In mixed precision OpenMM computes the forces in single precision. The damping functions of the official release lose
+digits there. This keeps its force error above 8.5e-4, so that a tolerance below 2e-4 costs time but gains little:
+
+| Atoms | Tolerance of the official PME | Coulomb / dispersion mesh | Force error | RTX PRO 6000 Blackwell (ms/step) | H100 PCIe (ms/step) |
+|---:|---:|---:|---:|---:|---:|
+| 21,480 | 1e-5 | 192³ / 96³ | 8.64e-4 | 1.478 | 3.145 |
+| 21,480 | 5e-5 | 128³ / 64³ | 8.74e-4 | 1.153 | 2.550 |
+| 21,480 | 1e-4 | 108³ / 54³ | 8.99e-4 | 1.096 | 2.499 |
+| 21,480 | 2e-4 | 90³ / 45³ | 9.83e-4 | 1.089 | 2.385 |
+| 21,480 | 5e-4 | 70³ / 35³ | 1.53e-3 | 1.020 | 2.396 |
+| 171,840 | 1e-5 | 384³ / 192³ | 8.59e-4 | 16.748 | 21.264 |
+| 171,840 | 5e-5 | 256³ / 128³ | 8.69e-4 | 6.263 | 12.648 |
+| 171,840 | 1e-4 | 216³ / 108³ | 8.93e-4 | 5.715 | 11.132 |
+| 171,840 | 2e-4 | 180³ / 90³ | 9.74e-4 | 5.397 | 10.563 |
+| 171,840 | 5e-4 | 140³ / 70³ | 1.46e-3 | 5.178 | 10.034 |
+
+The [damping functions](HIPPO_P5_PRESETS.md#optional-cuda-damping-policy) of this build avoid this loss. The high-accuracy ESP
+preset ran with `HippoDamping=Auto` instead of its default `Accurate`. On the RTX PRO 6000 `Auto` is slower than the
+`Standard` damping of the PME runs, which lowers the speedup there.
 
 Every run was a new process that started from the same state. It measured complete 1 fs Verlet steps with rigid water:
 5,000 timed steps after 1,000 warm-up steps for 21,480 atoms and 2,000 after 500 for 171,840 atoms. The real-space
-cutoff was 0.7 nm, the switching distance 0.6 nm and the Ewald error tolerance 1e-5. OpenMM selected the PME parameters
-and the ESP meshes.
+cutoff was 0.7 nm and the switching distance 0.6 nm. The times are means of five runs. The official PME ran once at each of
+the tolerances 5e-5, 1e-4 and 5e-4. For 171,840 atoms these runs had 1,000 timed steps after 300 warm-up steps.
 
-The paper reports speedups of 1.05× for 21,480 atoms and 1.47× for 171,840 atoms on an H100 PCIe. They were measured
-with the [build of the paper](../../esp-pol-c5/README.md), before the kernels were rewritten. There C⁵ ESP used the
+The paper reports speedups of 1.05× for 21,480 atoms and 1.47× for 171,840 atoms over PME with a tolerance of 1e-5 on an
+H100 PCIe. They were measured with the [build of the paper](../../esp-pol-c5/README.md), before the kernels were rewritten. There C⁵ ESP used the
 meshes of the high-accuracy preset, and both methods evaluated the two-center damping functions in double precision.
 
-| Atoms | GPU | Method | Times of the runs (ms/step) | Mean | Official PME / method |
+| Atoms | GPU | Method | Tolerance | Times of the runs (ms/step) | Mean |
 |---:|---|---|---:|---:|---:|
-| 21,480 | RTX PRO 6000 Blackwell | PME, official OpenMM 8.5.0 | 1.478 / 1.472 / 1.469 / 1.455 / 1.518 | 1.478 | 1.00× |
-| 21,480 | RTX PRO 6000 Blackwell | PME, this build, `Standard` damping | 1.092 / 1.064 / 1.066 / 1.062 / 1.064 | 1.070 | 1.38× |
-| 21,480 | RTX PRO 6000 Blackwell | ESP, default preset | 0.555 / 0.539 / 0.538 / 0.548 / 0.550 | 0.546 | 2.71× |
-| 21,480 | RTX PRO 6000 Blackwell | ESP, `accuracy="high"`, `Auto` damping | 0.835 / 0.792 / 0.803 / 0.806 / 0.806 | 0.808 | 1.83× |
-| 21,480 | H100 PCIe | PME, official OpenMM 8.5.0 | 3.127 / 3.146 / 3.153 / 3.125 / 3.175 | 3.145 | 1.00× |
-| 21,480 | H100 PCIe | PME, this build, `Standard` damping | 1.892 / 1.883 / 1.901 / 1.890 / 1.903 | 1.894 | 1.66× |
-| 21,480 | H100 PCIe | ESP, default preset | 0.863 / 0.856 / 0.880 / 0.881 / 0.892 | 0.874 | 3.60× |
-| 21,480 | H100 PCIe | ESP, `accuracy="high"`, `Auto` damping | 1.111 / 1.111 / 1.133 / 1.138 / 1.116 | 1.122 | 2.80× |
-| 171,840 | RTX PRO 6000 Blackwell | PME, official OpenMM 8.5.0 | 16.737 / 16.747 / 16.763 / 16.742 / 16.752 | 16.748 | 1.00× |
-| 171,840 | RTX PRO 6000 Blackwell | PME, this build, `Standard` damping | 14.904 / 14.915 / 14.917 / 14.919 / 14.911 | 14.913 | 1.12× |
-| 171,840 | RTX PRO 6000 Blackwell | ESP, default preset | 2.477 / 2.483 / 2.483 / 2.478 / 2.479 | 2.480 | 6.75× |
-| 171,840 | RTX PRO 6000 Blackwell | ESP, `accuracy="high"`, `Auto` damping | 5.130 / 5.132 / 5.129 / 5.131 / 5.129 | 5.130 | 3.26× |
-| 171,840 | H100 PCIe | PME, official OpenMM 8.5.0 | 21.285 / 21.206 / 21.285 / 21.332 / 21.210 | 21.264 | 1.00× |
-| 171,840 | H100 PCIe | PME, this build, `Standard` damping | 16.924 / 16.896 / 16.939 / 16.884 / 16.874 | 16.903 | 1.26× |
-| 171,840 | H100 PCIe | ESP, default preset | 4.544 / 4.540 / 4.540 / 4.496 / 4.530 | 4.530 | 4.69× |
-| 171,840 | H100 PCIe | ESP, `accuracy="high"`, `Auto` damping | 6.397 / 6.396 / 6.398 / 6.412 / 6.420 | 6.405 | 3.32× |
+| 21,480 | RTX PRO 6000 Blackwell | PME, official OpenMM 8.5.0 | 2e-4 | 1.131 / 1.090 / 1.075 / 1.072 / 1.079 | 1.089 |
+| 21,480 | RTX PRO 6000 Blackwell | PME, this build, `Standard` damping | 1.3e-4 | 0.716 / 0.699 / 0.681 / 0.684 / 0.687 | 0.693 |
+| 21,480 | RTX PRO 6000 Blackwell | PME, this build, `Standard` damping | 2.8e-5 | 0.914 / 0.899 / 0.901 / 0.890 / 0.900 | 0.901 |
+| 21,480 | RTX PRO 6000 Blackwell | ESP, default preset | 1e-5 | 0.577 / 0.569 / 0.572 / 0.560 / 0.564 | 0.568 |
+| 21,480 | RTX PRO 6000 Blackwell | ESP, `accuracy="high"`, `Auto` damping | 1e-5 | 0.830 / 0.813 / 0.816 / 0.812 / 0.805 | 0.815 |
+| 21,480 | H100 PCIe | PME, official OpenMM 8.5.0 | 2e-4 | 2.368 / 2.422 / 2.365 / 2.430 / 2.341 | 2.385 |
+| 21,480 | H100 PCIe | PME, this build, `Standard` damping | 1.3e-4 | 1.130 / 1.149 / 1.128 / 1.150 / 1.161 | 1.144 |
+| 21,480 | H100 PCIe | PME, this build, `Standard` damping | 2.8e-5 | 1.544 / 1.565 / 1.544 / 1.544 / 1.523 | 1.544 |
+| 21,480 | H100 PCIe | ESP, default preset | 1e-5 | 0.880 / 0.867 / 0.883 / 0.868 / 0.880 | 0.876 |
+| 21,480 | H100 PCIe | ESP, `accuracy="high"`, `Auto` damping | 1e-5 | 1.124 / 1.133 / 1.123 / 1.140 / 1.125 | 1.129 |
+| 171,840 | RTX PRO 6000 Blackwell | PME, official OpenMM 8.5.0 | 2e-4 | 5.387 / 5.402 / 5.404 / 5.398 / 5.394 | 5.397 |
+| 171,840 | RTX PRO 6000 Blackwell | PME, this build, `Standard` damping | 1.5e-4 | 3.777 / 3.779 / 3.777 / 3.781 / 3.779 | 3.779 |
+| 171,840 | RTX PRO 6000 Blackwell | PME, this build, `Standard` damping | 2.8e-5 | 6.455 / 6.461 / 6.511 / 6.463 / 6.458 | 6.470 |
+| 171,840 | RTX PRO 6000 Blackwell | ESP, default preset | 1e-5 | 2.476 / 2.536 / 2.483 / 2.478 / 2.475 | 2.490 |
+| 171,840 | RTX PRO 6000 Blackwell | ESP, `accuracy="high"`, `Auto` damping | 1e-5 | 5.122 / 5.143 / 5.211 / 5.131 / 5.122 | 5.146 |
+| 171,840 | H100 PCIe | PME, official OpenMM 8.5.0 | 2e-4 | 10.541 / 10.463 / 10.556 / 10.700 / 10.553 | 10.563 |
+| 171,840 | H100 PCIe | PME, this build, `Standard` damping | 1.5e-4 | 6.395 / 6.422 / 6.422 / 6.422 / 6.422 | 6.417 |
+| 171,840 | H100 PCIe | PME, this build, `Standard` damping | 2.8e-5 | 10.937 / 10.909 / 10.893 / 10.932 / 10.886 | 10.911 |
+| 171,840 | H100 PCIe | ESP, default preset | 1e-5 | 4.519 / 4.527 / 4.527 / 4.559 / 4.558 | 4.538 |
+| 171,840 | H100 PCIe | ESP, `accuracy="high"`, `Auto` damping | 1e-5 | 6.360 / 6.402 / 6.402 / 6.409 / 6.409 | 6.396 |
 
 The next table gives the largest errors over 5 configurations of the smaller box and 3 of the larger one. Forces and
 induced dipoles are relative RMS errors over the whole system and energies are in kJ/mol per atom. The reference is PME in
 double precision with a splitting parameter of 5.2 nm⁻¹ and Coulomb meshes of 600³ and 1000³ points. Its forces differ
 from those of a second reference with 5.4 nm⁻¹, 540³ and 900³ points by 1.3e-5 and 1.9e-5.
 
-| Atoms | Method | Coulomb / dispersion mesh | Forces | Induced dipoles | Energy |
-|---:|---|---:|---:|---:|---:|
-| 21,480 | PME, official OpenMM 8.5.0 | 192³ / 96³ | 8.64e-4 | 2.43e-4 | 8.09e-5 |
-| 21,480 | PME, this build, `Standard` damping | 192³ / 96³ | 5.23e-5 | 1.40e-5 | 7.92e-5 |
-| 21,480 | ESP, default preset | 48³ / 30³ | 3.67e-4 | 1.37e-4 | 2.02e-5 |
-| 21,480 | ESP, `accuracy="high"`, `Auto` damping | 90³ / 42³ | 9.65e-5 | 2.81e-5 | 1.57e-5 |
-| 171,840 | PME, official OpenMM 8.5.0 | 384³ / 192³ | 8.59e-4 | 2.50e-4 | 5.86e-5 |
-| 171,840 | PME, this build, `Standard` damping | 384³ / 192³ | 5.40e-5 | 1.45e-5 | 7.95e-5 |
-| 171,840 | ESP, default preset | 96³ / 60³ | 3.67e-4 | 1.37e-4 | 2.16e-5 |
-| 171,840 | ESP, `accuracy="high"`, `Auto` damping | 180³ / 84³ | 9.74e-5 | 2.81e-5 | 2.92e-5 |
+| Atoms | Method | Tolerance | Coulomb / dispersion mesh | Forces | Induced dipoles | Energy |
+|---:|---|---:|---:|---:|---:|---:|
+| 21,480 | PME, official OpenMM 8.5.0 | 2e-4 | 90³ / 45³ | 9.83e-4 | 3.16e-4 | 3.56e-4 |
+| 21,480 | PME, this build, `Standard` damping | 1.3e-4 | 100³ / 50³ | 3.21e-4 | 1.39e-4 | 1.98e-4 |
+| 21,480 | PME, this build, `Standard` damping | 2.8e-5 | 150³ / 75³ | 9.55e-5 | 3.45e-5 | 9.37e-5 |
+| 21,480 | ESP, default preset | 1e-5 | 48³ / 30³ | 3.67e-4 | 1.37e-4 | 2.00e-5 |
+| 21,480 | ESP, `accuracy="high"`, `Auto` damping | 1e-5 | 90³ / 42³ | 9.65e-5 | 2.81e-5 | 1.57e-5 |
+| 171,840 | PME, official OpenMM 8.5.0 | 2e-4 | 180³ / 90³ | 9.74e-4 | 3.21e-4 | 1.76e-4 |
+| 171,840 | PME, this build, `Standard` damping | 1.5e-4 | 196³ / 98³ | 3.57e-4 | 1.56e-4 | 1.69e-4 |
+| 171,840 | PME, this build, `Standard` damping | 2.8e-5 | 300³ / 150³ | 9.54e-5 | 3.43e-5 | 1.06e-4 |
+| 171,840 | ESP, default preset | 1e-5 | 96³ / 60³ | 3.67e-4 | 1.37e-4 | 2.16e-5 |
+| 171,840 | ESP, `accuracy="high"`, `Auto` damping | 1e-5 | 180³ / 84³ | 9.74e-5 | 2.81e-5 | 2.92e-5 |
 
 [Source data](hippo_measurements.json)
 
 ## Polarizable water on H100 and Blackwell
 
-These timings are from November 2026. AMOEBA used `ESPKernel`, and its PME tolerance was 1e-4 instead of the 1e-5 above.
+These timings are from November 2026. AMOEBA used `ESPKernel`. Its PME tolerance was 1e-4 instead of the
+3e-5 and 1e-5 of the [C⁵ ESP benchmarks](#amoeba-with-c5-esp).
 Each pair started from the same periodic box, positions and velocities. Both
 GPUs used the same builds and working points. We timed complete 1 fs Verlet
 steps, including all forces and integration. After 300 warm-up steps per
@@ -404,8 +475,8 @@ atoms and 0.9 nm for 171,840 atoms, with Ewald tolerance 1e-4. ESP used
 
 **HIPPO** used constrained water, the integrated build's native PME and its high-accuracy P5
 ESP preset. Both evaluated the damping functions in double precision. Official OpenMM 8.5.0 uses single
-precision for them. Its PME took 3.123 and 21.180 ms/step on the H100 and 1.526 and 17.019 ms/step on
-Blackwell, with a force error of 8.7e-4. [Comparison with official PME](HIPPO_P5_PRESETS.md#c3-at-official-pme-accuracy) Both methods used a 0.7 nm cutoff, a 0.6 nm switching distance and
+precision for them. With a tolerance of 1e-5 its PME took 3.123 and 21.180 ms/step on the H100 and 1.526 and
+17.019 ms/step on Blackwell, with a force error of 8.7e-4. [Comparison with official PME](HIPPO_P5_PRESETS.md#c3-at-official-pme-accuracy) Both methods used a 0.7 nm cutoff, a 0.6 nm switching distance and
 Ewald tolerance 1e-5. Across five held-out configurations per size, the largest
 relative RMS errors for both methods stayed below 1e-4 for whole-system forces
 and 3e-5 for induced dipoles. The earlier H100 research timings include a
