@@ -1,0 +1,630 @@
+diff --git a/plugins/amoeba/platforms/common/src/AmoebaC3P5Coefficients.h b/plugins/amoeba/platforms/common/src/AmoebaC3P5Coefficients.h
+new file mode 100644
+index 0000000..6337fac
+--- /dev/null
++++ b/plugins/amoeba/platforms/common/src/AmoebaC3P5Coefficients.h
+@@ -0,0 +1,162 @@
++#ifndef OPENMM_AMOEBA_C3_P5_COEFFICIENTS_H_
++#define OPENMM_AMOEBA_C3_P5_COEFFICIENTS_H_
++
++/* -------------------------------------------------------------------------- *
++ *                                   OpenMM                                   *
++ * -------------------------------------------------------------------------- *
++ * This is part of the OpenMM molecular simulation toolkit.                   *
++ * See https://openmm.org/development.                                        *
++ *                                                                            *
++ * This program is free software: you can redistribute it and/or modify       *
++ * it under the terms of the GNU Lesser General Public License as published   *
++ * by the Free Software Foundation, either version 3 of the License, or       *
++ * (at your option) any later version.                                        *
++ *                                                                            *
++ * This program is distributed in the hope that it will be useful,            *
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of             *
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the              *
++ * GNU Lesser General Public License for more details.                        *
++ *                                                                            *
++ * You should have received a copy of the GNU Lesser General Public License   *
++ * along with this program.  If not, see <http://www.gnu.org/licenses/>.      *
++ * -------------------------------------------------------------------------- */
++
++
++#include "AmoebaEspPswf.h"
++#include "ReleaseC3Coefficients.h"
++#include <array>
++#include <cmath>
++#include <limits>
++#include <memory>
++#include <stdexcept>
++#include <string>
++#include <vector>
++
++/**
++ * This converts a coefficient file to the form used by the AMOEBA solver.  The result applies to every cutoff.
++ */
++namespace amoebaC3P5 {
++
++struct Parameters {
++    std::shared_ptr<hippoC3Release::Coefficients> source;
++    int grid;
++};
++
++inline Parameters load(const std::string& path, int grid) {
++    return {hippoC3Release::load(path), grid};
++}
++
++/**
++ * Get the coefficients in the form used by the solver.  As in the built-in C5 version, c_s is the band limit, and the members
++ * that describe prolate spheroidal wave functions are 0.
++ */
++inline pswf::EspCoefficients createCoefficients(const Parameters& parameters) {
++    const auto& source = *parameters.source;
++    pswf::EspCoefficients result = {};
++    result.P = source.P;
++    result.c = result.c_s = source.reciprocalCut;
++    result.psi0 = source.psi0;
++    result.c0 = source.c0;
++    result.dipole_far_field_A0 = source.dipole;
++    result.quadrupole_far_field_B0 = source.quadrupole;
++    result.plasma_energy_factor = source.plasma;
++    result.spread_poly_order = source.order[0];
++    result.spread_der_poly_order = source.order[1];
++    result.spread_der2_poly_order = source.order[2];
++    result.spread_der3_poly_order = source.order[3];
++    result.spread_coeffs = source.spread[0];
++    result.spread_der_coeffs = source.spread[1];
++    result.spread_der2_coeffs = source.spread[2];
++    result.spread_der3_coeffs = source.spread[3];
++    result.split_fourier_cheb_order = (int) source.split.size();
++    result.split_fourier_cheb_coeffs = source.split;
++    return result;
++}
++
++/**
++ * Compute the factors that compensate for the window function along an axis with n grid points.
++ */
++inline std::vector<float> inverseModuli(const Parameters& parameters, int n) {
++    const auto& source = *parameters.source;
++    if (n < source.P)
++        throw std::runtime_error("AMOEBA ESP profile: the mesh must accommodate the full stencil");
++    // Integrate the stored window in units of the grid spacing.  The file has the lanes in reverse spatial order, and the bins
++    // within each lane in ascending order.
++
++    constexpr int quadratureOrder = 12;
++    double nodes[quadratureOrder], weights[quadratureOrder];
++    pswf::legerts(quadratureOrder, nodes, weights);
++    const int order = source.order[0];
++    const double halfBin = 0.5/source.subcells;
++    const int samples = source.P*source.subcells*quadratureOrder;
++    std::vector<double> x(samples), weightedValue(samples);
++    int sample = 0;
++    for (int lane = source.P-1; lane >= 0; --lane) {
++        for (int bin = 0; bin < source.subcells; ++bin) {
++            const double center = (source.P-2)*0.5-lane+(bin+0.5)/source.subcells;
++            const float* polynomial = &source.spread[0][(lane*source.subcells+bin)*order];
++            for (int j = 0; j < quadratureOrder; ++j) {
++                const double t = 0.5*nodes[j];
++                double value = polynomial[0];
++                for (int d = 1; d < order; ++d)
++                    value = value*t+polynomial[d];
++                x[sample] = center+t/source.subcells;
++                weightedValue[sample] = value*weights[j]*halfBin;
++                ++sample;
++            }
++        }
++    }
++
++    std::vector<float> inverse(n);
++    const double frequencyStep = 2*std::acos(-1.0)/n;
++    for (int k = 0; k <= n/2; ++k) {
++        const double frequency = k*frequencyStep;
++        double response = 0;
++        for (int j = 0; j < samples; ++j)
++            response += weightedValue[j]*std::cos(frequency*x[j]);
++        if (!std::isfinite(response) || response <= 1e-3)
++            throw std::runtime_error("AMOEBA ESP profile: the fitted window has an invalid Fourier response");
++        inverse[k] = static_cast<float>(1/(response*response));
++        if (k != 0)
++            inverse[n-k] = inverse[k];
++    }
++    return inverse;
++}
++
++/**
++ * Tabulate the functions that replace the factors 1, 1, 3, 15, 105 and 945 of 1/r, 1/r^3, ..., 1/r^11 in direct space.
++ */
++inline std::array<std::vector<float>, 6> directTables(const Parameters& parameters, int points) {
++    if (points <= 0 || points > std::numeric_limits<int>::max()-4)
++        throw std::runtime_error("AMOEBA ESP profile: this needs a positive radial table size");
++    const auto& source = *parameters.source;
++    const double bare[6] = {1, 1, 3, 15, 105, 945};
++    std::array<std::vector<float>, 6> direct;
++    for (int m = 0; m < 6; ++m) {
++        direct[m].assign(points+4, 0.0f);
++        direct[m][0] = static_cast<float>(bare[m]);
++    }
++
++    // Each table stores the radial coefficient times r^(2m+1).  The product depends only on r/cutoff, so it can be calculated
++    // in the units of the file.  At the cutoff the tables keep the limit from inside.
++
++    for (int i = 1; i <= points; ++i) {
++        const double x = static_cast<double>(i)/points;
++        const double r = x*source.cutoff;
++        const double r2 = r*r;
++        const double t = 2*x*x-1;
++        double power = r;
++        for (int m = 0; m < 6; ++m) {
++            const double value = -power*hippoC3Release::evaluate(source.far[m], t);
++            direct[m][i] = static_cast<float>(bare[m]+value);
++            if (!std::isfinite(direct[m][i]))
++                throw std::runtime_error("AMOEBA ESP profile: a radial coefficient exceeds table precision");
++            power *= r2;
++        }
++    }
++    return direct;
++}
++
++} // namespace amoebaC3P5
++
++#endif // OPENMM_AMOEBA_C3_P5_COEFFICIENTS_H_
+diff --git a/plugins/amoeba/platforms/common/src/AmoebaCommonKernels.cpp b/plugins/amoeba/platforms/common/src/AmoebaCommonKernels.cpp
+index 514073f..31084ff 100644
+--- a/plugins/amoeba/platforms/common/src/AmoebaCommonKernels.cpp
++++ b/plugins/amoeba/platforms/common/src/AmoebaCommonKernels.cpp
+@@ -41,6 +41,7 @@
+ #include <cctype>
+ #include "AmoebaEspPswf.h"
+ #include "AmoebaC5Coefficients.h"
++#include "AmoebaC3P5Coefficients.h"
+ 
+ #include <algorithm>
+ #include <chrono>
+@@ -3616,7 +3617,8 @@ void CommonCalcAmoebaMultipoleForceKernel::initialize(const System& system, cons
+     usePME = (force.getNonbondedMethod() == AmoebaMultipoleForce::PME);
+     useESP = (usePME && force.getReciprocalSpaceKernelType() != AmoebaMultipoleForce::PMEKernel);
+     const bool useC5 = (useESP && force.getReciprocalSpaceKernelType() == AmoebaMultipoleForce::ESPC5Kernel);
+-    const int espSubcells = (useC5 ? amoebaC5::Subcells : 1);
++    int espSubcells = (useC5 ? amoebaC5::Subcells : 1);
++    std::unique_ptr<amoebaC3P5::Parameters> espProfile;
+     pswf::EspCoefficients espCoeffs;
+     bool haveEspCoeffs = false;
+     const bool useDoubleDirectPolyCoeffs = cc.getUseDoublePrecision();
+@@ -3629,8 +3631,28 @@ void CommonCalcAmoebaMultipoleForceKernel::initialize(const System& system, cons
+         if (!isfinite(espTolerance) || espTolerance < (useC5 ? 1e-5 : 5e-7) || espTolerance > 0.1)
+             throw OpenMMException(useC5 ? "AmoebaMultipoleForce: C5 ESP requires an Ewald error tolerance between 1e-5 and 0.1" :
+                                           "AmoebaMultipoleForce: ESP requires an Ewald error tolerance between 5e-7 and 0.1");
++        const char* profilePath = std::getenv("OPENMM_AMOEBA_ESP_C3_COEFFICIENTS");
++        const char* profileGrid = std::getenv("OPENMM_AMOEBA_ESP_C3_GRID");
++        if (profilePath || profileGrid) {
++            // Read the window and the split from a coefficient file.
++
++            if (useC5)
++                throw OpenMMException("AMOEBA ESP profile: a coefficient file cannot be combined with ESPC5Kernel");
++            if (!profilePath || !*profilePath || !profileGrid || !*profileGrid)
++                throw OpenMMException("AMOEBA ESP profile: the coefficient file and the grid must be specified together");
++            const std::string mesh(profileGrid);
++            if (mesh.find_first_not_of("0123456789") != std::string::npos || mesh.size() > 3 || std::stoi(mesh) < 16 || std::stoi(mesh) > 512)
++                throw OpenMMException("AMOEBA ESP profile: the grid must be an integer from 16 to 512");
++            if (!cc.getUseMixedPrecision() || cc.getNumContexts() != 1 || polarizationType != AmoebaMultipoleForce::Mutual ||
++                    cutoffDistance < 0.5 || cutoffDistance > 1.2 || std::abs(espTolerance-1e-5) > 1e-15)
++                throw OpenMMException("AMOEBA ESP profile: this requires one device, mixed precision, mutual polarization, a cutoff of 0.5-1.2 nm and tolerance 1e-5");
++            espProfile.reset(new amoebaC3P5::Parameters(amoebaC3P5::load(profilePath, std::stoi(mesh))));
++            espSubcells = espProfile->source->subcells;
++        }
+         if (useC5)
+             espCoeffs = amoebaC5::createCoefficients();
++        else if (espProfile)
++            espCoeffs = amoebaC3P5::createCoefficients(*espProfile);
+         else
+             espCoeffs = pswf::build_esp_coefficients_with_P(force.getEwaldErrorTolerance(),
+                                                             pswf::select_amoeba_esp_order_from_tolerance(force.getEwaldErrorTolerance()),
+@@ -3662,7 +3684,7 @@ void CommonCalcAmoebaMultipoleForceKernel::initialize(const System& system, cons
+         espSpreadDer2PolyOrder = espCoeffs.spread_der2_poly_order;
+         espSpreadDer3PolyOrder = espCoeffs.spread_der3_poly_order;
+         espSplitChebOrder = espCoeffs.split_fourier_cheb_order;
+-        const std::string espDirectPolyPreset = (useC5 ? "" : getAmoebaEspDirectPolyPreset());
++        const std::string espDirectPolyPreset = (useC5 || espProfile ? "" : getAmoebaEspDirectPolyPreset());
+         if (!espDirectPolyPreset.empty()) {
+             std::string normalizedPreset = espDirectPolyPreset;
+             for (char& c : normalizedPreset)
+@@ -3707,7 +3729,7 @@ void CommonCalcAmoebaMultipoleForceKernel::initialize(const System& system, cons
+             }
+         }
+         else {
+-            useEspDirectPolyBn123 = (!useC5 && shouldUseAmoebaEspDirectPolyBn123());
++            useEspDirectPolyBn123 = (!useC5 && !espProfile && shouldUseAmoebaEspDirectPolyBn123());
+             useEspDirectPolyPackedBn123 = (useEspDirectPolyBn123 && shouldUseAmoebaEspDirectPolyPackedBn123());
+             useEspDirectPolyChebyshev = (useEspDirectPolyBn123 && shouldUseAmoebaEspDirectPolyChebyshev());
+             espDirectPolyNumSegments = (useEspDirectPolyBn123 ? getAmoebaEspDirectPolyNumSegments() : 0);
+@@ -3863,7 +3885,18 @@ void CommonCalcAmoebaMultipoleForceKernel::initialize(const System& system, cons
+             companionPmeGridX = cc.findLegalFFTDimension(tmpGridX);
+             companionPmeGridY = cc.findLegalFFTDimension(tmpGridY);
+             companionPmeGridZ = cc.findLegalFFTDimension(tmpGridZ);
+-            if (useESP) {
++            if (espProfile) {
++                const int grid = espProfile->grid;
++                if (cc.findLegalFFTDimension(grid) != grid)
++                    throw OpenMMException("AMOEBA ESP profile: requested grid is not a legal FFT dimension");
++                Vec3 box[3];
++                system.getDefaultPeriodicBoxVectors(box[0], box[1], box[2]);
++                for (const Vec3& v : box)
++                    if (espCoeffs.c_s/(M_PI*cutoffDistance)*sqrt(v.dot(v)) > grid)
++                        throw OpenMMException("AMOEBA ESP profile: grid does not cover the retained Fourier modes");
++                gridSizeX = gridSizeY = gridSizeZ = grid;
++            }
++            else if (useESP) {
+                 const double spacing = getEspGridSpacing(force);
+                 const int minGrid = 2*espOrder;
+                 Vec3 a, b, cvec;
+@@ -4331,6 +4364,8 @@ void CommonCalcAmoebaMultipoleForceKernel::initialize(const System& system, cons
+             pmeDefines["ESP_DER3_POLY_ORDER"] = cc.intToString(espSpreadDer3PolyOrder);
+             if (espSubcells > 1)
+                 pmeDefines["ESP_SUBCELLS"] = cc.intToString(espSubcells);
++            if (espProfile)
++                pmeDefines["ESP_EVEN_SPLIT"] = "1";
+             pmeDefines["ESP_CHEB_ORDER"] = cc.intToString(espSplitChebOrder);
+             pmeDefines["ESP_ARG_SCALE"] = cc.doubleToString(2.0*M_PI*force.getCutoffDistance()/espCoeffs.c_s);
+             pmeDefines["ESP_SELF_CHARGE_SCALE"] = cc.doubleToString(getAmoebaEspSelfChargeMultiplier()*espCoeffs.psi0/(2.0*espCoeffs.c0*force.getCutoffDistance()));
+@@ -4949,7 +4984,14 @@ void CommonCalcAmoebaMultipoleForceKernel::initialize(const System& system, cons
+             espSpreadDer3Coeffs.upload(espCoeffs.spread_der3_coeffs);
+             espSplitChebCoeffs.upload(toFloatVector(espCoeffs.split_fourier_cheb_coeffs));
+             std::function<EspDirectScales (double)> computeScales;
+-            if (useC5) {
++            vector<float> profileModuli;
++            if (espProfile) {
++                profileModuli = amoebaC3P5::inverseModuli(*espProfile, gridSizeX);
++                espInvModuliX.upload(profileModuli);
++                espInvModuliY.upload(profileModuli);
++                espInvModuliZ.upload(profileModuli);
++            }
++            else if (useC5) {
+                 espInvModuliX.upload(amoebaC5::computeInverseModuli(gridSizeX, espCoeffs));
+                 espInvModuliY.upload(amoebaC5::computeInverseModuli(gridSizeY, espCoeffs));
+                 espInvModuliZ.upload(amoebaC5::computeInverseModuli(gridSizeZ, espCoeffs));
+@@ -4970,7 +5012,17 @@ void CommonCalcAmoebaMultipoleForceKernel::initialize(const System& system, cons
+                 computeScales = [=](double x) { return computeEspDirectScalesUpTo5(*pfun, c0, x); };
+             }
+             vector<float> bn0EnergyTable, bn1ScaleTable, bn2ScaleTable, bn3ScaleTable, bn4ScaleTable, bn5ScaleTable;
+-            buildEspAmoebaDirectTables(computeScales, force.getCutoffDistance(), EspRealNumTablePoints, bn0EnergyTable, bn1ScaleTable, bn2ScaleTable, bn3ScaleTable, &bn4ScaleTable, &bn5ScaleTable);
++            if (espProfile) {
++                std::array<vector<float>, 6> tables = amoebaC3P5::directTables(*espProfile, EspRealNumTablePoints);
++                bn0EnergyTable.swap(tables[0]);
++                bn1ScaleTable.swap(tables[1]);
++                bn2ScaleTable.swap(tables[2]);
++                bn3ScaleTable.swap(tables[3]);
++                bn4ScaleTable.swap(tables[4]);
++                bn5ScaleTable.swap(tables[5]);
++            }
++            else
++                buildEspAmoebaDirectTables(computeScales, force.getCutoffDistance(), EspRealNumTablePoints, bn0EnergyTable, bn1ScaleTable, bn2ScaleTable, bn3ScaleTable, &bn4ScaleTable, &bn5ScaleTable);
+             espBn0EnergyTable.upload(bn0EnergyTable);
+             espBn1ScaleTable.upload(bn1ScaleTable);
+             espBn2ScaleTable.upload(bn2ScaleTable);
+@@ -4990,6 +5042,53 @@ void CommonCalcAmoebaMultipoleForceKernel::initialize(const System& system, cons
+                     compactTables.addFunction(EspRealNumTablePoints, [&](int i) { return (*table)[i]; });
+                 compactTables.upload();
+             }
++            if (espProfile) {
++                // Check what the device received, and report the settings.
++
++                vector<float> downloaded;
++                const auto check = [&downloaded](ComputeArray& buffer, const vector<float>& expected) {
++                    buffer.download(downloaded);
++                    if (downloaded != expected)
++                        throw OpenMMException("AMOEBA ESP profile: GPU coefficient readback differs");
++                };
++                check(espInvModuliX, profileModuli);
++                check(espInvModuliY, profileModuli);
++                check(espInvModuliZ, profileModuli);
++                check(espSpreadCoeffs, espCoeffs.spread_coeffs);
++                check(espSpreadDerCoeffs, espCoeffs.spread_der_coeffs);
++                check(espSpreadDer2Coeffs, espCoeffs.spread_der2_coeffs);
++                check(espSpreadDer3Coeffs, espCoeffs.spread_der3_coeffs);
++                check(espSplitChebCoeffs, toFloatVector(espCoeffs.split_fourier_cheb_coeffs));
++                check(espBn0EnergyTable, bn0EnergyTable);
++                check(espBn1ScaleTable, bn1ScaleTable);
++                check(espBn2ScaleTable, bn2ScaleTable);
++                check(espBn3ScaleTable, bn3ScaleTable);
++                check(espBn4ScaleTable, bn4ScaleTable);
++                check(espBn5ScaleTable, bn5ScaleTable);
++                if (useEspPackedBn123ScaleTable) {
++                    vector<mm_float4> packed;
++                    espBn123ScaleTable.download(packed);
++                    for (int i = 0; i < (int) packed.size(); i++)
++                        if (packed[i].x != bn1ScaleTable[i] || packed[i].y != bn2ScaleTable[i] || packed[i].z != bn3ScaleTable[i] || packed[i].w != 0)
++                            throw OpenMMException("AMOEBA ESP profile: packed table readback differs");
++                }
++                const hippoC3Release::Coefficients& source = *espProfile->source;
++                std::ostringstream config;
++                config.imbue(std::locale::classic());
++                config << std::setprecision(16)
++                       << "{\"P_charge\":" << source.P << ",\"scalar_smoothness\":" << source.scalarSmoothness
++                       << ",\"window_endpoint_order\":" << source.windowSmoothness
++                       << ",\"window_degree\":" << source.order[0]-1 << ",\"subcells\":" << source.subcells
++                       << ",\"electrostatic_grid\":[" << gridSizeX << "," << gridSizeY << "," << gridSizeZ << "]"
++                       << ",\"cutoff_nm\":" << cutoffDistance << ",\"q_cut\":" << source.reciprocalCut
++                       << ",\"c_s\":" << source.cs << ",\"c_w\":" << source.cw
++                       << ",\"near_mode\":\"table\",\"table_points\":" << EspRealNumTablePoints
++                       << ",\"spline_fingerprint\":\"unused\",\"readback_exact\":true"
++                       << ",\"loaded_file_fingerprint\":" << hippoC3Release::quote(source.fingerprint)
++                       << ",\"coefficient_path\":" << hippoC3Release::quote(source.path)
++                       << ",\"coefficient_id\":" << hippoC3Release::quote(source.id) << "}";
++                std::cerr << "AMOEBA_ESP_C3_CONFIG " << config.str() << std::endl;
++            }
+             if (useEspDirectPolyBn123) {
+                 const pswf::EspDirectPolyBasis basis = (useEspDirectPolyChebyshev ? pswf::EspDirectPolyBasis::Chebyshev : pswf::EspDirectPolyBasis::Monomial);
+                 if (useEspDirectPolyPackedBn123) {
+diff --git a/plugins/amoeba/platforms/common/src/ReleaseC3Coefficients.h b/plugins/amoeba/platforms/common/src/ReleaseC3Coefficients.h
+new file mode 100644
+index 0000000..77a485b
+--- /dev/null
++++ b/plugins/amoeba/platforms/common/src/ReleaseC3Coefficients.h
+@@ -0,0 +1,251 @@
++#ifndef OPENMM_RELEASE_C3_COEFFICIENTS_H_
++#define OPENMM_RELEASE_C3_COEFFICIENTS_H_
++
++/* -------------------------------------------------------------------------- *
++ *                                   OpenMM                                   *
++ * -------------------------------------------------------------------------- *
++ * This is part of the OpenMM molecular simulation toolkit.                   *
++ * See https://openmm.org/development.                                        *
++ *                                                                            *
++ * This program is free software: you can redistribute it and/or modify       *
++ * it under the terms of the GNU Lesser General Public License as published   *
++ * by the Free Software Foundation, either version 3 of the License, or       *
++ * (at your option) any later version.                                        *
++ *                                                                            *
++ * This program is distributed in the hope that it will be useful,            *
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of             *
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the              *
++ * GNU Lesser General Public License for more details.                        *
++ *                                                                            *
++ * You should have received a copy of the GNU Lesser General Public License   *
++ * along with this program.  If not, see <http://www.gnu.org/licenses/>.      *
++ * -------------------------------------------------------------------------- */
++
++
++#include <cmath>
++#include <cstdint>
++#include <fstream>
++#include <iomanip>
++#include <locale>
++#include <map>
++#include <memory>
++#include <set>
++#include <sstream>
++#include <stdexcept>
++#include <string>
++#include <vector>
++
++/**
++ * This reads the coefficient files used for the AMOEBA water measurements.  Every file describes a window function that covers
++ * five grid points, and one function that splits the interaction.  Names that contain "C3" are historical.  The files match
++ * three or five derivatives at the cutoff.
++ */
++namespace hippoC3Release {
++
++struct Coefficients {
++    std::string id, path, fingerprint;
++    int P, order[4], subcells, scalarSmoothness, windowSmoothness;
++    double reciprocalCut, cs, cw, cutoff, psi0, c0, dipole, quadrupole, plasma;
++    std::vector<float> spread[4];
++    std::vector<double> far[6], split;
++};
++
++inline std::runtime_error error(const std::string& why) {
++    return std::runtime_error("AMOEBA ESP profile: "+why);
++}
++
++inline std::string quote(const std::string& value) {
++    std::ostringstream s;
++    s << '"';
++    for (unsigned char c : value) {
++        if (c == '"' || c == '\\')
++            s << '\\' << c;
++        else if (c < 32)
++            s << "\\u" << std::hex << std::setw(4) << std::setfill('0') << (int) c;
++        else
++            s << c;
++    }
++    s << '"';
++    return s.str();
++}
++
++inline double evaluate(const std::vector<double>& a, double t) {
++    double b1 = 0, b2 = 0;
++    for (int j = (int) a.size()-1; j >= 1; j--) {
++        const double b = 2*t*b1-b2+a[j];
++        b2 = b1;
++        b1 = b;
++    }
++    return a[0]+t*b1-b2;
++}
++
++inline int integer(double value, const std::string& key, int lo, int hi) {
++    if (!std::isfinite(value) || value != std::floor(value) || value < lo || value > hi)
++        throw error("invalid "+key);
++    return (int) value;
++}
++
++inline std::shared_ptr<Coefficients> load(const std::string& path) {
++    std::ifstream file(path.c_str(), std::ios::binary);
++    if (!file)
++        throw error("cannot read coefficient file "+path);
++    std::ostringstream contents;
++    contents << file.rdbuf();
++    const std::string bytes = contents.str();
++    if (bytes.size() > 4*1024*1024)
++        throw error("coefficient file exceeds 4 MiB");
++    std::uint64_t hash = 14695981039346656037ULL;
++    for (unsigned char b : bytes) {
++        hash ^= b;
++        hash *= 1099511628211ULL;
++    }
++    std::ostringstream fingerprint;
++    fingerprint << "fnv1a64:" << std::hex << std::setw(16) << std::setfill('0') << hash;
++
++    // Read the fields.
++
++    std::istringstream in(bytes);
++    in.imbue(std::locale::classic());
++    std::string tag;
++    if (!(in >> tag) || tag != "hippo-c3-coefficients-v1")
++        throw error("unsupported coefficient format");
++    const std::set<std::string> requiredScalars = {"P", "subcells", "c_s", "c_w", "cutoff_nm", "reciprocal_q_cut", "scalar_smoothness",
++            "window_endpoint_order", "spread_order", "d1_order", "d2_order", "d3_order", "psi0", "c0", "dipole_far_field_A0",
++            "quadrupole_far_field_B0", "plasma_energy_factor"};
++    const std::set<std::string> requiredArrays = {"spread", "d1", "d2", "d3", "far_h_cheb", "far_r0_cheb", "far_r1_cheb", "far_r2_cheb",
++            "far_r3_cheb", "far_r4_cheb", "far_r5_cheb", "split_cheb"};
++    std::map<std::string, double> scalars;
++    std::map<std::string, std::vector<double> > arrays;
++    std::string id;
++    bool end = false;
++    while (in >> tag) {
++        if (tag == "end") {
++            end = true;
++            break;
++        }
++        if (tag == "coefficient_id") {
++            if (!id.empty() || !(in >> id) || id.size() > 256)
++                throw error("invalid coefficient_id");
++        }
++        else if (requiredScalars.count(tag) || tag == "far_h_degree" || tag == "split_degree") {
++            double value;
++            if (scalars.count(tag) || !(in >> value) || !std::isfinite(value))
++                throw error("invalid scalar "+tag);
++            scalars[tag] = value;
++        }
++        else if (requiredArrays.count(tag) || tag.compare(0, 10, "inv_moduli") == 0) {
++            int count;
++            if (arrays.count(tag) || !(in >> count) || count < 1 || count > 65536)
++                throw error("invalid array size "+tag);
++            std::vector<double>& a = arrays[tag];
++            a.resize(count);
++            for (double& value : a)
++                if (!(in >> value) || !std::isfinite(value))
++                    throw error("invalid array value "+tag);
++        }
++        else
++            throw error("unknown field "+tag);
++    }
++    if (!end || (in >> tag) || id.empty())
++        throw error("missing end or trailing fields");
++    for (const std::string& key : requiredScalars)
++        if (!scalars.count(key))
++            throw error("missing scalar "+key);
++    for (const std::string& key : requiredArrays)
++        if (!arrays.count(key))
++            throw error("missing array "+key);
++
++    std::shared_ptr<Coefficients> c = std::make_shared<Coefficients>();
++    c->id = id;
++    c->path = path;
++    c->fingerprint = fingerprint.str();
++    c->P = integer(scalars["P"], "P", 5, 5);
++    c->subcells = integer(scalars["subcells"], "subcells", 1, 256);
++    c->cs = scalars["c_s"];
++    c->cw = scalars["c_w"];
++    c->cutoff = scalars["cutoff_nm"];
++    c->reciprocalCut = scalars["reciprocal_q_cut"];
++    c->scalarSmoothness = integer(scalars["scalar_smoothness"], "scalar_smoothness", 3, 5);
++    c->windowSmoothness = integer(scalars["window_endpoint_order"], "window_endpoint_order", 3, 5);
++
++    // Accept only the files used for the measurements.
++
++    const bool chargeC3 = (id == "A21ChargeFitC3" && c->fingerprint == "fnv1a64:7beb8d63edf8dac8");
++    const bool chargeC5 = (id == "A21ChargeFitC5" && c->fingerprint == "fnv1a64:fd5d44ff09f16ffb");
++    const bool rankC5 = (id == "A21-C5-Cs14.471-Cw12.432-P5-N60-q18-C5Window" && c->fingerprint == "fnv1a64:fe7f1fb2ad13991a");
++    const bool earlierC3 = (id == "P5CsCwScan_cs14.471_cw12.432_N90_degree4" && c->fingerprint == "fnv1a64:2b09bb1570a0eebf");
++    if (!chargeC3 && !chargeC5 && !rankC5 && !earlierC3)
++        throw error("this is not one of the files used for the measurements");
++    const int splitDerivatives = (chargeC3 || earlierC3 ? 3 : 5);
++    const int windowDerivatives = (earlierC3 ? 3 : 5);
++    if (c->scalarSmoothness != splitDerivatives || c->windowSmoothness != windowDerivatives || c->subcells != (earlierC3 ? 256 : 16))
++        throw error("unexpected number of derivatives or subcells");
++    if (std::abs(c->cs-14.471) > 1e-12 || std::abs(c->cw-12.432) > 1e-12 || std::abs(c->cutoff-0.7) > 1e-12 ||
++            std::abs(c->reciprocalCut-18.0) > 1e-12)
++        throw error("unexpected bandwidth, reciprocal cutoff or real-space cutoff");
++
++    // Store the window polynomials of every subcell from the highest to the lowest power.
++
++    const char* names[4] = {"spread", "d1", "d2", "d3"};
++    const char* orders[4] = {"spread_order", "d1_order", "d2_order", "d3_order"};
++    const int lanes = c->P*c->subcells;
++    for (int level = 0; level < 4; level++) {
++        const int n = c->order[level] = integer(scalars[orders[level]], orders[level], 1, 64);
++        const std::vector<double>& a = arrays[names[level]];
++        if (n != (earlierC3 ? 5 : 8)-level || (int) a.size() != lanes*n)
++            throw error("unexpected subcell polynomial degree");
++        c->spread[level].resize(a.size());
++        for (int lane = 0; lane < lanes; lane++)
++            for (int j = 0; j < n; j++) {
++                c->spread[level][lane*n+j] = (float) a[(n-1-j)*lanes+lane];
++                if (!std::isfinite(c->spread[level][lane*n+j]))
++                    throw error(std::string("window coefficient exceeds single precision: ")+names[level]);
++            }
++        if (level > 0) {
++            const int oldOrder = c->order[level-1];
++            for (int lane = 0; lane < lanes; lane++)
++                for (int j = 0; j < n; j++) {
++                    // Every multiplication is rounded to single precision, as when the file was written.
++                    volatile float first = (float) ((oldOrder-1-j)*c->spread[level-1][lane*oldOrder+j]);
++                    const float derived = (float) (first*(float) c->subcells);
++                    if (c->spread[level][lane*n+j] != derived)
++                        throw error("a derivative does not follow from the window");
++                }
++        }
++    }
++
++    // Get the split and the functions that follow from it.
++
++    const int radialTerms = arrays["far_h_cheb"].size();
++    c->split = arrays["split_cheb"];
++    if (radialTerms > 128 || c->split.size() > 128)
++        throw error("too many Chebyshev coefficients");
++    if (scalars.count("far_h_degree") && scalars["far_h_degree"] != radialTerms-1.0)
++        throw error("far_h_degree mismatch");
++    if (scalars.count("split_degree") && scalars["split_degree"] != (double) c->split.size()-1)
++        throw error("split_degree mismatch");
++    c->psi0 = scalars["psi0"];
++    c->c0 = scalars["c0"];
++    c->dipole = scalars["dipole_far_field_A0"];
++    c->quadrupole = scalars["quadrupole_far_field_B0"];
++    c->plasma = scalars["plasma_energy_factor"];
++    if (c->c0 <= 0)
++        throw error("nonpositive c0");
++    const double bare[6] = {1, 1, 3, 15, 105, 945};
++    for (int m = 0; m < 6; m++) {
++        c->far[m] = arrays["far_r"+std::to_string(m)+"_cheb"];
++        if ((int) c->far[m].size() > radialTerms)
++            throw error("untrimmed radial order");
++        if (!earlierC3) {
++            const double target = bare[m]/std::pow(c->cutoff, 2*m+1);
++            if ((int) c->far[m].size()+m != radialTerms ||
++                    (m <= splitDerivatives && std::abs(evaluate(c->far[m], 1.0)-target) > 1e-10*target))
++                throw error("the derivatives do not match at the cutoff");
++        }
++    }
++    return c;
++}
++
++} // namespace hippoC3Release
++
++#endif // OPENMM_RELEASE_C3_COEFFICIENTS_H_
+diff --git a/plugins/amoeba/platforms/common/src/kernels/multipolePme.cc b/plugins/amoeba/platforms/common/src/kernels/multipolePme.cc
+index 8254dde..3ed953d 100644
+--- a/plugins/amoeba/platforms/common/src/kernels/multipolePme.cc
++++ b/plugins/amoeba/platforms/common/src/kernels/multipolePme.cc
+@@ -50,7 +50,13 @@ DEVICE inline int computeEspGridIndex(real& w, int gridSize) {
+ }
+ 
+ DEVICE inline real espEvaluateChebyshev(GLOBAL const real* RESTRICT coeffs, real x) {
++#ifdef ESP_EVEN_SPLIT
++    // The coefficient file has the polynomials of an even function.
++
++    const real t = (real) 2*x*x - (real) 1;
++#else
+     const real t = (real) 2*x - (real) 1;
++#endif
+     real b1 = 0;
+     real b2 = 0;
+     for (int i = ESP_CHEB_ORDER-1; i >= 1; --i) {

@@ -64,6 +64,22 @@ The packaged solver sources contain the methods used in the paper. Code that no 
 
 `reproducibility/replay/portable_sources.json` lists the original and packaged SHA-256 of the files that the source checks in `reproducibility/replay` compare. The build records in the companion data keep the original file names and digests. The scripted edits of the P4 and controls trees were repeated on the packaged AMOEBA tree and reproduce the packaged variants. The Reference and serialization tests pass for both source families. The builds and timings above were made with the original files.
 
+## Build of the updated timings
+
+The updated timings in the paper used a development version of the fork that is outside the public Git history. It is commit `e16404d9b8646158614826dded8177c4d4c9dbe6` with the following patches.
+
+| Patch | Content | SHA-256 |
+|---|---|---|
+| `fixes2.patch` | Neighbor list and memory limit of the sorted grid kernels | `7259eed61b3cb8691339cafcf897f42dec52098f471bde55d4585861e2073ada` |
+| `c5opt.patch` | AMOEBA profile reader, analytic and spline near fields, an experimental van der Waals path | `295433fbbf0b5fc1cde20bfe33e6c6cc65ca7b15e64eec3db09cea5392796488` |
+| `hippo_c5.patch` | HIPPO readers for the C⁵ profiles | `d86d8a3d7aa489698754882f066bc8912e02a2bf5fede8a2a1933cbdc8edcfcf` |
+
+Small edits to the reader admitted the two profiles fitted to the charges and cutoffs up to 1.0 nm. For the scan over seven cutoffs the limit was 1.2 nm. This scan and the comparison of C³ and C⁵ used builds without the HIPPO patch.
+
+The integrated solver contains the first patch and has the kernels of the timed version. It leaves out the code for systems without periodic boundaries, and some files and functions have other names. When it decides whether a block of the neighbor list needs only one periodic copy, it uses the padded cutoff.
+
+`patches/timed-build/amoeba-profiles.patch` restores the AMOEBA profile reader for the integrated solver. It omits the analytic and spline near fields and the van der Waals path, which the timings did not use. `patches/timed-build/hippo-c5-profiles.patch` is `hippo_c5.patch` without changes. The profile `reproducibility/source_data/c5/joint/charge_c3.profile` was fitted with the same objective as `charge.profile` and has a C³ split. The [patch guide](patches/timed-build/README.md) lists the settings and the checks against the timed build.
+
 ## Notices
 
 The [ESP-POL license](LICENSE) specifies which launcher, test, validation and analysis files use [Apache 2.0](LICENSES/Apache-2.0.txt). The file list preserves the original script bytes recorded for the experiments. [NOTICE](NOTICE) identifies upstream sources. [CITATION.cff](CITATION.cff) describes the software.

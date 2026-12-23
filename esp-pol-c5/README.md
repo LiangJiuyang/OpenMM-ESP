@@ -133,6 +133,8 @@ The Git checkout reuses identical files from the surrounding OpenMM source tree.
 | `p4` | AMOEBA mixed-width tuning. Four-point assignment is confined to induced pairs. |
 | `controls` | The seven implementation paths that the paper compares, including experimental PME variants. |
 
+The updated timings in the paper used a later build, whose kernels are those of the integrated solver. [Two patches and the settings of these timings](patches/timed-build/README.md)
+
 The packaged HIPPO sources keep the measured code. They are meant for the packaged runs in mixed precision with the supplied coefficient files and a cutoff of 0.7 nm. Without the coefficient files ESP uses a coarse order-five window. Well above 0.7 nm the neighbor list can grow in the first evaluation. The polarization field kernels receive its size only when they are created, so the induced dipoles then miss pairs. Use the integrated solver for other settings.
 
 The exported `OpenMM/` holds the complete base implementation for AMOEBA. `variants/` contains just the changed files. `sources.json` lists every copy, omission and replacement. The key host and device code is under `plugins/amoeba/platforms/common/src/` and its `kernels/` directory in a generated tree. Historical C3 filenames and environment names are retained for ABI compatibility. The active C⁵ profile and spline are checked by the runtime readback. The N60 profile name records the fit. The run selects the grid separately.

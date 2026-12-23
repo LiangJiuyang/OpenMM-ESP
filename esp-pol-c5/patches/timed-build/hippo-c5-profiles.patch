@@ -1,0 +1,219 @@
+diff --git a/plugins/amoeba/platforms/common/src/HippoC3Coefficients.h b/plugins/amoeba/platforms/common/src/HippoC3Coefficients.h
+index 369af7e..a47e3ff 100644
+--- a/plugins/amoeba/platforms/common/src/HippoC3Coefficients.h
++++ b/plugins/amoeba/platforms/common/src/HippoC3Coefficients.h
+@@ -22,7 +22,7 @@ struct Coefficients {
+     std::string nearMode="analytic", directTablesFingerprint="unused", correctionTablesFingerprint="unused", packedBn0123Fingerprint="unused";
+     int tablePoints=0;
+     int P, grid, order[4];
+-    int subcells=1;
++    int subcells=1, smoothness=3;
+     bool automatic=false, tighterSplit=false;
+     Mesh mesh;
+     double cs, cw, cutoff, psi0, c0, dipole, quadrupole, plasma;
+@@ -70,12 +70,18 @@ inline std::shared_ptr<Coefficients> load(const std::string& path) {
+     c->subcells=scalars.count("subcells")?integer(scalars["subcells"],"subcells",1,256):1;
+     if(c->subcells&(c->subcells-1))throw error("subcells must be a power of two");
+     c->P=integer(scalars["P"],"P",5,7);c->cs=scalars["c_s"];c->cw=scalars["c_w"];c->cutoff=scalars["cutoff_nm"];
+-    if(scalars["scalar_smoothness"]!=3||scalars["window_endpoint_order"]!=3)throw error("requires explicit scalar C3 and window C3");
++    c->smoothness=integer(scalars["scalar_smoothness"],"scalar_smoothness",3,5);
++    const bool smooth = c->smoothness == 5;
++    if((c->smoothness!=3&&!smooth)||scalars["window_endpoint_order"]!=c->smoothness)throw error("requires equal scalar and window orders of 3 or 5");
+     const bool quartic = c->P == 5;
+     const double expectedWindowBandwidth = quartic ? 12.432 : 14.471;
+     c->reciprocalCut = scalars.count("reciprocal_q_cut") ? scalars["reciprocal_q_cut"] : c->cs;
+     const bool standard = c->id == "HIPPO-C3-PME-Coulomb-v1";
+-    const bool supported = standard ? (quartic && std::abs(c->cs-12.021) < 1e-12 &&
++    // The C5 profiles of the paper, one for each water box.
++    const bool supportedC5 = (c->id == "H21-C5-N90-C12.024-Q32-W14" || c->id == "H171-C5-N180-C12.024-Q32-W14" ||
++            c->id == "H1375-C5-N360-C12.024-Q32-W14") && quartic && c->subcells == 1 && std::abs(c->cs-12.024) < 1e-12 &&
++            std::abs(c->cw-12.432) < 1e-12 && std::abs(c->reciprocalCut-32) < 1e-12;
++    const bool supported = smooth ? supportedC5 : standard ? (quartic && std::abs(c->cs-12.021) < 1e-12 &&
+             std::abs(c->cw-12.432) < 1e-12 && std::abs(c->reciprocalCut-16) < 1e-12) :
+             (std::abs(c->cs-14.471) <= 1e-12 && std::abs(c->cw-expectedWindowBandwidth) <= 1e-12 &&
+              std::abs(c->reciprocalCut-(quartic ? 18.0 : c->cs)) <= 1e-12);
+@@ -161,7 +167,9 @@ inline void validateRuntimeShape(const Coefficients& c) {
+     const bool quartic = c.P == 5 && quarticGrid(c.grid) && c.subcells == 256 &&
+             c.order[0] == 5 && c.order[1] == 4 && c.order[2] == 3 && c.order[3] == 2 &&
+             c.inv.size() == 1;
+-    if (!legacy && !selected && !quartic)
++    const bool quinticSplit = c.smoothness == 5 && c.P == 5 && (c.grid == 90 || c.grid == 180 || c.grid == 360) &&
++            c.subcells == 1 && c.order[0] == 15 && c.order[1] == 14 && c.order[2] == 13 && c.order[3] == 12 && c.inv.size() == 1;
++    if (c.smoothness == 5 ? !quinticSplit : !legacy && !selected && !quartic)
+         throw error("unsupported Coulomb support, grid or subcell polynomial shape");
+     if(c.inv.find(c.grid)==c.inv.end())throw error("selected mesh has no stored inverse moduli");
+ }
+@@ -193,7 +201,7 @@ inline std::shared_ptr<Coefficients> configure(const void* key, int P, double cu
+     auto c=load(tighterSplit ? tightPath : path);
+     c->tighterSplit = tighterSplit;
+     if (c->P!=P) throw error("coefficient order disagrees with setESPParameters()");
+-    if (automatic && (P != 5 || c->inv.size() != 1))
++    if (automatic && (P != 5 || c->inv.size() != 1 || c->smoothness != 3))
+         throw error("automatic meshes require a P5 Coulomb profile");
+     c->automatic = automatic;
+     c->grid = automatic ? c->inv.begin()->first : std::stoi(gridName);
+@@ -338,7 +346,7 @@ inline std::string analyticEvidence(const Coefficients& c,bool mixed) {
+     std::ostringstream out;out.imbue(std::locale::classic());out<<std::setprecision(17);
+     out<<"{\"coefficient_id\":"<<quote(c.id)<<",\"coefficient_path\":"<<quote(c.path)<<",\"loaded_file_fingerprint\":"<<quote(c.fingerprint)
+        <<",\"model\":\"hippo\",\"method\":\"ESP\",\"P_charge\":"<<c.P<<",\"P_disp\":7,\"precision\":\""<<(mixed?"mixed":"unsupported")<<"\",\"cutoff_nm\":"<<c.cutoff<<",\"c_s\":"<<c.cs<<",\"c_w\":"<<c.cw
+-       <<",\"reciprocal_q_cut\":"<<c.reciprocalCut<<",\"scalar_smoothness\":3,\"window_endpoint_order\":3,\"taper\":0,\"lane_coordinate\":\"dr-0.5\",\"spread_order\":"<<c.order[0]<<",\"d1_order\":"<<c.order[1]<<",\"d2_order\":"<<c.order[2]<<",\"d3_order\":"<<c.order[3]
++       <<",\"reciprocal_q_cut\":"<<c.reciprocalCut<<",\"scalar_smoothness\":"<<c.smoothness<<",\"window_endpoint_order\":"<<c.smoothness<<",\"taper\":0,\"lane_coordinate\":\"dr-0.5\",\"spread_order\":"<<c.order[0]<<",\"d1_order\":"<<c.order[1]<<",\"d2_order\":"<<c.order[2]<<",\"d3_order\":"<<c.order[3]
+        <<",\"electrostatic_grid\":["<<c.grid<<','<<c.grid<<','<<c.grid<<"],\"dispersion_grid\":["<<c.grid<<','<<c.grid<<','<<c.grid<<"],\"far_radial_orders\":[";
+     for(int m=0;m<6;m++){if(m)out<<',';out<<c.far[m].size();}
+     out<<"],\"cutoff_radial_bn\":[";
+diff --git a/plugins/amoeba/platforms/common/src/HippoD6C3Coefficients.h b/plugins/amoeba/platforms/common/src/HippoD6C3Coefficients.h
+index fc11a0b..8ff9584 100644
+--- a/plugins/amoeba/platforms/common/src/HippoD6C3Coefficients.h
++++ b/plugins/amoeba/platforms/common/src/HippoD6C3Coefficients.h
+@@ -10,6 +10,7 @@ namespace hippoD6C3 {
+ struct Coefficients {
+     std::string id,path,fingerprint,evaluator;
+     int P=0,grid=42,coulombGrid=42,spreadOrder=0,d1Order=0,degree=0,intervals=0,nodes=0;
++    int smoothness=3,terms=8; // Hermite coefficients per interval: 8 for C3 and 12 for C5.
+     double cs=0,cw=0,cutoff=0,qmax=0,self=0,zero=0;
+     std::vector<double> h,hermite,fourier;
+     std::vector<float> spread,d1,inv;
+@@ -37,8 +38,8 @@ inline std::pair<double,double> globalAt(const std::vector<double>& a,double z){
+ }
+ inline std::pair<double,double> hermiteAt(const Coefficients& c,double z){
+     const double scaled=std::max(0.,std::min(1.,z))*c.intervals;const int i=std::min((int)std::floor(scaled),c.intervals-1);
+-    const double t=scaled-i;const double* a=c.hermite.data()+8*i;double p=a[7],d=0;
+-    for(int j=6;j>=0;j--){d=d*t+p;p=p*t+a[j];}return std::make_pair(p,c.intervals*d);
++    const double t=scaled-i;const double* a=c.hermite.data()+c.terms*i;double p=a[c.terms-1],d=0;
++    for(int j=c.terms-2;j>=0;j--){d=d*t+p;p=p*t+a[j];}return std::make_pair(p,c.intervals*d);
+ }
+ inline std::pair<double,double> scalarAt(const Coefficients& c,double z){return c.evaluator=="global"?globalAt(c.h,z):hermiteAt(c,z);}
+ inline std::vector<double> derivativeCheb(const std::vector<double>& a){
+@@ -52,28 +53,33 @@ inline std::shared_ptr<Coefficients> load(const std::string& path){
+     std::ifstream file(path.c_str(),std::ios::binary);if(!file)throw error("cannot read coefficient file "+path);
+     std::ostringstream raw;raw<<file.rdbuf();const std::string bytes=raw.str();if(bytes.size()>8*1024*1024)throw error("coefficient file exceeds 8 MiB");
+     std::istringstream in(bytes);in.imbue(std::locale::classic());std::string tag;
+-    if(!(in>>tag)||(tag!="hippo-d6-c3-v1" && tag!="hippo-d6-c3-large-v1"))throw error("unsupported coefficient format");
++    if(!(in>>tag)||(tag!="hippo-d6-c3-v1" && tag!="hippo-d6-c3-large-v1" && tag!="hippo-d6-c5-joint-v1"))throw error("unsupported coefficient format");
+     const bool large=tag=="hippo-d6-c3-large-v1";
+-    const std::string invKey=large?"inv_moduli":"inv_moduli42";
++    const bool smooth=tag=="hippo-d6-c5-joint-v1";
++    std::string invKey=large?"inv_moduli":"inv_moduli42";
+     const std::set<std::string> scalarKeys={"mesh","P_disp","c_s","c_w","cutoff_nm","scalar_smoothness","window_endpoint_order","spread_order","d1_order","scalar_h_degree","hermite_points","fourier_nodes","fourier_qmax","self_value","fourier_zero"};
+-    const std::set<std::string> arrayKeys={"h6_cheb","hermite_coefficients","spread","d1","inv_moduli42","inv_moduli","fourier_values"};
++    const std::set<std::string> arrayKeys={"h6_cheb","hermite_coefficients","spread","d1","inv_moduli42","inv_moduli84","inv_moduli168","inv_moduli","fourier_values"};
+     std::map<std::string,double> s;std::map<std::string,std::vector<double> > a;std::string id;bool end=false;
+     while(in>>tag){
+         if(tag=="end"){end=true;break;}
+         if(tag=="coefficient_id"){if(!id.empty()||!(in>>id)||id.size()>256)throw error("invalid coefficient_id");continue;}
+         if(scalarKeys.count(tag)){double v;if(s.count(tag)||!(in>>v)||!std::isfinite(v))throw error("invalid scalar "+tag);s[tag]=v;continue;}
+-        if(arrayKeys.count(tag)){int n;if(a.count(tag)||!(in>>n)||n<1||n>32768)throw error("invalid array count "+tag);std::vector<double>& values=a[tag];values.resize(n);for(double& v:values)if(!(in>>v)||!std::isfinite(v))throw error("invalid array value "+tag);continue;}
++        if(arrayKeys.count(tag)){int n;if(a.count(tag)||!(in>>n)||n<1||n>49152)throw error("invalid array count "+tag);std::vector<double>& values=a[tag];values.resize(n);for(double& v:values)if(!(in>>v)||!std::isfinite(v))throw error("invalid array value "+tag);continue;}
+         throw error("unknown field or malformed counted array "+tag);
+     }
+     if(!end||(in>>tag)||id.empty())throw error("missing end or trailing fields");
+     for(const std::string& k:scalarKeys)if(!s.count(k)&&(k!="mesh"||large))throw error("missing scalar "+k);
+-    for(const std::string& k:arrayKeys)if(!a.count(k)&&((k!="inv_moduli"&&k!="inv_moduli42")||k==invKey))throw error("missing array "+k);
++    int inverseTables=0;
++    for(int n:{42,84,168})if(a.count("inv_moduli"+std::to_string(n))){inverseTables++;if(smooth)invKey="inv_moduli"+std::to_string(n);}
++    if(smooth?inverseTables!=1:(a.count("inv_moduli84")||a.count("inv_moduli168")))throw error("unexpected inverse modulus tables");
++    for(const std::string& k:arrayKeys)if(!a.count(k)&&(k.compare(0,10,"inv_moduli")!=0||k==invKey))throw error("missing array "+k);
+     std::shared_ptr<Coefficients> c(new Coefficients());c->path=path;c->id=id;c->fingerprint=fileFingerprint(bytes);
+     if(large) {
+         c->grid=integer(s["mesh"],"mesh",42,168);
+         if (c->grid != 60 && c->grid != 42 && c->grid != 80 && c->grid != 84 && c->grid != 168)
+             throw error("unsupported dispersion mesh");
+     }
++    if(smooth)c->grid=std::stoi(invKey.substr(10));
+     if(a.count(large?"inv_moduli42":"inv_moduli")||(!large&&s.count("mesh")))throw error("mixed coefficient formats");
+     c->P=integer(s["P_disp"],"P_disp",5,7);c->degree=integer(s["scalar_h_degree"],"scalar_h_degree",3,64);
+     c->spreadOrder=integer(s["spread_order"],"spread_order",1,64);c->d1Order=integer(s["d1_order"],"d1_order",1,63);
+@@ -82,9 +88,12 @@ inline std::shared_ptr<Coefficients> load(const std::string& path){
+     c->cs=s["c_s"];c->cw=s["c_w"];c->cutoff=s["cutoff_nm"];c->qmax=s["fourier_qmax"];c->self=s["self_value"];c->zero=s["fourier_zero"];
+     if(c->cs<=0||c->cw<=0||std::abs(c->cutoff-.7)>1e-12)throw error("requires positive bandwidths and cutoff 0.7 nm");
+     if(c->qmax!=32)throw error("fourier qmax must be 32");
+-    if(s["scalar_smoothness"]!=3||s["window_endpoint_order"]!=3)throw error("requires scalar C3 and window C3");
++    c->smoothness=smooth?5:3;c->terms=smooth?12:8;
++    if(s["scalar_smoothness"]!=c->smoothness||s["window_endpoint_order"]!=c->smoothness)throw error("the scalar and window orders differ from the format");
++    if(smooth&&!((id=="H21-C5-D6-N42-cs11.5-B96"&&c->grid==42)||(id=="H171-C5-D6-N84-cs11.5-B96"&&c->grid==84)||
++            (id=="H1375-C5-D6-N168-cs11.5-B96"&&c->grid==168)))throw error("unsupported C5 dispersion profile");
+     c->h=a["h6_cheb"];c->hermite=a["hermite_coefficients"];c->fourier=a["fourier_values"];
+-    if(c->h.size()!=c->degree+1||c->hermite.size()!=8*c->intervals||c->fourier.size()!=c->nodes+4||a[invKey].size()!=c->grid)throw error("array length mismatch");
++    if(c->h.size()!=c->degree+1||c->hermite.size()!=c->terms*c->intervals||c->fourier.size()!=c->nodes+4||a[invKey].size()!=c->grid)throw error("array length mismatch");
+     const char* names[2]={"spread","d1"};const int orders[2]={c->spreadOrder,c->d1Order};
+     std::vector<float>* stored[2]={&c->spread,&c->d1};
+     for(int level=0;level<2;level++){
+@@ -100,20 +109,21 @@ inline std::shared_ptr<Coefficients> load(const std::string& path){
+     for(int lane=0;lane<c->P;lane++)for(int j=0;j<c->d1Order;j++)
+         if(c->d1[lane*c->d1Order+j]!=(float)((c->spreadOrder-1-j)*c->spread[lane*c->spreadOrder+j]))throw error("d1 must be derived from stored FP32 spread");
+     for(double v:a[invKey]){float f=(float)v;if(!std::isfinite(f)||f<=0||(double)f!=v)throw error("invalid actual FP32 inverse modulus");c->inv.push_back(f);}
+-    std::vector<double> derivative=c->h;const double target[4]={1,-3,12,-60};
+-    for(int j=0;j<4;j++){double v=globalAt(derivative,1).first;if(std::abs(v-target[j])>1e-8)throw error("scalar cutoff jet mismatch");derivative=derivativeCheb(derivative);}
++    std::vector<double> derivative=c->h;const double target[6]={1,-3,12,-60,360,-2520};
++    const int jets=c->smoothness+1;
++    for(int j=0;j<jets;j++){double v=globalAt(derivative,1).first;if(std::abs(v-target[j])>1e-8)throw error("scalar cutoff jet mismatch");derivative=derivativeCheb(derivative);}
+     const double origin=globalAt(c->h,0).first/std::pow(c->cutoff,6);
+     if(std::abs(origin-c->self)>1e-11*std::max(1.,std::abs(origin)))throw error("scalar self value mismatch");
+     if(c->fourier[0]!=c->zero||!(c->zero>0))throw error("Fourier zero value mismatch");
+     // Check each interval directly: selecting a node via hermiteAt() only sees its right interval.
+-    std::vector<double> globalDerivatives[4];globalDerivatives[0]=c->h;
+-    for(int j=1;j<4;j++)globalDerivatives[j]=derivativeCheb(globalDerivatives[j-1]);
++    std::vector<double> globalDerivatives[6];globalDerivatives[0]=c->h;
++    for(int j=1;j<jets;j++)globalDerivatives[j]=derivativeCheb(globalDerivatives[j-1]);
+     for(int i=0;i<c->intervals;i++)for(int side=0;side<2;side++){
+-        const double z=(double)(i+side)/c->intervals;const double* local=c->hermite.data()+8*i;
++        const double z=(double)(i+side)/c->intervals;const double* local=c->hermite.data()+c->terms*i;
+         double scale=1;
+-        for(int j=0;j<4;j++){
++        for(int j=0;j<jets;j++){
+             double actual=0;
+-            for(int k=7;k>=j;k--){double factor=1;for(int ell=0;ell<j;ell++)factor*=k-ell;actual=actual*side+factor*local[k];}
++            for(int k=c->terms-1;k>=j;k--){double factor=1;for(int ell=0;ell<j;ell++)factor*=k-ell;actual=actual*side+factor*local[k];}
+             actual*=scale;scale*=c->intervals;
+             const double expected=globalAt(globalDerivatives[j],z).first;
+             if(std::abs(actual-expected)>1e-8*std::max(1.,std::abs(expected)))throw error("Hermite endpoint jet differs from retained scalar");
+@@ -144,6 +154,9 @@ inline std::shared_ptr<Coefficients> configure(const void* key,const std::shared
+             c->spreadOrder == 11 &&
+             ((coulomb->grid == 90 && c->grid == 42) || (coulomb->grid == 180 && c->grid == 84) ||
+              (coulomb->grid == 360 && c->grid == 168));
++    const bool smooth = quartic && coulomb->smoothness == 5 && c->smoothness == 5 && std::abs(c->cs-11.5) < 1e-12;
++    if (coulomb->smoothness != c->smoothness || (c->smoothness == 5 && !smooth))
++        throw error("unsupported paired C5 Coulomb and dispersion profiles");
+     const bool standardCharge = coulomb->id == "HIPPO-C3-PME-Coulomb-v1";
+     const bool standardDispersion = c->id == "HIPPO-C3-PME-Dispersion-v1";
+     if (standardCharge || standardDispersion) {
+@@ -158,7 +171,7 @@ inline std::shared_ptr<Coefficients> configure(const void* key,const std::shared
+             c->grid = 30;
+         }
+     }
+-    else if ((!legacy && !selected21 && !selected171 && !quartic) || std::abs(c->cs-14.471)>1e-12)
++    else if (!smooth && ((!legacy && !selected21 && !selected171 && !quartic) || std::abs(c->cs-14.471)>1e-12))
+         throw error("unsupported paired C3 Coulomb and dispersion profiles");
+     c->automatic = coulomb->automatic;
+     if (c->automatic && c->cutoff != coulomb->cutoff) {
+@@ -261,9 +274,9 @@ inline std::string scalarKernel(const Coefficients& c, bool useFloatHermite=fals
+     float scaled = (x*x)*intervals;
+     int index = min((int) scaled, intervals-1);
+     float t = scaled-index;
+-    GLOBAL const double* row = (GLOBAL const double*) table+8*index;
+-    float h = (float) row[7], dh = 0;
+-    for (int j = 6; j >= 0; --j) {
++    GLOBAL const double* row = (GLOBAL const double*) table+)" << c.terms << R"(*index;
++    float h = (float) row[)" << c.terms-1 << R"(], dh = 0;
++    for (int j = )" << c.terms-2 << R"(; j >= 0; --j) {
+         dh = dh*t+h;
+         h = h*t+(float) row[j];
+     }
+@@ -278,7 +291,7 @@ inline std::string scalarKernel(const Coefficients& c, bool useFloatHermite=fals
+     out<<" GLOBAL const double* RESTRICT a=(GLOBAL const double*)table;\n const double xd=(double)x,z=xd*xd;\n double h=0,dh=0;\n";
+     if(c.evaluator=="hermite"){
+         out<<" const double scaled=z*(double)"<<c.intervals<<"; const int index=min((int)floor(scaled),"<<c.intervals-1<<"); const double t=scaled-index;\n";
+-        out<<" a+=8*index;h=a[7];\n for(int j=6;j>=0;j--){dh=dh*t+h;h=h*t+a[j];}\n dh*=(double)"<<c.intervals<<";\n";
++        out<<" a+="<<c.terms<<"*index;h=a["<<c.terms-1<<"];\n for(int j="<<c.terms-2<<";j>=0;j--){dh=dh*t+h;h=h*t+a[j];}\n dh*=(double)"<<c.intervals<<";\n";
+     }else{
+         out<<" const double t=2*z-1;double b1=0,b2=0,d1=0,d2=0;\n for(int j="<<c.h.size()-1<<";j>=1;j--){const double b=2*t*b1-b2+a[j],d=2*b1+2*t*d1-d2;b2=b1;b1=b;d2=d1;d1=d;}\n h=a[0]+t*b1-b2;dh=2*(b1+t*d1-d2);\n";
+     }
+@@ -328,7 +341,7 @@ inline std::string evidence(const Coefficients& c,int pc,int nx,int ny,int nz,bo
+     o<<"{\"coefficient_id\":"<<quote(c.id)<<",\"coefficient_path\":"<<quote(c.path)<<",\"loaded_file_fingerprint\":"<<quote(c.fingerprint)
+      <<",\"model\":\"hippo\",\"method\":\"ESP\",\"P_charge\":"<<pc<<",\"P_disp\":"<<c.P<<",\"evaluator\":"<<quote(c.evaluator)
+      <<",\"precision\":\"mixed\",\"near_precision\":"<<quote(useFloatHermite && c.evaluator=="hermite" ? "float32" : "float64")<<",\"fourier_precision\":\"float64\",\"window_precision\":\"float32\",\"deconvolution_precision\":\"float32\""
+-     <<",\"scalar_smoothness\":3,\"window_endpoint_order\":3,\"cutoff_nm\":"<<c.cutoff<<",\"c_s\":"<<c.cs<<",\"c_w\":"<<c.cw
++     <<",\"scalar_smoothness\":"<<c.smoothness<<",\"window_endpoint_order\":"<<c.smoothness<<",\"cutoff_nm\":"<<c.cutoff<<",\"c_s\":"<<c.cs<<",\"c_w\":"<<c.cw
+      <<",\"scalar_h_degree\":"<<c.degree<<",\"spread_order\":"<<c.spreadOrder<<",\"d1_order\":"<<c.d1Order<<",\"hermite_points\":"<<c.intervals
+      <<",\"fourier_nodes\":"<<c.nodes<<",\"fourier_qmax\":"<<c.qmax<<",\"self_value\":"<<c.self<<",\"fourier_zero\":"<<c.zero
+      <<",\"electrostatic_grid\":"<<hippoC3::axes(c.automatic ? c.chargeMesh.fft : std::array<int, 3>{{c.coulombGrid, c.coulombGrid, c.coulombGrid}})<<",\"dispersion_grid\":["<<nx<<','<<ny<<','<<nz<<"]"
