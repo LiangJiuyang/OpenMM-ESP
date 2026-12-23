@@ -1073,12 +1073,19 @@ static inline void prol0eva4(double x, const double* w, double& psi0, double& de
 }
 
 static inline void prol0int0r(const double* w, double r, double& val) {
-    int npts = 200;
-    std::vector<double> xs(npts), ws(npts), fvals(npts);
-
-    int itype = 1;
-    std::vector<std::vector<double>> u, v;
-    legeexps(itype, npts, xs.data(), u, v, ws.data());
+    // The nodes and weights are the same in every call, and computing them takes longer than everything else.
+    struct Quadrature {
+        std::vector<double> xs, ws;
+        Quadrature() : xs(200), ws(200) {
+            std::vector<std::vector<double>> u, v;
+            legeexps(1, (int) xs.size(), xs.data(), u, v, ws.data());
+        }
+    };
+    static const Quadrature quadrature;
+    const std::vector<double>& xs = quadrature.xs;
+    const std::vector<double>& ws = quadrature.ws;
+    const int npts = xs.size();
+    std::vector<double> fvals(npts);
 
     double derpsi0;
     for (int i = 0; i < npts; ++i) {
@@ -1215,14 +1222,6 @@ static inline int select_esp_order_from_tolerance(double tol) {
     validate_esp_tolerance(tol);
     const int legacy = std::max(4, (int) std::ceil(-std::log10(tol)) + 1);
     return std::max(legacy, (int) std::ceil(0.5*get_prolate_c(tol)));
-}
-
-// AMOEBA currently benefits from a more conservative stencil at tol=1e-5.
-static inline int select_amoeba_esp_order_from_tolerance(double tol) {
-    const int order = select_esp_order_from_tolerance(tol);
-    if (tol <= 1.0e-5)
-        return std::max(order, 7);
-    return order;
 }
 
 // ============================================================================

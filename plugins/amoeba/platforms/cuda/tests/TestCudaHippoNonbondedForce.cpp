@@ -208,7 +208,35 @@ static void testNeighborListGrowth() {
     ASSERT(sqrt(difference/norm) < 1e-3);
 }
 
+// At loose tolerances, the window needs a finer mesh than the splitting function.  The automatic mesh must be accepted for every box.
+static void testAutomaticMeshAtLooseTolerances() {
+    const double cases[][2] = {{0.1, 5.0}, {1e-2, 4.0}, {1e-3, 3.5}, {1e-3, 6.084}, {5e-4, 6.5}, {5e-4, 10.0}};
+    for (auto& options : cases) {
+        const double tolerance = options[0], boxSize = options[1];
+        vector<Vec3> forces[2];
+        for (int i = 0; i < 2; i++) {
+            System system;
+            HippoNonbondedForce* force = new HippoNonbondedForce();
+            buildWaterSystem(system, 2, force);
+            system.setDefaultPeriodicBoxVectors(Vec3(boxSize, 0, 0), Vec3(0, boxSize, 0), Vec3(0, 0, boxSize));
+            force->setNonbondedMethod(HippoNonbondedForce::PME);
+            force->setReciprocalSpaceKernelType(i == 0 ? HippoNonbondedForce::PMEKernel : HippoNonbondedForce::ESPKernel);
+            force->setCutoffDistance(0.7);
+            force->setSwitchingDistance(0.6);
+            force->setEwaldErrorTolerance(i == 0 ? 1e-5 : tolerance);
+            VerletIntegrator integrator(0.001);
+            Context context(system, integrator, platform);
+            context.setPositions(getWaterDimerPositions());
+            forces[i] = context.getState(State::Forces).getForces();
+        }
+        const double error = getRelativeDifference(forces[1], forces[0]);
+        cout << "HIPPO ESP tolerance " << tolerance << ", box " << boxSize << ": relative force error " << error << endl;
+        ASSERT(error < 2*tolerance+2e-3);
+    }
+}
+
 void runPlatformTests() {
+    testAutomaticMeshAtLooseTolerances();
     testHippoDampingPolicy();
     testHippoEspCacheRefresh();
     testNeighborListGrowth();

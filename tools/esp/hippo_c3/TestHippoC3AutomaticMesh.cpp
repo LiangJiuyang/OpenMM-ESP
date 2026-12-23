@@ -3,9 +3,47 @@
 #include <iomanip>
 #include <iostream>
 
+// Whether a fixed mesh is accepted for a cubic box.
+static bool accepts(int order, double reciprocalCut, int grid, int dispersionGrid, double length, bool high) {
+    hippoC3::Coefficients c;
+    c.P = order;
+    c.grid = grid;
+    c.cutoff = 0.7;
+    c.reciprocalCut = reciprocalCut;
+    try {
+        hippoC3::validateFixedMeshes(c, dispersionGrid, {{0.9*length, length, 0.9*length}}, 1e-5, high);
+        return true;
+    }
+    catch (const std::runtime_error&) {
+        return false;
+    }
+}
+
+// The named presets must work in the box they were made for and in a slightly larger one, but not in a much larger one.
+static void testFixedMeshes() {
+    struct Preset {
+        int order;
+        double reciprocalCut;
+        int grid, dispersionGrid;
+        double length;
+        bool high;
+    };
+    for (const Preset& p : {Preset{5, 16, 48, 30, 6.08393, false}, Preset{5, 16, 96, 60, 12.17231, false}, Preset{5, 18, 90, 42, 6.08393, true},
+            Preset{5, 18, 180, 84, 12.17231, true}, Preset{5, 18, 360, 168, 24.34462, true}, Preset{6, 14.471, 42, 42, 6.08393, true},
+            Preset{6, 14.471, 81, 80, 12.17231, true}}) {
+        assert(accepts(p.order, p.reciprocalCut, p.grid, p.dispersionGrid, p.length, p.high));
+        assert(accepts(p.order, p.reciprocalCut, p.grid, p.dispersionGrid, 1.05*p.length, p.high));
+        assert(!accepts(p.order, p.reciprocalCut, p.grid, p.dispersionGrid, 1.15*p.length, p.high));
+        if (p.order == 5)
+            assert(!accepts(p.order, p.reciprocalCut, p.grid, p.dispersionGrid*4/5, p.length, p.high));
+    }
+}
+
 int main(int argc, char** argv) {
     if (argc != 3 && argc != 4)
         return 1;
+    testFixedMeshes();
+
     // Both axes land on the same FFT plateau. The selector must still retain
     // their different continuous targets and pass only their ceilings to FFT.
     const std::array<double, 3> lengths{{6.02, 6.08, 8.03}};

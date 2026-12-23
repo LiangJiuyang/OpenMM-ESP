@@ -1333,7 +1333,6 @@ plugins/amoeba/platforms/common/CMakeLists.txt
 plugins/amoeba/platforms/common/src/CommonAmoebaKernelSources.cpp.in
 plugins/amoeba/platforms/common/src/CommonAmoebaKernelSources.h.in
 plugins/amoeba/platforms/common/src/EspDispersionSplit.h
-plugins/amoeba/platforms/common/src/HippoNearCache.h
 plugins/amoeba/platforms/common/src/HippoNearPack.h
 plugins/amoeba/platforms/common/src/HippoNearRuntime.h
 plugins/amoeba/platforms/common/src/kernels/amoebaGk.cc
@@ -1372,7 +1371,6 @@ plugins/amoeba/platforms/cuda/tests/TestCudaAmoebaMultipoleForce.cpp
 plugins/amoeba/platforms/cuda/tests/TestCudaAmoebaTorsionTorsionForce.cpp
 plugins/amoeba/platforms/cuda/tests/TestCudaAmoebaVdwForce.cpp
 plugins/amoeba/platforms/cuda/tests/TestCudaEspDispersionSplit.cpp
-plugins/amoeba/platforms/cuda/tests/TestCudaEspPswfTables.cpp
 plugins/amoeba/platforms/cuda/tests/TestCudaEspPswfTablesReference.h
 plugins/amoeba/platforms/cuda/tests/TestCudaWcaDispersionForce.cpp
 plugins/amoeba/platforms/hip/CMakeLists.txt

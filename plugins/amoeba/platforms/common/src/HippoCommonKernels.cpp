@@ -69,9 +69,14 @@ static array<int, 3> selectPeriodicEspGrid(ComputeContext& cc, const System& sys
     Vec3 box[3];
     system.getDefaultPeriodicBoxVectors(box[0], box[1], box[2]);
     for (int axis = 0; axis < 3; ++axis) {
-        // A retained reciprocal mode projects onto the full direct box vector.
-        const double size = (grid[axis] == 0 ? max((double) minAuto,
-                ceil(sqrt(box[axis].dot(box[axis]))/spacing)) : grid[axis]);
+        double size = grid[axis];
+        if (grid[axis] == 0) {
+            // A retained reciprocal mode projects onto the full direct box vector.  At loose tolerances the order is
+            // larger than the bandwidth requires, and the window transform (see below) needs a finer grid than the spacing.
+            const double length = sqrt(box[axis].dot(box[axis]));
+            size = max((double) minAuto, ceil(length/spacing));
+            size = max(size, ceil(M_PI*coefficients.P*floor(length/(2*spacing))/coefficients.c_w));
+        }
         if (!isfinite(size) || size > maxAxis)
             throw OpenMMException("HippoNonbondedForce: periodic ESP grid dimension exceeds the supported size");
         grid[axis] = cc.findLegalFFTDimension((int) size);
@@ -305,11 +310,11 @@ void CommonCalcHippoNonbondedForceKernel::initialize(const System& system, const
             usePeriodic, useESPKernel, cc.getUseMixedPrecision(), useEspDispersion,
             force.getEwaldErrorTolerance());
     const auto hippoD6Coeffs = hippoD6C3::configure(this, hippoC3Coeffs);
+    Vec3 box[3];
+    system.getDefaultPeriodicBoxVectors(box[0], box[1], box[2]);
+    const array<double, 3> lengths{{sqrt(box[0].dot(box[0])), sqrt(box[1].dot(box[1])), sqrt(box[2].dot(box[2]))}};
+    const bool high = (hippoC3Coeffs && !hippoC3Coeffs->tighterSplit && hippoC3Coeffs->id != "HIPPO-C3-PME-Coulomb-v1");
     if (hippoC3Coeffs && hippoC3Coeffs->automatic) {
-        Vec3 box[3];
-        system.getDefaultPeriodicBoxVectors(box[0], box[1], box[2]);
-        const array<double, 3> lengths{{sqrt(box[0].dot(box[0])), sqrt(box[1].dot(box[1])), sqrt(box[2].dot(box[2]))}};
-        const bool high = !hippoC3Coeffs->tighterSplit && hippoC3Coeffs->id != "HIPPO-C3-PME-Coulomb-v1";
         const auto chargeTargets = hippoC3::meshTargets(lengths, force.getCutoffDistance(), ewaldErrorTolerance,
                 high, false, {espNx, espNy, espNz}, hippoC3Coeffs->reciprocalCut);
         const auto dispersionTargets = hippoC3::meshTargets(lengths, force.getCutoffDistance(), ewaldErrorTolerance,
@@ -322,6 +327,7 @@ void CommonCalcHippoNonbondedForceKernel::initialize(const System& system, const
     else if (hippoC3Coeffs) {
         hippoC3::validateMeshes(*hippoC3Coeffs, {espNx, espNy, espNz},
                 {dispersionEspNx, dispersionEspNy, dispersionEspNz}, hippoD6Coeffs->grid);
+        hippoC3::validateFixedMeshes(*hippoC3Coeffs, hippoD6Coeffs->grid, lengths, ewaldErrorTolerance, high);
         if (cc.findLegalFFTDimension(hippoC3Coeffs->grid) != hippoC3Coeffs->grid ||
                 cc.findLegalFFTDimension(hippoD6Coeffs->grid) != hippoD6Coeffs->grid)
             throw OpenMMException("HIPPO C3 requires exact supported Coulomb and dispersion FFT meshes");
@@ -961,9 +967,8 @@ void CommonCalcHippoNonbondedForceKernel::initializeReciprocalSpace() {
     pmePhi.initialize(cc, 20*numParticles, elementSize, "pmePhi");
     pmePhidp.initialize(cc, 20*numParticles, elementSize, "pmePhidp");
     pmeCphi.initialize(cc, 10*numParticles, elementSize, "pmeCphi");
-    if (useESPKernel) {
+    if (useESPKernel && !useHippoEspWindowGather)
         pmeGrid3.initialize(cc, gridSizeX*gridSizeY*gridSizeZ, 2*elementSize, "hippoEspPmeGrid3");
-    }
     pmeAtomGridIndex.initialize<mm_int2>(cc, numParticles, "pmeAtomGridIndex");
     // HIPPO PME and HIPPO ESP with the window gather use a real grid and real-to-complex FFTs; the ESP Fourier recovery
     // needs a full complex grid.

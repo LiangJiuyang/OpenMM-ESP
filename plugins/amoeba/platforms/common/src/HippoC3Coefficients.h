@@ -239,6 +239,24 @@ inline void validateMeshes(const Coefficients& c, const std::array<int,3>& charg
         (dispersion!=std::array<int,3>{{0,0,0}} && dispersion!=std::array<int,3>{{nd,nd,nd}}))
         throw error("explicit ESP mesh parameters must agree with the selected Coulomb and dispersion meshes");
 }
+// If the box is larger than the one a fixed mesh was made for, the forces are less accurate, and nothing else would report it.
+// Width-five windows may have a mesh that is up to 10% coarser than the automatic one.  This doubles the error at most.  The other
+// windows have no automatic mesh.  Theirs must hold nearly all modes up to the reciprocal cutoff.
+inline void validateFixedMeshes(const Coefficients& c, int dispersionGrid, const std::array<double,3>& lengths, double tolerance, bool high) {
+    const auto charge = meshTargets(lengths, c.cutoff, tolerance, high, false, {{0, 0, 0}}, c.reciprocalCut);
+    const auto dispersion = meshTargets(lengths, c.cutoff, tolerance, high, true, {{0, 0, 0}});
+    for (int i = 0; i < 3; i++) {
+        const double retained = lengths[i]*c.reciprocalCut/(std::acos(-1.0)*c.cutoff);
+        const bool valid = (c.P == 5 ? c.grid >= 0.9*charge[i] && dispersionGrid >= 0.9*dispersion[i] : c.grid >= 0.95*retained);
+        if (!valid) {
+            std::ostringstream message;
+            message.imbue(std::locale::classic());
+            message << "the fixed meshes (" << c.grid << " points for the charges, " << dispersionGrid << " for dispersion) are too coarse for a box vector of "
+                    << lengths[i] << " nm. Use the automatic mesh or a preset for a larger box";
+            throw error(message.str());
+        }
+    }
+}
 inline void apply(const Coefficients& c,hippopswf::EspCoefficients& e) {
     e.c_s=c.cs;e.c_w=c.cw;e.c=c.cs;e.P=c.P;e.window_taper=0;e.psi0=c.psi0;e.c0=c.c0;e.dipole_far_field_A0=c.dipole;e.quadrupole_far_field_B0=c.quadrupole;e.plasma_energy_factor=c.plasma;
     e.spread_poly_order=c.order[0];e.spread_der_poly_order=c.order[1];e.spread_der2_poly_order=c.order[2];e.spread_der3_poly_order=c.order[3];
