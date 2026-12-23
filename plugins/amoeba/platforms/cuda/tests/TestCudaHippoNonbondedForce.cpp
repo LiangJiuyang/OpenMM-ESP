@@ -237,8 +237,34 @@ static void testAutomaticMeshAtLooseTolerances() {
     }
 }
 
+// With DeterministicForces, repeating a calculation must give exactly the same forces.
+static void testDeterministicForces(HippoNonbondedForce::ReciprocalSpaceKernelType kernel) {
+    const vector<Vec3> positions = buildTiledWaterDimerPositions(4, 4, 4, Vec3(0.3, 0.2, 0.2), Vec3(0.55, 0.45, 0.45));
+    vector<Vec3> reference;
+    for (int i = 0; i < 4; i++) {
+        System system;
+        HippoNonbondedForce* force = new HippoNonbondedForce();
+        buildWaterSystem(system, positions.size()/3, force);
+        system.setDefaultPeriodicBoxVectors(Vec3(2.2, 0, 0), Vec3(0, 1.8, 0), Vec3(0, 0, 1.8));
+        force->setNonbondedMethod(HippoNonbondedForce::PME);
+        force->setReciprocalSpaceKernelType(kernel);
+        force->setCutoffDistance(0.7);
+        force->setSwitchingDistance(0.6);
+        VerletIntegrator integrator(0.001);
+        Context context(system, integrator, platform, {{"DeterministicForces", "true"}});
+        context.setPositions(positions);
+        const vector<Vec3> forces = context.getState(State::Forces).getForces();
+        if (i == 0)
+            reference = forces;
+        for (int j = 0; j < (int) forces.size(); j++)
+            ASSERT(forces[j] == reference[j]);
+    }
+}
+
 void runPlatformTests() {
     testAutomaticMeshAtLooseTolerances();
+    testDeterministicForces(HippoNonbondedForce::PMEKernel);
+    testDeterministicForces(HippoNonbondedForce::ESPKernel);
     testHippoDampingPolicy();
     testHippoEspCacheRefresh();
     testNeighborListGrowth();

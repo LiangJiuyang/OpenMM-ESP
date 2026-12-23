@@ -608,6 +608,21 @@ static void testEspErrorFollowsTolerance() {
     ASSERT(smallest < 5e-5);
 }
 
+// With DeterministicForces, repeating a calculation must give exactly the same forces.
+static void testDeterministicForces(AmoebaMultipoleForce::ReciprocalSpaceKernelType kernel) {
+    WaterBox options;
+    options.box[0] = Vec3(2.2, 0, 0);
+    options.box[1] = Vec3(0, 2.4, 0);
+    options.box[2] = Vec3(0, 0, 2.3);
+    options.properties["DeterministicForces"] = "true";
+    const WaterBoxResult first = evaluateWaterBox(options, kernel, 1e-4);
+    for (int i = 0; i < 3; i++) {
+        const WaterBoxResult result = evaluateWaterBox(options, kernel, 1e-4);
+        for (int j = 0; j < (int) result.evaluation.forces.size(); j++)
+            ASSERT(result.evaluation.forces[j] == first.evaluation.forces[j]);
+    }
+}
+
 // The covalent maps can be the only connection between the atoms of a molecule.  These atoms must stay together when the
 // platform reorders molecules.
 static void testMoleculesConnectedByCovalentMaps(AmoebaMultipoleForce::ReciprocalSpaceKernelType kernel) {
@@ -695,6 +710,7 @@ void runPlatformTests() {
         testC5Accuracy();
         testEspErrorFollowsTolerance();
         for (auto kernel : {AmoebaMultipoleForce::PMEKernel, AmoebaMultipoleForce::ESPKernel, AmoebaMultipoleForce::ESPC5Kernel})
+            testDeterministicForces(kernel);
         testMoleculesConnectedByCovalentMaps(AmoebaMultipoleForce::PMEKernel);
         testMoleculesConnectedByCovalentMaps(AmoebaMultipoleForce::ESPKernel);
     }

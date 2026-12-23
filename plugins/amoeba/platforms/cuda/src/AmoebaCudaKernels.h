@@ -47,7 +47,7 @@ public:
      * Get whether charge spreading should be done in fixed point.
      */
     bool useFixedPointChargeSpreading() const {
-        return cc.getUseDoublePrecision();
+        return (cc.getUseDoublePrecision() || dynamic_cast<CudaContext&>(cc).getPlatformData().deterministicForces);
     }
     /**
      * The ESP reciprocal-space kernel is implemented and validated on CUDA.
@@ -79,7 +79,7 @@ public:
      * Get whether charge spreading should be done in fixed point.
      */
     bool useFixedPointChargeSpreading() const {
-        return cc.getUseDoublePrecision();
+        return (cc.getUseDoublePrecision() || cu.getPlatformData().deterministicForces);
     }
     /**
      * Sort the atom grid indices.
