@@ -37,9 +37,10 @@ os.environ['OPENMM_AMOEBA_ESP_C3_GRID'] = '60'
 force.setReciprocalSpaceKernelType(mm.AmoebaMultipoleForce.ESPKernel)
 force.setCutoffDistance(0.9)
 force.setEwaldErrorTolerance(1e-5)
+force.setMutualInducedTargetEpsilon(1e-6)  # in debye: 1e-6 for water, 1e-5 for the protein
 ```
 
-`C3` in the names of the variables is historical. They accept C³ and C⁵ files. The solver requires mutual polarization, mixed precision, one device, a cutoff from 0.5 to 1.2 nm and the tolerance shown. The mesh is cubic. The solver stops if the mesh is too coarse for the profile or not a legal FFT size. After a successful start it prints one line that begins with `AMOEBA_ESP_C3_CONFIG`. This line gives the profile, its fingerprint, the mesh and the cutoff that are in use.
+`C3` in the names of the variables is historical. They accept C³ and C⁵ files. The solver requires mutual polarization, mixed precision, one device, a cutoff from 0.5 to 1.2 nm and an Ewald error tolerance of 1e-5. The mesh is cubic. The solver stops if the mesh is too coarse for the profile or not a legal FFT size. After a successful start it prints one line that begins with `AMOEBA_ESP_C3_CONFIG`. This line gives the profile, its fingerprint, the mesh and the cutoff that are in use.
 
 | Profile, relative to `esp-pol-c5/` | Split | Window | Used for |
 |---|---|---|---|

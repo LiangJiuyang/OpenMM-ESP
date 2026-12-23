@@ -22,6 +22,13 @@ All runs used one GPU and mixed precision. One step is 2 fs for the protein and 
 - **AMOEBA**: The errors of the multipole forces and the induced dipoles were below 5 × 10⁻⁵ for PME and C⁵ ESP. Both versions of PME used a tolerance of 3 × 10⁻⁵, the largest tested one that meets this limit. [Same tolerance, longer cutoffs, meshes and all timings](docs/esp/PERFORMANCE_BENCHMARKS.md#amoeba-with-c5-esp)
 - **HIPPO**: ESP used the default preset of `create_hippo_esp_context` with a force error of 3.7 × 10⁻⁴. The PME of this build ran with `HippoDamping=Standard` and the fastest tested tolerance with at most this error. The PME of OpenMM 8.5.0 cannot reach this accuracy in mixed precision because its damping functions lose digits. It used a tolerance of 2 × 10⁻⁴, the largest tested one with a force error below 10⁻³. [Tolerances, higher accuracy, meshes and all timings](docs/esp/PERFORMANCE_BENCHMARKS.md#hippo-at-equal-accuracy)
 
+On the L40S, PME and C⁵ ESP ran with the same error tolerance of 10⁻⁵. At the same tolerance the forces of PME are more accurate than those of ESP. [All L40S timings, also with longer cutoffs](docs/esp/PERFORMANCE_BENCHMARKS.md#amoeba-with-c5-esp)
+
+| AMOEBA system | Cutoff | PME, this build (ms) | ESP (ms) | Speedup over PME of this build |
+|---|---|---:|---:|---:|
+| Solvated protein, 34,255 atoms | 0.7 nm | 25.59 | 2.59 | **9.9×** |
+| Water, 171,840 atoms | 0.9 nm | 179.28 | 12.87 | **13.9×** |
+
 ## Use ESP
 
 [Build the fork](docs/esp/INTEGRATED.md#build-and-test). Then select the kernel before you create the CUDA context. For an AMOEBA system:

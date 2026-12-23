@@ -447,6 +447,48 @@ from those of a second reference with 5.4 nm⁻¹, 540³ and 900³ points by 1.3
 | 171,840 | ESP, default preset | 1e-5 | 96³ / 60³ | 3.67e-4 | 1.37e-4 | 2.16e-5 |
 | 171,840 | ESP, `accuracy="high"`, `Auto` damping | 1e-5 | 180³ / 84³ | 9.74e-5 | 2.81e-5 | 2.92e-5 |
 
+### Shorter cutoffs
+
+The cutoff of 0.7 nm above is the default Ewald cutoff of Tinker for electrostatics and dispersion. On the H100 the near field takes
+two thirds of an ESP step for 171,840 atoms. A shorter cutoff therefore saves time as long as the meshes stay cheap. For 171,840 atoms
+a step with a cutoff of 0.6 nm and finer meshes takes 10% to 14% less time than with 0.7 nm and the automatic meshes. The force error
+rises from 3.67e-4 to 4.34e-4.
+
+In HIPPO the cutoff truncates only repulsion and charge transfer. Tinker truncates both at 0.6 nm by default. For 21,480 atoms the
+forces at 0.6 nm differ from those at 1.0 nm by 2.4e-5.
+
+| Cutoff (nm) | Coulomb / dispersion mesh, 21,480 atoms | Coulomb / dispersion mesh, 171,840 atoms | Force error | RTX PRO 6000 Blackwell, 21,480 / 171,840 atoms (ms/step) | H100 PCIe, 21,480 / 171,840 atoms (ms/step) |
+|---:|---:|---:|---:|---:|---:|
+| 0.7 | 48³ / 30³, automatic | 96³ / 60³, automatic | 3.67e-4 | 0.568 / 2.504 | 0.867 / 4.512 |
+| 0.65 | 56³ / 35³ | 112³ / 70³ | 3.66e-4 | 0.545 / 2.421 | 0.816 / 4.234 |
+| 0.6 | 60³ / 40³ | 120³ / 80³ | 4.34e-4 | 0.535 / 2.243 | 0.803 / 3.889 |
+| 0.6 | 56³ / 35³, automatic | 112³ / 70³, automatic | 6.47e-4 | 0.528 / 2.241 | 0.782 / 3.865 |
+
+The PME of this build gains little from a shorter cutoff. With a tolerance of 1.5e-4 and 171,840 atoms it is fastest at 0.65 nm among the
+tested cutoffs from 0.6 to 0.9 nm. There it takes 3.744 ms/step on the RTX PRO 6000 and 6.460 ms/step on the H100.
+At 0.7 nm it takes 3.868 and 6.478 ms/step. ESP at 0.6 nm with 120³ and 80³ points is 1.7× faster than PME at 0.65 nm on both GPUs.
+The force errors are similar, 4.34e-4 for ESP and 4.57e-4 for PME.
+
+These settings select the third row for 171,840 atoms:
+
+```python
+from openmm import app
+
+# force is the HippoNonbondedForce of the system
+force.setEwaldErrorTolerance(1e-5)
+force.setCutoffDistance(0.6)
+force.setSwitchingDistance(0.5)
+force.setESPParameters(5, 120, 120, 120)
+force.setDispersionESPParameters(80, 80, 80)
+context = app.create_hippo_esp_context(system, integrator)
+```
+
+Other water boxes need the same mesh spacing, about 0.101 nm for the Coulomb mesh and 0.152 nm for the dispersion mesh.
+
+The switching distance was 0.1 nm shorter than the cutoff. The errors of ESP are the largest values over 5 configurations of the smaller
+box, against double-precision PME with the same cutoff. The error of PME is the largest value over 3 configurations of the larger box.
+The times are means of at least 3 runs. They come from other runs than the tables above and differ from them by less than 3%.
+
 [Source data](hippo_measurements.json)
 
 ## Polarizable water on H100 and Blackwell
