@@ -32,6 +32,7 @@
 #endif
 #include "openmm/OpenMMException.h"
 #include "openmm/internal/ContextImpl.h"
+#include "openmm/internal/EspFallback.h"
 #include "openmm/internal/Messages.h"
 #include "openmm/internal/NonbondedForceImpl.h"
 #include "openmm/kernels.h"
@@ -55,8 +56,9 @@ NonbondedForceImpl::~NonbondedForceImpl() {
 }
 
 void NonbondedForceImpl::initialize(ContextImpl& context) {
-    if (owner.getReciprocalSpaceKernelType() != NonbondedForce::PMEKernel) {
-        if (context.getPlatform().getName() != "CUDA")
+    const bool supportsEsp = (context.getPlatform().getName() == "CUDA");
+    if (owner.getReciprocalSpaceKernelType() != NonbondedForce::PMEKernel && (supportsEsp || !EspFallback::isActive())) {
+        if (!supportsEsp)
             throw OpenMMException("NonbondedForce: ESP requires the CUDA platform");
         if (owner.getNonbondedMethod() != NonbondedForce::PME && owner.getNonbondedMethod() != NonbondedForce::LJPME)
             throw OpenMMException("NonbondedForce: ESP requires PME or LJPME");

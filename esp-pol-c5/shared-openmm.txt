@@ -627,7 +627,6 @@ openmmapi/src/MonteCarloFlexibleBarostat.cpp
 openmmapi/src/MonteCarloFlexibleBarostatImpl.cpp
 openmmapi/src/MonteCarloMembraneBarostat.cpp
 openmmapi/src/MonteCarloMembraneBarostatImpl.cpp
-openmmapi/src/NonbondedForceImpl.cpp
 openmmapi/src/NoseHooverChain.cpp
 openmmapi/src/NoseHooverIntegrator.cpp
 openmmapi/src/OSRngSeed.cpp
@@ -697,7 +696,6 @@ platforms/common/src/CommonIntegrateQTBStepKernel.cpp
 platforms/common/src/CommonKernelSources.cpp.in
 platforms/common/src/CommonKernelSources.h.in
 platforms/common/src/CommonKernels.cpp
-platforms/common/src/CommonMinimizeKernel.cpp
 platforms/common/src/CommonParallelKernels.cpp
 platforms/common/src/ComputeArray.cpp
 platforms/common/src/ComputeContext.cpp

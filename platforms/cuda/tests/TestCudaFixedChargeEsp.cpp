@@ -2,6 +2,7 @@
 #include "CudaTests.h"
 #include "OpenMM.h"
 #include "openmm/internal/AssertionUtilities.h"
+#include "sfmt/SFMT.h"
 #include <cmath>
 #include <iostream>
 
@@ -206,6 +207,101 @@ static void testOddGrid(NonbondedForce::ReciprocalSpaceKernelType profile, int o
     }
 }
 
+/**
+ * Compare a system with the density of a liquid to native PME or LJPME.  It has enough atoms that a neighbor list is used, which
+ * records the pairs that are close enough to interact.
+ */
+static void testLiquid(NonbondedForce::ReciprocalSpaceKernelType profile, int order, NonbondedForce::NonbondedMethod method) {
+    const int gridSize = 16, numParticles = gridSize*gridSize*gridSize;
+    const double spacing = 0.23, boxSize = gridSize*spacing;
+    OpenMM_SFMT::SFMT sfmt;
+    init_gen_rand(0, sfmt);
+    vector<Vec3> positions;
+    for (int i = 0; i < numParticles; i++)
+        positions.push_back(Vec3(i/(gridSize*gridSize), (i/gridSize)%gridSize, i%gridSize)*spacing
+                +Vec3(genrand_real2(sfmt), genrand_real2(sfmt), genrand_real2(sfmt))*0.08);
+    State results[2];
+    for (int i = 0; i < 2; i++) {
+        System system;
+        system.setDefaultPeriodicBoxVectors(Vec3(boxSize, 0, 0), Vec3(0.3, boxSize, 0), Vec3(-0.4, 0.5, boxSize));
+        auto* nb = new NonbondedForce();
+        system.addForce(nb);
+        nb->setNonbondedMethod(method);
+        nb->setCutoffDistance(0.9);
+        nb->setEwaldErrorTolerance(1e-5);
+        if (i == 0) {
+            nb->setReciprocalSpaceKernelType(profile);
+            nb->setESPParameters(order);
+        }
+        else {
+            nb->setPMEParameters(4.3, 128, 128, 128);
+            nb->setLJPMEParameters(4.3, 100, 100, 100);
+        }
+        for (int j = 0; j < numParticles; j++) {
+            system.addParticle(12);
+            nb->addParticle((j/(gridSize*gridSize)+j/gridSize+j)%2 == 0 ? 0.4 : -0.4, 0.2, 0.3);
+        }
+        for (int j = 0; j < numParticles; j += 2)
+            nb->addException(j, j+1, 0, 1, 0);
+        nb->setExceptionsUsePeriodicBoundaryConditions(true);
+        VerletIntegrator integrator(0.001);
+        Context context(system, integrator, platform);
+        context.setPositions(positions);
+        results[i] = context.getState(State::Forces | State::Energy);
+
+        // Kernels that compute only forces, or only the energy, must agree with this.
+
+        const vector<Vec3> forces = context.getState(State::Forces).getForces();
+        for (int j = 0; j < numParticles; j++)
+            ASSERT_EQUAL_VEC(results[i].getForces()[j], forces[j], 1e-3);
+        ASSERT_EQUAL_TOL(results[i].getPotentialEnergy(), context.getState(State::Energy).getPotentialEnergy(), 1e-5);
+    }
+    double difference = 0, norm = 0;
+    for (int i = 0; i < numParticles; i++) {
+        const Vec3 delta = results[0].getForces()[i]-results[1].getForces()[i];
+        difference += delta.dot(delta);
+        norm += results[1].getForces()[i].dot(results[1].getForces()[i]);
+    }
+    const double energyError = (results[0].getPotentialEnergy()-results[1].getPotentialEnergy())/numParticles;
+    cout << "Liquid: relative RMS force error " << sqrt(difference/norm) << ", energy error per atom " << energyError << " kJ/mol" << endl;
+    ASSERT(sqrt(difference/norm) < 1e-4);
+    ASSERT(fabs(energyError) < 1e-3);
+}
+
+/**
+ * When forces are very large, the minimizer evaluates them on the CPU, where ESP is not available.  It has to use PME there.
+ */
+static void testMinimizeOverlappingAtoms(NonbondedForce::ReciprocalSpaceKernelType profile, NonbondedForce::NonbondedMethod method) {
+    const int numCells = 6;
+    const double spacing = 0.35, boxSize = numCells*spacing;
+    System system;
+    system.setDefaultPeriodicBoxVectors(Vec3(boxSize, 0, 0), Vec3(0, boxSize, 0), Vec3(0, 0, boxSize));
+    auto* nb = new NonbondedForce();
+    system.addForce(nb);
+    nb->setNonbondedMethod(method);
+    nb->setCutoffDistance(0.9);
+    nb->setReciprocalSpaceKernelType(profile);
+    vector<Vec3> positions;
+    for (int i = 0; i < numCells; i++)
+        for (int j = 0; j < numCells; j++)
+            for (int k = 0; k < numCells; k++) {
+                system.addParticle(12);
+                nb->addParticle((i+j+k)%2 == 0 ? 0.3 : -0.3, 0.3, 0.5);
+                positions.push_back(Vec3(i, j, k)*spacing);
+            }
+    positions[1] = positions[0]+Vec3(0.05, 0, 0);
+    VerletIntegrator integrator(0.001);
+    Context context(system, integrator, platform);
+    context.setPositions(positions);
+
+    // How much a few iterations change the energy depends on the platform that evaluates these forces.  Only check that they
+    // are possible.
+
+    LocalEnergyMinimizer::minimize(context, 10.0, 3);
+    ASSERT(isfinite(context.getState(State::Energy).getPotentialEnergy()));
+    ASSERT_EQUAL(profile, nb->getReciprocalSpaceKernelType());
+}
+
 int main(int argc, char** argv) {
     try {
         initializeTests(argc, argv);
@@ -230,7 +326,11 @@ int main(int argc, char** argv) {
                 runCase(kernel, true, true, false, false, order);
                 testChargeSpreading(kernel, order);
                 testOddGrid(kernel, order);
+                testLiquid(kernel, order, NonbondedForce::PME);
+                testLiquid(kernel, order, NonbondedForce::LJPME);
             }
+            testMinimizeOverlappingAtoms(kernel, NonbondedForce::PME);
+            testMinimizeOverlappingAtoms(kernel, NonbondedForce::LJPME);
             ++i;
         }
         // The two splittings recover the same total but partition it differently.

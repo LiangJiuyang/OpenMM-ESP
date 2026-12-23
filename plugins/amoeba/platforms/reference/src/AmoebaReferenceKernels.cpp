@@ -30,6 +30,7 @@
 #include "openmm/internal/AmoebaWcaDispersionForceImpl.h"
 #include "ReferencePlatform.h"
 #include "openmm/internal/ContextImpl.h"
+#include "openmm/internal/EspFallback.h"
 #include "openmm/AmoebaMultipoleForce.h"
 #include "openmm/HippoNonbondedForce.h"
 #include "openmm/internal/AmoebaMultipoleForceImpl.h"
@@ -167,7 +168,7 @@ ReferenceCalcAmoebaMultipoleForceKernel::~ReferenceCalcAmoebaMultipoleForceKerne
 }
 
 void ReferenceCalcAmoebaMultipoleForceKernel::initialize(const System& system, const AmoebaMultipoleForce& force) {
-    if (force.getNonbondedMethod() == AmoebaMultipoleForce::PME && force.getReciprocalSpaceKernelType() != AmoebaMultipoleForce::PMEKernel)
+    if (force.getNonbondedMethod() == AmoebaMultipoleForce::PME && force.getReciprocalSpaceKernelType() != AmoebaMultipoleForce::PMEKernel && !EspFallback::isActive())
         throw OpenMMException("AmoebaMultipoleForce: the ESP reciprocal-space kernel is not supported on the Reference platform");
 
     numMultipoles   = force.getNumMultipoles();
@@ -808,7 +809,7 @@ ReferenceCalcHippoNonbondedForceKernel::~ReferenceCalcHippoNonbondedForceKernel(
 
 void ReferenceCalcHippoNonbondedForceKernel::initialize(const System& system, const HippoNonbondedForce& force) {
     numParticles = force.getNumParticles();
-    if (force.getNonbondedMethod() == HippoNonbondedForce::PME && force.getReciprocalSpaceKernelType() == HippoNonbondedForce::ESPKernel)
+    if (force.getNonbondedMethod() == HippoNonbondedForce::PME && force.getReciprocalSpaceKernelType() == HippoNonbondedForce::ESPKernel && !EspFallback::isActive())
         throw OpenMMException("HippoNonbondedForce: the ESP reciprocal-space kernel is not supported on the Reference platform");
     if (force.getNonbondedMethod() == HippoNonbondedForce::PME)
         ixn = new AmoebaReferencePmeHippoNonbondedForce(force, system);
