@@ -34,7 +34,7 @@ struct Options {
     bool dispersionOnly = false;
     double dispersionExceptionScale = 0.0;  // the dispersion scale of the intramolecular exceptions
     vector<int> dispersionMesh = {0, 0, 0};
-    string damping;  // the platform property HippoDamping, or empty for the default (Accurate)
+    string damping;  // the platform property HippoDamping, or empty for the default (Standard)
 };
 
 /**
@@ -324,7 +324,9 @@ static void testUpdateParameters() {
 static void testDampingPolicy() {
     const vector<Vec3> pos = makeCluster(6, 0.31);
     const Vec3 box[3] = {Vec3(1.9, 0, 0), Vec3(0, 1.9, 0), Vec3(0, 0, 1.9)};
-    const Evaluation ref = evaluate(pos, box, Options());
+    Options accurate;
+    accurate.damping = "Accurate";
+    const Evaluation ref = evaluate(pos, box, accurate);
     for (const char* damping : {"Standard", "Auto"}) {
         Options opt;
         opt.damping = damping;

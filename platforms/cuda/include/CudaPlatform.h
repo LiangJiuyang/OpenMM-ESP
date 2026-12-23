@@ -128,7 +128,7 @@ public:
         static const std::string key = "DeterministicForces";
         return key;
     }
-    /** Select the Accurate, Auto, or Standard HIPPO damping policy for this Context. */
+    /** Select the Standard (default), Accurate, or Auto HIPPO damping policy for this Context. */
     static const std::string& CudaHippoDamping() {
         static const std::string key = "HippoDamping";
         return key;

@@ -131,7 +131,7 @@ CudaPlatform::CudaPlatform() {
     setPropertyDefaultValue(CudaUseCpuPme(), "false");
     setPropertyDefaultValue(CudaDisablePmeStream(), "false");
     setPropertyDefaultValue(CudaDeterministicForces(), "false");
-    setPropertyDefaultValue(CudaHippoDamping(), "Accurate");
+    setPropertyDefaultValue(CudaHippoDamping(), "Standard");
     setPropertyDefaultValue(CudaCompiler(), "");
     setPropertyDefaultValue(CudaHostCompiler(), "");
 #ifdef _MSC_VER

@@ -113,10 +113,12 @@ static void testHippoDampingPolicy() {
     force->setCutoffDistance(0.9);
     force->setSwitchingDistance(0.8);
     force->setReciprocalSpaceKernelType(HippoNonbondedForce::ESPKernel);
-    VerletIntegrator ia(0.001), ib(0.001), ic(0.001);
-    Context accurate(system, ia, platform);
+    VerletIntegrator ia(0.001), ib(0.001), ic(0.001), id(0.001);
+    Context accurate(system, ia, platform, {{"HippoDamping", "accurate"}});
     Context automatic(system, ib, platform, {{"HippoDamping", "auto"}});
     Context compatible(system, ic, platform, {{"HippoDamping", "sTaNdArD"}});
+    Context standard(system, id, platform);
+    ASSERT_EQUAL(string("Standard"), platform.getPropertyValue(standard, "HippoDamping"));
     ASSERT_EQUAL(string("Accurate"), platform.getPropertyValue(accurate, "HippoDamping"));
     ASSERT_EQUAL(string("Auto"), platform.getPropertyValue(automatic, "HippoDamping"));
     const vector<Vec3> original = getWaterDimerPositions();

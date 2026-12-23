@@ -86,13 +86,13 @@ The CUDA Platform recognizes the following Platform-specific properties:
   computation, allowing the CPU to do other work.  If it is set to “false”, CUDA
   will spin-lock while the GPU is working.  Setting it to "false" can improve performance slightly,
   but also prevents the CPU from doing anything else while the GPU is working.
-* HippoDamping selects the integrated build's damping policy for HIPPO with PME.
-  "Accurate" (default) uses the analytic functions. On mixed-precision GPUs
+* HippoDamping selects the integrated build's damping policy for periodic HIPPO with PME or ESP.
+  "Standard" (default) uses FP32 Slater expansions for pairs of water atoms
+  up to 1.5 nm in mixed precision, and analytic evaluation in FP64 for other pairs.
+  "Accurate" uses the analytic functions for all pairs. On mixed-precision GPUs
   with low FP64 throughput, "Auto" uses compensated FP32 interval polynomials
-  for the supported water exponents and radii. "Standard" uses FP32 Slater
-  expansions for water pairs up to 1.5 nm on any mixed-precision CUDA GPU and
-  analytic evaluation for other pairs. The PME-accuracy ESP factory preset
-  selects "Standard". Other precisions use the analytic functions.
+  for the supported water exponents and radii. The high-accuracy ESP factory
+  preset selects "Accurate". Other precisions use the analytic functions.
 
 * DeterministicForces: In some cases, the CUDA platform may compute forces
   in ways that are not fully deterministic (typically differing in what order a

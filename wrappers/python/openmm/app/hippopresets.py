@@ -190,6 +190,9 @@ def _create_hippo_esp_context(system, integrator, preset='auto', properties=None
     elif properties.get('HippoDamping', '').lower() == 'standard':
         raise ValueError("select accuracy='pme' to use Standard damping in a preset")
     platform = openmm.Platform.getPlatformByName('CUDA')
+    if selected['accuracy'] == 'high' and 'HippoDamping' in platform.getPropertyNames():
+        # The default of the platform is Standard. Official OpenMM does not have this property.
+        properties.setdefault('HippoDamping', 'Accurate')
     unknown = set(properties).difference(platform.getPropertyNames())
     if unknown:
         raise ValueError('unknown CUDA properties: '+', '.join(sorted(unknown)))
@@ -239,6 +242,13 @@ def create_hippo_esp_context(system, integrator, preset='auto', properties=None,
     The cutoff, switching distance and polarization model are taken from the
     force. Pass accuracy='high' for the finer C3 profile. Explicitly named
     presets reproduce their benchmark settings.
+
+    This selects ESP with the preset's window order on the System's HIPPO force.
+    The coefficients of the preset belong only to the returned Context. Another
+    Context of this System, or of a copy loaded from XML, uses the plain window
+    of the same order, which is much less accurate. Call this function again, or
+    select order seven and automatic meshes with force.setESPParameters(7, 0, 0, 0)
+    and force.setDispersionESPParameters(0, 0, 0).
     """
     return _create_hippo_esp_context(system, integrator, preset, properties, accuracy=accuracy,
                                     automatic_mesh=(preset == 'auto'))

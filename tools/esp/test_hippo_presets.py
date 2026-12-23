@@ -212,7 +212,7 @@ class PresetTests(unittest.TestCase):
                 s.forces[0].getESPParameters = lambda: (5, 31, 38, 44)
                 c = self.module.createHippoEspContext(s, object(), accuracy=accuracy)
                 self.assertEqual(c.seen[0]['OPENMM_HIPPO_C3_GRID'], 'auto')
-                self.assertEqual(c.properties.get('HippoDamping'), None if accuracy == 'high' else 'Standard')
+                self.assertEqual(c.properties.get('HippoDamping'), 'Accurate' if accuracy == 'high' else 'Standard')
                 tight = c.seen[0]['OPENMM_HIPPO_C3_TIGHT_COEFFICIENTS']
                 self.assertEqual(bool(tight), accuracy != 'high')
                 if tight:
@@ -301,7 +301,7 @@ class PresetTests(unittest.TestCase):
             self.assertIn(('setESPParameters', (5, cg, cg, cg)), default.system.forces[0].calls)
             self.assertIn(('setDispersionESPParameters', (dg, dg, dg)), default.system.forces[0].calls)
             high = create(System(count), object(), preset=preset, accuracy='high')
-            self.assertNotIn('HippoDamping', high.properties)
+            self.assertEqual(high.properties['HippoDamping'], 'Accurate')
             self.assertIn(('setESPParameters', (5, high_cg, high_cg, high_cg)), high.system.forces[0].calls)
             self.assertIn(('setDispersionESPParameters', (high_dg, high_dg, high_dg)), high.system.forces[0].calls)
             self.assertNotEqual(high.seen[0]['OPENMM_HIPPO_C3_COEFFICIENTS'], pme.seen[0]['OPENMM_HIPPO_C3_COEFFICIENTS'])
