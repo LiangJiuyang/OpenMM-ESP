@@ -132,7 +132,7 @@
     "public_snapshot_bytes_equal_within_each_profile": true
   },
   "math_header_provenance": {
-    "scope": "Comment-only citation correction; historical source hashes remain historical. GNU 13.3 release preprocessing is byte-identical before and after the correction.",
+    "scope": "The citation correction changed only comments. On 2026-12-23 the code changed: the quadrature rule of prol0int0r is computed once, AMOEBA uses more window points for some tolerances, and an unused copy of the AMOEBA rule was removed. The coefficients for a given order are unchanged. Historical source hashes remain historical.",
     "compiler": "GNU13.3",
     "preprocessing_flags": [
       "-O3",
@@ -154,8 +154,8 @@
       },
       "AmoebaEspPswf.h": {
         "historical_release_sha256": "88b1f00369d5256bb4479ac1216314ede4d38b64746303eab3cfd6af7a382db5",
-        "release_sha256": "c06d3e5ded03a2b79c213158a27514f91d9e987f9fd240e511c16c58f0feb80f",
-        "release_preprocessed_sha256": "5735a78451161b10d1e4078ebbd49055d8a2cc94f154d11417c40049786c5231"
+        "release_sha256": "3de6ee690211145cbfd48252c5d5ca05dd3e4bcbe3d8cb9278fc107fd1fc03c5",
+        "release_preprocessed_sha256": "5495f0c19f886cb8f0ecb05136f9007dc245ef04ccff9279e9e13cae858a31eb"
       }
     }
   },

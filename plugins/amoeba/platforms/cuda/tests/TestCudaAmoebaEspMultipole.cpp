@@ -589,6 +589,25 @@ static void testC5Accuracy() {
     }
 }
 
+// A tighter tolerance must never make the forces less accurate.  The number of points covered by the window has to increase before
+// its aliasing error dominates.  This tests both sides of the tolerances at which it does.
+static void testEspErrorFollowsTolerance() {
+    WaterBox options;
+    options.box[0] = Vec3(2.2, 0, 0);
+    options.box[1] = Vec3(0, 2.4, 0);
+    options.box[2] = Vec3(0, 0, 2.3);
+    options.polarization = AmoebaMultipoleForce::Direct;
+    const WaterBoxResult reference = evaluateWaterBox(options, AmoebaMultipoleForce::PMEKernel, 1e-7);
+    double smallest = numeric_limits<double>::infinity();
+    for (double tolerance : {1e-3, 1e-4, 2.1e-5, 1.1e-5, 1e-5, 3e-6, 1e-6, 5e-7}) {
+        const double error = relativeForceError(evaluateWaterBox(options, AmoebaMultipoleForce::ESPKernel, tolerance).evaluation, reference.evaluation);
+        cout << "ESP: tolerance " << tolerance << ", relative error of forces " << error << endl;
+        ASSERT(error < 1.2*smallest);
+        smallest = min(smallest, error);
+    }
+    ASSERT(smallest < 5e-5);
+}
+
 // The covalent maps can be the only connection between the atoms of a molecule.  These atoms must stay together when the
 // platform reorders molecules.
 static void testMoleculesConnectedByCovalentMaps(AmoebaMultipoleForce::ReciprocalSpaceKernelType kernel) {
@@ -674,6 +693,7 @@ void runPlatformTests() {
         testDifferentAxisAtoms(false);
         testDifferentAxisAtoms(true);
         testC5Accuracy();
+        testEspErrorFollowsTolerance();
         for (auto kernel : {AmoebaMultipoleForce::PMEKernel, AmoebaMultipoleForce::ESPKernel, AmoebaMultipoleForce::ESPC5Kernel})
         testMoleculesConnectedByCovalentMaps(AmoebaMultipoleForce::PMEKernel);
         testMoleculesConnectedByCovalentMaps(AmoebaMultipoleForce::ESPKernel);

@@ -1069,12 +1069,19 @@ static inline void prol0eva4(double x, const double* w, double& psi0, double& de
 }
 
 static inline void prol0int0r(const double* w, double r, double& val) {
-    int npts = 200;
-    std::vector<double> xs(npts), ws(npts), fvals(npts);
-
-    int itype = 1;
-    std::vector<std::vector<double>> u, v;
-    legeexps(itype, npts, xs.data(), u, v, ws.data());
+    // The nodes and weights are the same in every call, and computing them takes longer than everything else.
+    struct Quadrature {
+        std::vector<double> xs, ws;
+        Quadrature() : xs(200), ws(200) {
+            std::vector<std::vector<double>> u, v;
+            legeexps(1, (int) xs.size(), xs.data(), u, v, ws.data());
+        }
+    };
+    static const Quadrature quadrature;
+    const std::vector<double>& xs = quadrature.xs;
+    const std::vector<double>& ws = quadrature.ws;
+    const int npts = xs.size();
+    std::vector<double> fvals(npts);
 
     double derpsi0;
     for (int i = 0; i < npts; ++i) {
@@ -1201,10 +1208,14 @@ static inline int select_esp_order_from_tolerance(double tol) {
     return std::max(4, (int) std::ceil(-std::log10(tol)) + 1);
 }
 
-// AMOEBA currently benefits from a more conservative stencil at tol=1e-5.
+// The window has the bandwidth c of the split.  When the tolerance becomes tighter at a fixed order, c increases, and the window
+// resolves less of it.  From some point on, the aliasing error grows instead of the total error becoming smaller.  AMOEBA uses
+// more points before that happens.
 static inline int select_amoeba_esp_order_from_tolerance(double tol) {
     const int order = select_esp_order_from_tolerance(tol);
-    if (tol <= 1.0e-5)
+    if (tol < 3.0e-6)
+        return std::max(order, 8);
+    if (tol < 2.0e-5)
         return std::max(order, 7);
     return order;
 }
