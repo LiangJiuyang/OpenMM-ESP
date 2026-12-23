@@ -279,7 +279,7 @@ python tools/esp/test_fixed_charge_esp_water.py --order 7
 
 ## AMOEBA and HIPPO MD performance
 
-The timings in this section and in the [fixed-charge section](#fixed-charge-esp-performance)
+The AMOEBA timings in this section and the timings in the [fixed-charge section](#fixed-charge-esp-performance)
 are from November 2026. The present kernels are faster.
 
 ### AMOEBA with ESPKernel
@@ -303,10 +303,10 @@ At 171,840 atoms on Blackwell, AMOEBA went from 17.98 to 10.99 ms/step. [Step ti
 
 | Water atoms | H100 PCIe, official PME → ESP (ms/step) | RTX PRO 6000 Blackwell, official PME → ESP (ms/step) |
 |---|---:|---:|
-| 21,480 | 3.123 → 2.510 (1.24×) | 1.526 → 1.078 (1.42×) |
-| 171,840 | 21.180 → 10.990 (1.93×) | 17.019 → 5.318 (3.20×) |
+| 21,480 | 3.145 → 0.874 (3.60×) | 1.478 → 0.546 (2.71×) |
+| 171,840 | 21.264 → 4.530 (4.69×) | 16.748 → 2.480 (6.75×) |
 
-Times are median complete 1 fs MD steps at a 0.7 nm cutoff. On Blackwell, the smaller C3 meshes save most on the large box. At 21,480 atoms, reusing the damped C3 radial weights across three induced-field evaluations saves 40 µs per step. [Fixed and induced fields, full-step times and accuracy](HIPPO_P5_PRESETS.md#blackwell-polarization-fields-at-21480-atoms) · [Meshes, energy drift and L40S results](HIPPO_P5_PRESETS.md#c3-at-official-pme-accuracy)
+Times are means over five runs of complete 1 fs MD steps at a 0.7 nm cutoff, measured on 2026-12-23 with the present kernels. [All runs and errors](PERFORMANCE_BENCHMARKS.md#hippo-with-the-default-preset) · [Meshes, energy drift and earlier timings](HIPPO_P5_PRESETS.md#c3-at-official-pme-accuracy)
 
 ## Fixed-charge ESP performance
 
@@ -429,6 +429,7 @@ The table gives the time of official OpenMM 8.5.0 PME divided by the time of `ES
 ### HIPPO P5 benchmark
 
 This benchmark of the high-accuracy P5 preset used one H100 PCIe and CUDA mixed precision.
+It is from November 2026. The present kernels are faster. [Current timings](PERFORMANCE_BENCHMARKS.md#hippo-with-the-default-preset)
 Each method ran 1,000 warm-up and 5,000 timed 1 fs steps from the same
 initial state. The matching-cutoff comparison uses 0.7 nm and a PME
 Ewald tolerance of 1e-5.

@@ -4,18 +4,24 @@ ESP splits long-range interactions between real space and a Fourier mesh with pr
 
 ## Performance
 
-Time per MD step of AMOEBA simulations with PME and with C⁵ ESP:
+Time per MD step with the default Ewald cutoff of Tinker, 0.7 nm:
 
-| System | GPU | PME (ms) | ESP (ms) | Speedup at the same cutoff | Speedup at the fastest cutoffs |
-|---|---|---:|---:|---:|---:|
-| Solvated protein, 34,255 atoms | L40S | 25.59 | 2.59 | **9.9×** | 2.6× |
-| | RTX PRO 6000 Blackwell | 10.08 | 1.96 | **5.1×** | 2.3× |
-| | H100 PCIe | 17.75 | 3.80 | **4.7×** | 2.1× |
-| Water, 171,840 atoms | L40S | 179.28 | 12.87 | **13.9×** | 3.3× |
-| | RTX PRO 6000 Blackwell | 79.63 | 9.16 | **8.7×** | 3.1× |
-| | H100 PCIe | 78.35 | 17.47 | **4.5×** | 2.8× |
+| Force field | System | GPU | PME (ms) | ESP (ms) | Speedup |
+|---|---|---|---:|---:|---:|
+| AMOEBA | Solvated protein, 34,255 atoms | L40S | 25.59 | 2.59 | **9.9×** |
+| | | RTX PRO 6000 Blackwell | 10.08 | 1.96 | **5.1×** |
+| | | H100 PCIe | 17.75 | 3.80 | **4.7×** |
+| | Water, 171,840 atoms | RTX PRO 6000 Blackwell | 86.51 | 9.82 | **8.8×** |
+| | | H100 PCIe | 82.69 | 17.39 | **4.8×** |
+| HIPPO | Water, 21,480 atoms | RTX PRO 6000 Blackwell | 1.48 | 0.55 | **2.7×** |
+| | | H100 PCIe | 3.15 | 0.87 | **3.6×** |
+| | Water, 171,840 atoms | RTX PRO 6000 Blackwell | 16.75 | 2.48 | **6.8×** |
+| | | H100 PCIe | 21.26 | 4.53 | **4.7×** |
 
-Both methods used an error tolerance of 10⁻⁵ and mixed precision on one GPU. OpenMM selected the PME parameters. Multipole forces and induced dipoles were within 5 × 10⁻⁵ of converged PME for both methods. The last column compares each method at its own fastest cutoff. [Cutoffs, meshes and all timings](docs/esp/PERFORMANCE_BENCHMARKS.md#amoeba-with-c5-esp)
+All runs used one GPU, mixed precision and an error tolerance of 10⁻⁵. OpenMM selected the PME parameters and the ESP meshes.
+
+- **AMOEBA**: PME and C⁵ ESP ran in the same build. Multipole forces and induced dipoles were within 5 × 10⁻⁵ of converged PME. [Longer cutoffs, meshes and all timings](docs/esp/PERFORMANCE_BENCHMARKS.md#amoeba-with-c5-esp)
+- **HIPPO**: PME ran in official OpenMM 8.5.0. ESP ran in this build with its default preset, which targets the accuracy of that PME. The relative force error was 3.7 × 10⁻⁴ with ESP and 8.6 × 10⁻⁴ with PME. [Meshes, errors and all timings](docs/esp/PERFORMANCE_BENCHMARKS.md#hippo-with-the-default-preset)
 
 ## Use ESP
 

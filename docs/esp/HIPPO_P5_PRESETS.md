@@ -19,6 +19,7 @@ Select the replica preset by name for the exact 2×2×2 replica. It uses its
 original configuration when accuracy is omitted.
 
 The timings on this page are from November 2026. The present kernels are faster.
+[Current timings](PERFORMANCE_BENCHMARKS.md#hippo-with-the-default-preset)
 
 ## Original high-accuracy P5 parameters
 

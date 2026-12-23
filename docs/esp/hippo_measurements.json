@@ -1,0 +1,140 @@
+{
+ "date": "2026-12-23",
+ "precision": "mixed",
+ "ewald_error_tolerance": 1e-05,
+ "cutoff_nm": 0.7,
+ "switching_distance_nm": 0.6,
+ "time_step_fs": 1,
+ "integrator": "Verlet",
+ "water": "rigid",
+ "methods": {
+  "pme_official": "PME of the official OpenMM 8.5.0 wheel",
+  "pme_standard_damping": "PME of this build with HippoDamping=Standard",
+  "esp_default": "create_hippo_esp_context(system, integrator)",
+  "esp_high": "create_hippo_esp_context(system, integrator, accuracy=\"high\", properties={\"HippoDamping\": \"Auto\"})"
+ },
+ "error_reference": "PME in double precision, cutoff 0.7 nm; largest relative RMS error over the configurations, energy in kJ/mol per atom",
+ "reference_meshes": {
+  "21480": [
+   600,
+   600,
+   600
+  ],
+  "171840": [
+   1000,
+   1000,
+   1000
+  ]
+ },
+ "reference_splitting_per_nm": 5.2,
+ "difference_to_second_reference": [
+  {
+   "atoms": 21480,
+   "mesh": [
+    540,
+    540,
+    540
+   ],
+   "splitting_per_nm": 5.4,
+   "force": 1.279e-05,
+   "induced_dipole": 1.245e-06,
+   "potential_energy": 2.74e-06
+  },
+  {
+   "atoms": 171840,
+   "mesh": [
+    900,
+    900,
+    900
+   ],
+   "splitting_per_nm": 5.4,
+   "force": 1.863e-05,
+   "induced_dipole": 1.769e-06,
+   "potential_energy": 3.13e-06
+  }
+ ],
+ "errors": [
+  {
+   "atoms": 21480,
+   "method": "pme_official",
+   "configurations": 5,
+   "force": 0.0008639,
+   "induced_dipole": 0.000243,
+   "potential_energy": 8.09e-05
+  },
+  {
+   "atoms": 21480,
+   "method": "pme_standard_damping",
+   "configurations": 5,
+   "force": 5.226e-05,
+   "induced_dipole": 1.398e-05,
+   "potential_energy": 7.92e-05
+  },
+  {
+   "atoms": 21480,
+   "method": "esp_default",
+   "configurations": 5,
+   "force": 0.0003668,
+   "induced_dipole": 0.0001368,
+   "potential_energy": 2.02e-05
+  },
+  {
+   "atoms": 21480,
+   "method": "esp_high",
+   "configurations": 5,
+   "force": 9.654e-05,
+   "induced_dipole": 2.812e-05,
+   "potential_energy": 1.57e-05
+  },
+  {
+   "atoms": 171840,
+   "method": "pme_official",
+   "configurations": 3,
+   "force": 0.0008587,
+   "induced_dipole": 0.0002496,
+   "potential_energy": 5.86e-05
+  },
+  {
+   "atoms": 171840,
+   "method": "pme_standard_damping",
+   "configurations": 3,
+   "force": 5.405e-05,
+   "induced_dipole": 1.447e-05,
+   "potential_energy": 7.95e-05
+  },
+  {
+   "atoms": 171840,
+   "method": "esp_default",
+   "configurations": 3,
+   "force": 0.0003666,
+   "induced_dipole": 0.0001368,
+   "potential_energy": 2.16e-05
+  },
+  {
+   "atoms": 171840,
+   "method": "esp_high",
+   "configurations": 3,
+   "force": 9.743e-05,
+   "induced_dipole": 2.806e-05,
+   "potential_energy": 2.92e-05
+  }
+ ],
+ "ms_per_step": [
+  {"gpu": "NVIDIA H100 PCIe", "atoms": 21480, "method": "pme_official", "coulomb_mesh": [192, 192, 192], "dispersion_mesh": [96, 96, 96], "timed_steps": 5000, "warmup_steps": 1000, "runs": [3.127, 3.146, 3.153, 3.125, 3.175]},
+  {"gpu": "NVIDIA H100 PCIe", "atoms": 21480, "method": "pme_standard_damping", "coulomb_mesh": [192, 192, 192], "dispersion_mesh": [96, 96, 96], "timed_steps": 5000, "warmup_steps": 1000, "runs": [1.892, 1.883, 1.901, 1.89, 1.903]},
+  {"gpu": "NVIDIA H100 PCIe", "atoms": 21480, "method": "esp_default", "coulomb_mesh": [48, 48, 48], "dispersion_mesh": [30, 30, 30], "timed_steps": 5000, "warmup_steps": 1000, "runs": [0.863, 0.856, 0.88, 0.881, 0.892]},
+  {"gpu": "NVIDIA H100 PCIe", "atoms": 21480, "method": "esp_high", "coulomb_mesh": [90, 90, 90], "dispersion_mesh": [42, 42, 42], "timed_steps": 5000, "warmup_steps": 1000, "runs": [1.111, 1.111, 1.133, 1.138, 1.116]},
+  {"gpu": "NVIDIA H100 PCIe", "atoms": 171840, "method": "pme_official", "coulomb_mesh": [384, 384, 384], "dispersion_mesh": [192, 192, 192], "timed_steps": 2000, "warmup_steps": 500, "runs": [21.285, 21.206, 21.285, 21.332, 21.21]},
+  {"gpu": "NVIDIA H100 PCIe", "atoms": 171840, "method": "pme_standard_damping", "coulomb_mesh": [384, 384, 384], "dispersion_mesh": [192, 192, 192], "timed_steps": 2000, "warmup_steps": 500, "runs": [16.924, 16.896, 16.939, 16.884, 16.874]},
+  {"gpu": "NVIDIA H100 PCIe", "atoms": 171840, "method": "esp_default", "coulomb_mesh": [96, 96, 96], "dispersion_mesh": [60, 60, 60], "timed_steps": 2000, "warmup_steps": 500, "runs": [4.544, 4.54, 4.54, 4.496, 4.53]},
+  {"gpu": "NVIDIA H100 PCIe", "atoms": 171840, "method": "esp_high", "coulomb_mesh": [180, 180, 180], "dispersion_mesh": [84, 84, 84], "timed_steps": 2000, "warmup_steps": 500, "runs": [6.397, 6.396, 6.398, 6.412, 6.42]},
+  {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "atoms": 21480, "method": "pme_official", "coulomb_mesh": [192, 192, 192], "dispersion_mesh": [96, 96, 96], "timed_steps": 5000, "warmup_steps": 1000, "runs": [1.478, 1.472, 1.469, 1.455, 1.518]},
+  {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "atoms": 21480, "method": "pme_standard_damping", "coulomb_mesh": [192, 192, 192], "dispersion_mesh": [96, 96, 96], "timed_steps": 5000, "warmup_steps": 1000, "runs": [1.092, 1.064, 1.066, 1.062, 1.064]},
+  {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "atoms": 21480, "method": "esp_default", "coulomb_mesh": [48, 48, 48], "dispersion_mesh": [30, 30, 30], "timed_steps": 5000, "warmup_steps": 1000, "runs": [0.555, 0.539, 0.538, 0.548, 0.55]},
+  {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "atoms": 21480, "method": "esp_high", "coulomb_mesh": [90, 90, 90], "dispersion_mesh": [42, 42, 42], "timed_steps": 5000, "warmup_steps": 1000, "runs": [0.835, 0.792, 0.803, 0.806, 0.806]},
+  {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "atoms": 171840, "method": "pme_official", "coulomb_mesh": [384, 384, 384], "dispersion_mesh": [192, 192, 192], "timed_steps": 2000, "warmup_steps": 500, "runs": [16.737, 16.747, 16.763, 16.742, 16.752]},
+  {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "atoms": 171840, "method": "pme_standard_damping", "coulomb_mesh": [384, 384, 384], "dispersion_mesh": [192, 192, 192], "timed_steps": 2000, "warmup_steps": 500, "runs": [14.904, 14.915, 14.917, 14.919, 14.911]},
+  {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "atoms": 171840, "method": "esp_default", "coulomb_mesh": [96, 96, 96], "dispersion_mesh": [60, 60, 60], "timed_steps": 2000, "warmup_steps": 500, "runs": [2.477, 2.483, 2.483, 2.478, 2.479]},
+  {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "atoms": 171840, "method": "esp_high", "coulomb_mesh": [180, 180, 180], "dispersion_mesh": [84, 84, 84], "timed_steps": 2000, "warmup_steps": 500, "runs": [5.13, 5.132, 5.129, 5.131, 5.129]}
+ ]
+}
