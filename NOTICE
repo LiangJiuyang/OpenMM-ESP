@@ -1,0 +1,49 @@
+ESP-POL for OpenMM
+https://github.com/LiangJiuyang/OpenMM-ESP
+
+Original ESP-POL contributions are credited to their respective authors.
+The licensing terms and scope are described in LICENSE.
+
+OpenMM
+Portions copyright (c) 2008-2025 Stanford University and the Authors.
+https://openmm.org/development
+
+This fork modifies OpenMM 8.5 to add Ewald summation with prolates for
+AMOEBA and HIPPO. The files were modified in 2026.
+The solvers started from development versions of OpenMM by two authors.
+
+    AMOEBA ESP by Libin Lu
+    6a61bfc7fd672e95e51846a6318eef143abd300f
+
+    HIPPO ESP by Xuanzhao Gao
+    ca879135539c1fc77f9d5059dc3e7fe3333e9053
+
+GROMACS ESP by Libin Lu
+https://github.com/lu1and10/Ewald-Splitting-with-Prolates
+The PSWF routines in plugins/amoeba/platforms/common/src/AmoebaEspPswf.h
+and HippoEspPswf.h are translated from src/gromacs/math/pswf.cpp. GROMACS
+is distributed under the GNU Lesser General Public License, version 2.1 or
+later. The routines go back to Fortran code by Vladimir Rokhlin.
+
+torch-esp, based on torch-pme
+https://github.com/lab-cosmo/torch-pme
+The split of the 1/r^6 dispersion in
+plugins/amoeba/platforms/common/src/EspDispersionSplit.h is ported from
+torch-esp. The BSD 3-Clause License of torch-pme is in
+docs-source/licenses/Licenses.txt.
+
+esp_spread
+tools/esp/hippo_c3/hippo_c3_coefficients.py contains code from
+esp_spread. Its MIT License is in docs-source/licenses/Licenses.txt.
+
+Hilbert Curve implementation copyright 1998, Rice University
+
+OpenCL C++ bindings
+Copyright (c) 2008-2024 The Khronos Group Inc.
+
+docs/esp/provenance.json records the sources of the first integration of
+4 November 2026. tools/esp/hippo_c3/source_attribution.json lists the
+origins of the HIPPO coefficient tools.
+
+Additional component credits and license notices are in
+docs-source/licenses/Licenses.txt and the individual source files.

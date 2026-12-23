@@ -1,0 +1,91 @@
+{
+  "coulomb": [
+    {
+      "path": "esp_spread/src/esp_split_cp.m",
+      "sha256": "07502c98243f8530c86d72d405f054453e6d92ee469fc370081a88e7ec29f6ae"
+    },
+    {
+      "path": "esp_spread/src/build_split_E.m",
+      "sha256": "b73ca6e9c50ee52bdf36ef9c255a9d859cc170899e6f245869592835799a98fc"
+    },
+    {
+      "path": "esp_spread/src/spread_window_constraints.m",
+      "sha256": "32129fb2100254a7914f19dcc3ffb438850b074535cc9eb9621e4573f299cde9"
+    },
+    {
+      "path": "esp_spread/src/export_esp_c3_lammps.m",
+      "sha256": "fe3f69a4db39a71ddb461984e866026753d825d39c9c875f10f9da7818c80f62"
+    },
+    {
+      "path": "esp_spread/experiments/review_c2_splits.py",
+      "sha256": "d356294980b2222be71c20ed6f7ca7c8150b83a6b18395c5bfcce8284686526a"
+    },
+    {
+      "path": "esp_spread/experiments/review_finite_grids.py",
+      "sha256": "9dc7f8d7876019e59eb6ae5d2fa8340beaf15856f79900f027f766c5bfd0d8f8"
+    },
+    {
+      "path": "esp_spread/experiments/review_refinement.py",
+      "sha256": "2039b0519cfe117ede5693732719934f44fa2caa9bdd8ffdd8d5fb6e616c9158"
+    },
+    {
+      "path": "esp_spread/experiments/review_coulomb_endpoint.py",
+      "sha256": "56cb7610cee12343760b88960c450278f311442d49bad11140d28d82a8139312"
+    }
+  ],
+  "dispersion": [
+    {
+      "path": "esp_spread/src/esp_split_cp6.m",
+      "sha256": "45d6e3f1e054f3e29091dc284d48b5e822d4b0b8d8b9b4ea0d7dfc404149fc0d"
+    },
+    {
+      "path": "esp_spread/src/build_split_E6.m",
+      "sha256": "58223aab78947a565fcacdb4f77ad43e9a5905ddc28419b766d20bea2d83392f"
+    },
+    {
+      "path": "esp_spread/src/r6_hatS6_basis_compact.m",
+      "sha256": "8b895a186851d2628c076d6c3f960cef483acd416a1c6762dfd25eb9e7b20fe3"
+    },
+    {
+      "path": "esp_spread/src/r6_origin_series.m",
+      "sha256": "bc9575eee5b484ad9255458b23b6ee0884e4a46266652c1bf10cd6135230330c"
+    },
+    {
+      "path": "esp_spread/src/r6_c2_select_csplit.m",
+      "sha256": "6f4209f7668d18d8d04a5c0723fee0115a27471de9f4261f6792073782bf2329"
+    },
+    {
+      "path": "esp_spread/src/spread_window_constraints.m",
+      "sha256": "32129fb2100254a7914f19dcc3ffb438850b074535cc9eb9621e4573f299cde9"
+    },
+    {
+      "path": "implementation_origin/hippo_d6_coefficients.py",
+      "sha256": "f56e8107f47c6d3f653aef14235bf3b2c240152b95f44d11be1cc2b3712ada75"
+    },
+    {
+      "path": "implementation_origin/hippo_d6_tables.py",
+      "sha256": "b25e400fe890758db3a2d576499d6cc64f9459ecbeb27f14b8413268caad2eb1"
+    },
+    {
+      "path": "implementation_origin/hippo_c3_coefficients.py",
+      "sha256": "fa58456ad810bc1e2eb5a70b0da5fb18abcd0edf8e70f5bc1796f8c50d82e693"
+    }
+  ],
+  "portable_generator_origins": {
+    "hippo_c3_coefficients.py": {
+      "original_path": "followups/hippo_c3_coefficients.py",
+      "original_sha256": "fa58456ad810bc1e2eb5a70b0da5fb18abcd0edf8e70f5bc1796f8c50d82e693",
+      "adaptation": "relative imports and portable provenance; dispersion coverage metadata is checked against runtime geometry"
+    },
+    "hippo_d6_coefficients.py": {
+      "original_path": "followups/hippo_d6_coefficients.py",
+      "original_sha256": "f56e8107f47c6d3f653aef14235bf3b2c240152b95f44d11be1cc2b3712ada75",
+      "adaptation": "relative imports and portable provenance; dispersion coverage metadata is checked against runtime geometry"
+    },
+    "hippo_d6_tables.py": {
+      "original_path": "followups/hippo_d6_tables.py",
+      "original_sha256": "b25e400fe890758db3a2d576499d6cc64f9459ecbeb27f14b8413268caad2eb1",
+      "adaptation": "relative imports and portable provenance; dispersion coverage metadata is checked against runtime geometry"
+    }
+  }
+}

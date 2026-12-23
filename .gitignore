@@ -1,0 +1,10 @@
+__pycache__
+build
+build?
+
+# macOS
+.DS_Store
+
+# Local installation and Python environment
+/install/
+/.venv/

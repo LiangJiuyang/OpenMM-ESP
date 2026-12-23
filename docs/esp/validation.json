@@ -1,0 +1,911 @@
+{
+  "status": "passed",
+  "date": "2026-11-04",
+  "environment": {
+    "os": "Rocky Linux 9",
+    "compiler": "GCC 13.3.0",
+    "cuda": "12.5.1",
+    "python": "3.11.11",
+    "gpu": "NVIDIA H100 PCIe 80 GB"
+  },
+  "build": {
+    "status": "passed",
+    "binary_sha256": {
+      "libOpenMM.so": "d6214992346516ae3d03b338c71e160fe0937c6e88a8c2a9a8346587255a9d74",
+      "libOpenMMAmoeba.so": "8ff40d98b690b26fe42f0982024780719458fece19540403b4541f09193f9988",
+      "libOpenMMCUDA.so": "19cee695d4c304d3436e7cd3c1886600ef0236e0807684b6106306142504a167",
+      "libOpenMMAmoebaCUDA.so": "119d656c471ea726f5a4b4df1b2ba73ee88fb3b218ce2d246a77e3d6c8ecebf9"
+    }
+  },
+  "host_tests": {
+    "passed": 5,
+    "tests": [
+      "TestReferenceAmoebaMultipoleForce",
+      "TestReferenceHippoNonbondedForce",
+      "TestCudaEspPswfTables",
+      "TestSerializeAmoebaMultipoleForce",
+      "TestSerializeHippoNonbondedForce"
+    ]
+  },
+  "gpu_groups": [
+    {
+      "status": "passed",
+      "index": 0,
+      "allocation": {
+        "gpu": "NVIDIA H100 PCIe, device 15, 615.71.09"
+      },
+      "binary_sha256": {
+        "install-fixed/lib/libOpenMM.so": "d6214992346516ae3d03b338c71e160fe0937c6e88a8c2a9a8346587255a9d74",
+        "install-fixed/lib/libOpenMMAmoeba.so": "8ff40d98b690b26fe42f0982024780719458fece19540403b4541f09193f9988",
+        "install-fixed/lib/plugins/libOpenMMCUDA.so": "19cee695d4c304d3436e7cd3c1886600ef0236e0807684b6106306142504a167",
+        "install-fixed/lib/plugins/libOpenMMAmoebaCUDA.so": "119d656c471ea726f5a4b4df1b2ba73ee88fb3b218ce2d246a77e3d6c8ecebf9"
+      },
+      "results": [
+        {
+          "name": "TestCudaAmoebaEspMultipole single",
+          "signature": "4a78909c74f73b0edef10cf2d210364b913c4f8465bb9772129468368cccde2e",
+          "status": "passed",
+          "seconds": 52.76869155300301,
+          "allocation": {
+            "gpu": "NVIDIA H100 PCIe, device 16, 615.71.10"
+          }
+        },
+        {
+          "name": "TestCudaHippoNonbondedForce single",
+          "signature": "04816883b2d2b9df5021814cf64bfadfdd4879ade6d23736751530cd9dd6dbc5",
+          "status": "passed",
+          "seconds": 218.87190740500228,
+          "allocation": {
+            "gpu": "NVIDIA H100 PCIe, device 15, 615.71.09"
+          }
+        }
+      ]
+    },
+    {
+      "status": "passed",
+      "index": 1,
+      "allocation": {
+        "gpu": "NVIDIA H100 PCIe, device 17, 615.71.10"
+      },
+      "binary_sha256": {
+        "install-fixed/lib/libOpenMM.so": "d6214992346516ae3d03b338c71e160fe0937c6e88a8c2a9a8346587255a9d74",
+        "install-fixed/lib/libOpenMMAmoeba.so": "8ff40d98b690b26fe42f0982024780719458fece19540403b4541f09193f9988",
+        "install-fixed/lib/plugins/libOpenMMCUDA.so": "19cee695d4c304d3436e7cd3c1886600ef0236e0807684b6106306142504a167",
+        "install-fixed/lib/plugins/libOpenMMAmoebaCUDA.so": "119d656c471ea726f5a4b4df1b2ba73ee88fb3b218ce2d246a77e3d6c8ecebf9"
+      },
+      "results": [
+        {
+          "name": "TestCudaAmoebaEspMultipole mixed",
+          "signature": "8458e5ed11c4eb9b175c7b43b14bd3dc319bba27d28b58e2730c7e9076adedb9",
+          "status": "passed",
+          "seconds": 53.51254401999904,
+          "allocation": {
+            "gpu": "NVIDIA H100 PCIe, device 17, 615.71.10"
+          }
+        },
+        {
+          "name": "TestCudaHippoNonbondedForce mixed",
+          "signature": "e20bbb22525e7b4bb4ded3e4721aef3f4fea7620eb9c2b31874df3dac645ea63",
+          "status": "passed",
+          "seconds": 226.04196483600026,
+          "allocation": {
+            "gpu": "NVIDIA H100 PCIe, device 17, 615.71.10"
+          }
+        }
+      ]
+    },
+    {
+      "status": "passed",
+      "index": 2,
+      "allocation": {
+        "gpu": "NVIDIA H100 PCIe, device 18, 615.71.10"
+      },
+      "binary_sha256": {
+        "install-fixed/lib/libOpenMM.so": "d6214992346516ae3d03b338c71e160fe0937c6e88a8c2a9a8346587255a9d74",
+        "install-fixed/lib/libOpenMMAmoeba.so": "8ff40d98b690b26fe42f0982024780719458fece19540403b4541f09193f9988",
+        "install-fixed/lib/plugins/libOpenMMCUDA.so": "19cee695d4c304d3436e7cd3c1886600ef0236e0807684b6106306142504a167",
+        "install-fixed/lib/plugins/libOpenMMAmoebaCUDA.so": "119d656c471ea726f5a4b4df1b2ba73ee88fb3b218ce2d246a77e3d6c8ecebf9"
+      },
+      "results": [
+        {
+          "name": "TestCudaAmoebaEspMultipole double",
+          "signature": "b68e31339098e6592338dac84086e77f9752046efd33765007aa449ce4e74d66",
+          "status": "passed",
+          "seconds": 1.5974184869992314,
+          "allocation": {
+            "gpu": "NVIDIA H100 PCIe, device 16, 615.71.10"
+          }
+        },
+        {
+          "name": "TestCudaHippoNonbondedForce double",
+          "signature": "9a2408d81943b32fa70f67f6ef328554a8cb13affbb24ccb9fe5d6e14e1e7f7b",
+          "status": "passed",
+          "seconds": 244.3023795750014,
+          "allocation": {
+            "gpu": "NVIDIA H100 PCIe, device 18, 615.71.10"
+          }
+        }
+      ]
+    },
+    {
+      "status": "passed",
+      "index": 3,
+      "allocation": {
+        "gpu": "NVIDIA H100 PCIe, device 17, 615.71.10"
+      },
+      "binary_sha256": {
+        "install-fixed/lib/libOpenMM.so": "d6214992346516ae3d03b338c71e160fe0937c6e88a8c2a9a8346587255a9d74",
+        "install-fixed/lib/libOpenMMAmoeba.so": "8ff40d98b690b26fe42f0982024780719458fece19540403b4541f09193f9988",
+        "install-fixed/lib/plugins/libOpenMMCUDA.so": "19cee695d4c304d3436e7cd3c1886600ef0236e0807684b6106306142504a167",
+        "install-fixed/lib/plugins/libOpenMMAmoebaCUDA.so": "119d656c471ea726f5a4b4df1b2ba73ee88fb3b218ce2d246a77e3d6c8ecebf9"
+      },
+      "results": [
+        {
+          "name": "AMOEBA large Mutual single",
+          "signature": "7f5b2043a0430f11daf675e44a75ca817b5a3e24c22d00d7cff6e416925c2d23",
+          "status": "passed",
+          "seconds": 31.76408409099895,
+          "allocation": {
+            "gpu": "NVIDIA H100 PCIe, device 17, 615.71.10"
+          }
+        },
+        {
+          "name": "four-Context smoke single",
+          "signature": "fd8675c9414a17b977386199b9b26c2e28f252cabf2c3c7a9a3d95195c928643",
+          "status": "passed",
+          "seconds": 23.57022323199999,
+          "allocation": {
+            "gpu": "NVIDIA H100 PCIe, device 17, 615.71.10"
+          }
+        },
+        {
+          "name": "AMOEBA large Mutual mixed",
+          "signature": "be822109b95a8cbbdbe3155f180d4c419b75db7b7deb156ba0dc9820384d6c5e",
+          "status": "passed",
+          "seconds": 25.9393189049988,
+          "allocation": {
+            "gpu": "NVIDIA H100 PCIe, device 17, 615.71.10"
+          }
+        },
+        {
+          "name": "four-Context smoke mixed",
+          "signature": "b5f8b6ddbbf7a2a43b0ae4298ed3ecdeb566fa5190c3d92284c0542b4f813a45",
+          "status": "passed",
+          "seconds": 22.92750673699993,
+          "allocation": {
+            "gpu": "NVIDIA H100 PCIe, device 17, 615.71.10"
+          }
+        },
+        {
+          "name": "AMOEBA full mixed",
+          "signature": "49af1815b636df62a2b8eca1c6a974af025a0a8e457c5d9d969608f501a48d96",
+          "status": "passed",
+          "seconds": 60.13806190300238,
+          "allocation": {
+            "gpu": "NVIDIA H100 PCIe, device 17, 615.71.10"
+          }
+        },
+        {
+          "name": "CUDA large clear buffer",
+          "signature": "040384d8d5aaa8021737810eb2a5f71f51e0f20a16ff17935da7619e2ac2930b",
+          "status": "passed",
+          "seconds": 1.4247037400018598,
+          "allocation": {
+            "gpu": "NVIDIA H100 PCIe, device 17, 615.71.10"
+          }
+        }
+      ]
+    },
+    {
+      "status": "passed",
+      "index": 4,
+      "allocation": {
+        "gpu": "NVIDIA H100 PCIe, device 17, 615.71.10"
+      },
+      "binary_sha256": {
+        "install-fixed/lib/libOpenMM.so": "d6214992346516ae3d03b338c71e160fe0937c6e88a8c2a9a8346587255a9d74",
+        "install-fixed/lib/libOpenMMAmoeba.so": "8ff40d98b690b26fe42f0982024780719458fece19540403b4541f09193f9988",
+        "install-fixed/lib/plugins/libOpenMMCUDA.so": "19cee695d4c304d3436e7cd3c1886600ef0236e0807684b6106306142504a167",
+        "install-fixed/lib/plugins/libOpenMMAmoebaCUDA.so": "119d656c471ea726f5a4b4df1b2ba73ee88fb3b218ce2d246a77e3d6c8ecebf9"
+      },
+      "results": [
+        {
+          "name": "HIPPO 171840 atom regression",
+          "signature": "ca3c14df4441e5b8026c264230380987109e13c6b7d894eefb998809354731c3",
+          "status": "passed",
+          "seconds": 397.23930984899926,
+          "allocation": {
+            "gpu": "NVIDIA H100 PCIe, device 17, 615.71.10"
+          }
+        }
+      ]
+    }
+  ],
+  "amoeba_large_mutual": {
+    "before": {
+      "status": "failed",
+      "atoms": 21480,
+      "precision": "mixed",
+      "polarization": "mutual",
+      "esp_tolerance": 1e-05,
+      "reference": "double PME, tolerance 1e-7, mutual induced epsilon 1e-8",
+      "relative_energy_error": 0.003133629288041798,
+      "relative_rms_force_error": 0.007672493545908251,
+      "energy_limit": 0.0001,
+      "force_limit": 0.0005
+    },
+    "after": {
+      "single": {
+        "status": "passed",
+        "atoms": 21480,
+        "precision": "single",
+        "polarization": "mutual",
+        "esp_tolerance": 1e-05,
+        "reference": "double PME, tolerance 1e-7, mutual induced epsilon 1e-8",
+        "relative_energy_error": 1.198877196630895e-07,
+        "relative_rms_force_error": 1.221852520273441e-05,
+        "energy_limit": 0.0001,
+        "force_limit": 0.0005
+      },
+      "mixed": {
+        "status": "passed",
+        "atoms": 21480,
+        "precision": "mixed",
+        "polarization": "mutual",
+        "esp_tolerance": 1e-05,
+        "reference": "double PME, tolerance 1e-7, mutual induced epsilon 1e-8",
+        "relative_energy_error": 1.0916094478311126e-07,
+        "relative_rms_force_error": 1.2219258267427971e-05,
+        "energy_limit": 0.0001,
+        "force_limit": 0.0005
+      }
+    },
+    "before_cuda_binary_sha256": "ebfea5ef3c322904c38a23d71254a284e050a197a96060d3c5c3fd2fab62774e"
+  },
+  "hippo_regression": {
+    "status": "passed",
+    "signature": "42b29a603c27f580d4b886952fc47e5f2f07e5ca5e89d3880340ed3280a86686",
+    "binary_sha256": {
+      "baseline": {
+        "libOpenMM.so": "6e93996e305f0462f1ff1c7f86a296474eb5614a7d4c76c945549e18ab3ce281",
+        "libOpenMMAmoeba.so": "6a1f471324fd7cfa763cfc6047092b369bb75dacce679608a60c6edc23f11cdd",
+        "plugins/libOpenMMCUDA.so": "f5694cb8ae2ead57335e74d91ea828c872f7ac2f92ec7becdfb6f222616b4fca",
+        "plugins/libOpenMMAmoebaCUDA.so": "22b2e746b10eb66b3df314b927e9efc2cf37b042cd2cad44ea7523a94950e05b"
+      },
+      "integrated": {
+        "libOpenMM.so": "d6214992346516ae3d03b338c71e160fe0937c6e88a8c2a9a8346587255a9d74",
+        "libOpenMMAmoeba.so": "8ff40d98b690b26fe42f0982024780719458fece19540403b4541f09193f9988",
+        "plugins/libOpenMMCUDA.so": "19cee695d4c304d3436e7cd3c1886600ef0236e0807684b6106306142504a167",
+        "plugins/libOpenMMAmoebaCUDA.so": "119d656c471ea726f5a4b4df1b2ba73ee88fb3b218ce2d246a77e3d6c8ecebf9"
+      }
+    },
+    "allocation": {
+      "gpu": "NVIDIA H100 PCIe, device 17"
+    },
+    "timing": "ABBA process order; two independent processes per install, seven native blocks of 20 calls each; no Context construction or MD integration.",
+    "rows": [
+      {
+        "case": {
+          "precision": "mixed",
+          "method": "esp",
+          "rc": 0.61,
+          "tolerance": 0.000106066017178,
+          "target": 0.001
+        },
+        "atoms": 171840,
+        "ms": {
+          "baseline": 13.1328757,
+          "integrated": 13.360563899999999
+        },
+        "mad_ms": {
+          "baseline": 0.07401682499999929,
+          "integrated": 0.11836242499999905
+        },
+        "integrated_over_baseline": 1.017337269094841,
+        "grids": {
+          "getPMEParametersInContext": [
+            0.0,
+            75,
+            75,
+            75
+          ],
+          "getDPMEParametersInContext": [
+            0.0,
+            75,
+            75,
+            75
+          ]
+        },
+        "checks": [
+          {
+            "label": "baseline",
+            "relative_force_difference": 0.0,
+            "relative_energy_difference": 0.0,
+            "max_force_error": 0.0009360426517626609,
+            "energies": [
+              -2080018.3912273317,
+              -2080023.3208432551,
+              -2074167.8129013865
+            ]
+          },
+          {
+            "label": "integrated",
+            "relative_force_difference": 7.82540645446799e-08,
+            "relative_energy_difference": 1.8345534880934596e-09,
+            "max_force_error": 0.0009360428550574334,
+            "energies": [
+              -2080018.390273292,
+              -2080023.3210975637,
+              -2074167.8090854725
+            ]
+          },
+          {
+            "label": "integrated",
+            "relative_force_difference": 7.810039980042482e-08,
+            "relative_energy_difference": 2.8003132000207e-09,
+            "max_force_error": 0.0009360427082826384,
+            "energies": [
+              -2080018.3908865368,
+              -2080023.3150185384,
+              -2074167.8117689511
+            ]
+          },
+          {
+            "label": "baseline",
+            "relative_force_difference": 7.732636855251694e-08,
+            "relative_energy_difference": 1.5665814065216899e-09,
+            "max_force_error": 0.000936042679150572,
+            "energies": [
+              -2080018.3921865341,
+              -2080023.3189928615,
+              -2074167.8161599124
+            ]
+          }
+        ],
+        "ms_rounds": {
+          "baseline": [
+            13.204494299999999,
+            13.18647255,
+            13.20929075,
+            13.16843785,
+            13.2148167,
+            13.1782497,
+            13.063421299999998,
+            13.169481350000002,
+            12.9992491,
+            12.9787003,
+            13.02046695,
+            13.00573485,
+            13.052329499999999,
+            13.09731355
+          ],
+          "integrated": [
+            13.408034599999999,
+            13.50573205,
+            13.51155325,
+            13.65834815,
+            13.423052799999999,
+            13.381500149999999,
+            13.33962765,
+            13.2369326,
+            13.24747035,
+            13.2173414,
+            13.4407341,
+            13.3196032,
+            13.154530600000001,
+            13.0597867
+          ]
+        },
+        "process_order": [
+          "baseline",
+          "integrated",
+          "integrated",
+          "baseline"
+        ],
+        "allocation": {
+          "gpu": "NVIDIA H100 PCIe, device 17"
+        }
+      },
+      {
+        "case": {
+          "precision": "double",
+          "method": "esp",
+          "rc": 0.6,
+          "tolerance": 1e-06,
+          "target": 3e-05
+        },
+        "atoms": 171840,
+        "ms": {
+          "baseline": 33.0098845,
+          "integrated": 33.116522425
+        },
+        "mad_ms": {
+          "baseline": 0.14051782499999987,
+          "integrated": 0.137545700000004
+        },
+        "integrated_over_baseline": 1.0032304846446827,
+        "grids": {
+          "getPMEParametersInContext": [
+            0.0,
+            108,
+            108,
+            108
+          ],
+          "getDPMEParametersInContext": [
+            0.0,
+            108,
+            108,
+            108
+          ]
+        },
+        "checks": [
+          {
+            "label": "integrated",
+            "relative_force_difference": 0.0,
+            "relative_energy_difference": 0.0,
+            "max_force_error": 2.8640094236545637e-05,
+            "energies": [
+              -2080096.7678662483,
+              -2080096.6641537696,
+              -2074236.492721609
+            ]
+          },
+          {
+            "label": "baseline",
+            "relative_force_difference": 0.0,
+            "relative_energy_difference": 2.2386520401424015e-16,
+            "max_force_error": 2.8640094236545637e-05,
+            "energies": [
+              -2080096.7678662483,
+              -2080096.66415377,
+              -2074236.4927216086
+            ]
+          },
+          {
+            "label": "baseline",
+            "relative_force_difference": 0.0,
+            "relative_energy_difference": 3.3579780602136026e-16,
+            "max_force_error": 2.8640094236545637e-05,
+            "energies": [
+              -2080096.7678662485,
+              -2080096.66415377,
+              -2074236.4927216084
+            ]
+          },
+          {
+            "label": "integrated",
+            "relative_force_difference": 0.0,
+            "relative_energy_difference": 3.3579780602136026e-16,
+            "max_force_error": 2.8640094236545637e-05,
+            "energies": [
+              -2080096.7678662476,
+              -2080096.6641537696,
+              -2074236.4927216084
+            ]
+          }
+        ],
+        "ms_rounds": {
+          "baseline": [
+            32.8702374,
+            32.885469549999996,
+            32.85678425,
+            32.85115125,
+            33.064585799999996,
+            33.1620482,
+            33.1253912,
+            33.0584013,
+            32.9613677,
+            32.8270403,
+            33.14121685,
+            33.16030135,
+            33.1989952,
+            32.868495949999996
+          ],
+          "integrated": [
+            33.829235249999996,
+            33.90162395,
+            34.3043299,
+            33.4891834,
+            33.194742250000004,
+            33.1025625,
+            33.13048235,
+            33.08703275,
+            33.078042599999996,
+            33.15330065,
+            33.073899749999995,
+            32.6322785,
+            32.7285078,
+            32.91965085
+          ]
+        },
+        "process_order": [
+          "integrated",
+          "baseline",
+          "baseline",
+          "integrated"
+        ],
+        "allocation": {
+          "gpu": "NVIDIA H100 PCIe, device 17"
+        }
+      },
+      {
+        "case": {
+          "precision": "mixed",
+          "method": "pme",
+          "rc": 0.64,
+          "tolerance": 0.000212132034357,
+          "target": 0.001
+        },
+        "atoms": 171840,
+        "ms": {
+          "baseline": 12.440442449999999,
+          "integrated": 12.343120275
+        },
+        "mad_ms": {
+          "baseline": 0.025684450000000858,
+          "integrated": 0.07317564999999959
+        },
+        "integrated_over_baseline": 0.9921769522755198,
+        "grids": {
+          "getPMEParametersInContext": [
+            4.3540666866140745,
+            192,
+            192,
+            192
+          ],
+          "getDPMEParametersInContext": [
+            4.3540666866140745,
+            96,
+            96,
+            96
+          ]
+        },
+        "checks": [
+          {
+            "label": "baseline",
+            "relative_force_difference": 0.0,
+            "relative_energy_difference": 0.0,
+            "max_force_error": 0.0009942553712667106,
+            "energies": [
+              -2080032.832746589,
+              -2080025.7074036498,
+              -2074193.3427496469
+            ]
+          },
+          {
+            "label": "integrated",
+            "relative_force_difference": 1.37570641614932e-07,
+            "relative_energy_difference": 5.064922349889424e-10,
+            "max_force_error": 0.0009942557753737733,
+            "energies": [
+              -2080032.8318035186,
+              -2080025.7084571703,
+              -2074193.3417747144
+            ]
+          },
+          {
+            "label": "integrated",
+            "relative_force_difference": 1.3675725870560298e-07,
+            "relative_energy_difference": 3.474034703350788e-10,
+            "max_force_error": 0.0009942553252867993,
+            "energies": [
+              -2080032.8328988228,
+              -2080025.7073427574,
+              -2074193.3434722575
+            ]
+          },
+          {
+            "label": "baseline",
+            "relative_force_difference": 1.4130523544282373e-07,
+            "relative_energy_difference": 4.830716329359163e-10,
+            "max_force_error": 0.0009942563177670666,
+            "energies": [
+              -2080032.833751394,
+              -2080025.7074712082,
+              -2074193.3436238135
+            ]
+          }
+        ],
+        "ms_rounds": {
+          "baseline": [
+            12.38786015,
+            12.44717045,
+            12.44401335,
+            12.51883755,
+            12.46576525,
+            12.416113,
+            12.4061804,
+            12.563381750000001,
+            12.393088899999999,
+            12.42933865,
+            12.3964038,
+            12.46648855,
+            12.43727445,
+            12.44361045
+          ],
+          "integrated": [
+            12.2505161,
+            12.199303500000001,
+            12.2096912,
+            12.4843378,
+            12.28076695,
+            12.42711825,
+            12.24074525,
+            12.361827850000001,
+            12.35961815,
+            12.34017165,
+            12.3460689,
+            12.3206434,
+            12.4797962,
+            12.398852
+          ]
+        },
+        "process_order": [
+          "baseline",
+          "integrated",
+          "integrated",
+          "baseline"
+        ],
+        "allocation": {
+          "gpu": "NVIDIA H100 PCIe, device 17"
+        }
+      },
+      {
+        "case": {
+          "precision": "double",
+          "method": "pme",
+          "rc": 0.9,
+          "tolerance": 1.41421356237e-05,
+          "target": 3e-05
+        },
+        "atoms": 171840,
+        "ms": {
+          "baseline": 50.686468775,
+          "integrated": 50.6663183
+        },
+        "mad_ms": {
+          "baseline": 0.20212250000000154,
+          "integrated": 0.1623669250000006
+        },
+        "integrated_over_baseline": 0.9996024486320116,
+        "grids": {
+          "getPMEParametersInContext": [
+            3.5958145584046997,
+            270,
+            270,
+            270
+          ],
+          "getDPMEParametersInContext": [
+            3.5958145584046997,
+            135,
+            135,
+            135
+          ]
+        },
+        "checks": [
+          {
+            "label": "integrated",
+            "relative_force_difference": 0.0,
+            "relative_energy_difference": 0.0,
+            "max_force_error": 2.95746563422996e-05,
+            "energies": [
+              -2080025.9700939516,
+              -2080025.974278282,
+              -2074165.9113852798
+            ]
+          },
+          {
+            "label": "baseline",
+            "relative_force_difference": 0.0,
+            "relative_energy_difference": 1.1193641162805967e-16,
+            "max_force_error": 2.95746563422996e-05,
+            "energies": [
+              -2080025.9700939513,
+              -2080025.9742782821,
+              -2074165.9113852798
+            ]
+          },
+          {
+            "label": "baseline",
+            "relative_force_difference": 0.0,
+            "relative_energy_difference": 4.477456465122387e-16,
+            "max_force_error": 2.95746563422996e-05,
+            "energies": [
+              -2080025.9700939523,
+              -2080025.9742782814,
+              -2074165.9113852808
+            ]
+          },
+          {
+            "label": "integrated",
+            "relative_force_difference": 0.0,
+            "relative_energy_difference": 5.596820581402984e-16,
+            "max_force_error": 2.95746563422996e-05,
+            "energies": [
+              -2080025.970093951,
+              -2080025.974278282,
+              -2074165.911385281
+            ]
+          }
+        ],
+        "ms_rounds": {
+          "baseline": [
+            50.4595391,
+            50.73627845,
+            50.49297145,
+            50.8647353,
+            50.8179724,
+            50.6366591,
+            50.4145952,
+            50.8299786,
+            50.9819607,
+            50.91745615,
+            50.9089538,
+            50.46618465,
+            50.4757211,
+            50.5482558
+          ],
+          "integrated": [
+            50.3814244,
+            50.48154295,
+            50.55357865,
+            50.7805933,
+            50.68791415,
+            50.90820225,
+            51.02479435,
+            50.97420915,
+            50.64472245,
+            50.43107405,
+            50.60008045,
+            50.8062768,
+            50.5455195,
+            50.99724185
+          ]
+        },
+        "process_order": [
+          "integrated",
+          "baseline",
+          "baseline",
+          "integrated"
+        ],
+        "allocation": {
+          "gpu": "NVIDIA H100 PCIe, device 17"
+        }
+      }
+    ]
+  },
+  "fixtures": {
+    "h100/input_tile4.npz": {
+      "bytes": 7608024,
+      "sha256": "cda1989d8b04ceeec974094baade8bd99e97cde0e38ed6b98f56ee1a00556c1b"
+    },
+    "reference_primitive/tile1_hippo_default_double_pme_3e-09.npz": {
+      "bytes": 159659,
+      "sha256": "a92ea92568beecf2d6c6056815f1762a20cb1ffc26ef9159b61fda5e67bc868c"
+    }
+  },
+  "source_sha256": {
+    "platforms/cuda/include/CudaContext.h": "89454e55f4f23a5e6b19d31c32230196755cbe08daa851a5fffb799e211da2c9",
+    "platforms/cuda/src/CudaContext.cpp": "03f60ec500a89fd0dc2904ea9746c9f400104bd75809f0c341bcd983988c61ee",
+    "platforms/cuda/tests/TestCudaClearBuffer.cpp": "0b9996dce56d3e82cca048417222d5b5e4f7509020a69f7ac59bcac8ea3128ae",
+    "plugins/amoeba/openmmapi/include/openmm/AmoebaMultipoleForce.h": "cc74e9996acd5174aaf73494e7cfa0c91dbebe47ef785c8fabf96c8cab9b01dc",
+    "plugins/amoeba/openmmapi/include/openmm/HippoNonbondedForce.h": "300434be04435d39783726be337fc40d687a29090e4031a2fc4c3e0c59968fc5",
+    "plugins/amoeba/openmmapi/src/AmoebaMultipoleForce.cpp": "c68acb5aac814fe00d1040db8546a8181d600ea5ce2dd6e26262951a1c0a7737",
+    "plugins/amoeba/openmmapi/src/AmoebaMultipoleForceImpl.cpp": "ce3e68d67e4c4ca1c52fafab1d580fee4db50aadfadcf8ad55bae3f9a7b270b8",
+    "plugins/amoeba/openmmapi/src/HippoNonbondedForce.cpp": "51b09eb309b2433246b2a2c74d1c698885f9d6e195cfc7c2593b881167d74b08",
+    "plugins/amoeba/openmmapi/src/HippoNonbondedForceImpl.cpp": "4437cd31fc2223b97c5434ef072d765471f39cb35d61562f00066cd9579735ab",
+    "plugins/amoeba/platforms/common/src/AmoebaCommonKernels.cpp": "09fd45fff2b46f052f8a69bf8dd291c65bad38ad3df4a939a856ec710cdc2691",
+    "plugins/amoeba/platforms/common/src/AmoebaCommonKernels.h": "ac0181ec30e7fbc4737f245d62b29719556cea331bcfd197f90fa202bed9e5ff",
+    "plugins/amoeba/platforms/common/src/AmoebaEspPswf.h": "88b1f00369d5256bb4479ac1216314ede4d38b64746303eab3cfd6af7a382db5",
+    "plugins/amoeba/platforms/common/src/HippoCommonKernels.cpp": "73e7f517ac2db736cc39986ca11cec6968b8901e84418f58219111b30d31e2ba",
+    "plugins/amoeba/platforms/common/src/HippoEspPswf.h": "df005266b4d38e7a6a838e7fb8e78d1d5a0731c83f5a36465d6e31f2c35bc1c5",
+    "plugins/amoeba/platforms/common/src/kernels/hippoComputeField.cc": "ac3dd2cfd8868c81f8445797b3ed9a2061c3b585b5a15d9051bf29e31b705587",
+    "plugins/amoeba/platforms/common/src/kernels/hippoFixedField.cc": "2bb813b3735079e8845398ec15e52a174f229d1172042d9590679c16b3027d0c",
+    "plugins/amoeba/platforms/common/src/kernels/hippoInteraction.cc": "b7482b6c0c89db421bd810b2a7c16c18a171feca441799ab45729f670c23669f",
+    "plugins/amoeba/platforms/common/src/kernels/hippoInteractionHeader.cc": "a4a930aeceb7f6eb00fe1c5335602279b02f60e479a02ae0ee6b080880b98c9d",
+    "plugins/amoeba/platforms/common/src/kernels/hippoMutualField.cc": "b678070e135a8bd7eee851bb9f8652e021f3e9c3805f917c1c35f14d4dfa814e",
+    "plugins/amoeba/platforms/common/src/kernels/hippoNonbondedExceptions.cc": "528d88c551ccfc5e23e90c6f2c95f1bdd778c6da565b0c293df0668188617752",
+    "plugins/amoeba/platforms/common/src/kernels/hippoPme.cc": "969665c774ed0dcd0526dadef76fb420cd3a7da983550236e29a6463353d1352",
+    "plugins/amoeba/platforms/common/src/kernels/multipolePme.cc": "cd12508f9eacc41d7e2e60bbc3ec4f50d01f96228ca7d51a4e4cc671061b8261",
+    "plugins/amoeba/platforms/common/src/kernels/pmeMultipoleElectrostatics.cc": "559c3c28f40d700981af295c61ce6b75dd43c2494cc82a1b8f9a39e6427cc81b",
+    "plugins/amoeba/platforms/cuda/src/AmoebaCudaKernels.cpp": "bc577326259162807ffb3ee4a79defd986dba86429ff15f085372775091056d3",
+    "plugins/amoeba/platforms/cuda/src/AmoebaCudaKernels.h": "dae1ffed0bf9542566ff0655b560ec4918e010986b9b0044c63e2da305de2345",
+    "plugins/amoeba/platforms/cuda/tests/CMakeLists.txt": "86da33f173437ac1b99de8ab8f570dd966e7e528dc39876919a588a24b40e40b",
+    "plugins/amoeba/platforms/cuda/tests/TestCudaAmoebaEspMultipole.cpp": "07c7df19951a86ea7c3c4f0490b68c0f02948f4cdb13a6a738b7f842f3459442",
+    "plugins/amoeba/platforms/cuda/tests/TestCudaEspPswfTables.cpp": "8e5f491b36e5c2dd39e89cc97680536cab2b1eaf46bd9f3f5f37f9492e9b52dc",
+    "plugins/amoeba/platforms/cuda/tests/TestCudaEspPswfTablesReference.h": "ba36a016eba372d1715ddb6633d58d3600bb8ca95a2a70bbb3f1c25f56706ca6",
+    "plugins/amoeba/platforms/cuda/tests/TestCudaHippoNonbondedForce.cpp": "d210394e55098be3289dfe63ccc8d51dcaae1138c83299fc665f3953d57b3bfe",
+    "plugins/amoeba/platforms/hip/src/AmoebaHipKernels.cpp": "1e54b2d6156dff26e22cdafe00f1532672ca045d9409a6a4923a29374f67670b",
+    "plugins/amoeba/platforms/hip/tests/TestHipHippoNonbondedForce.cpp": "4faf57225649b5b5f3d0766cce084d57613c2f1f1e066cac5226b865b77f8d45",
+    "plugins/amoeba/platforms/opencl/src/AmoebaOpenCLKernels.cpp": "6ae228c83d1bbc8a14a4f36ec9590d4ffff5bcf1d24e3cf6f037377fc878f97b",
+    "plugins/amoeba/platforms/opencl/tests/TestOpenCLHippoNonbondedForce.cpp": "2c06a708273e5a5e9f9aaee3023b91249db8e782a9471f0e631ddc83d01a4bf1",
+    "plugins/amoeba/platforms/reference/src/AmoebaReferenceKernels.cpp": "2d2df37fccf965d640cf5992c4ec748fbb5528db8eaf5edfdcb930316da1d111",
+    "plugins/amoeba/platforms/reference/tests/TestReferenceHippoNonbondedForce.cpp": "16ebfd524405f49ba9c08258d070a2fd494942b1b5f231b8b3b26f9874686a88",
+    "plugins/amoeba/serialization/src/AmoebaMultipoleForceProxy.cpp": "b1751c230e1988521127790f91e0b36823c5864ab282f74aa39c7e85c9b9c8a8",
+    "plugins/amoeba/serialization/src/HippoNonbondedForceProxy.cpp": "aaf9a8e886f3813b9fcb5783d1f37d5829623b322017d275ee2d038a98b3baf7",
+    "plugins/amoeba/serialization/tests/TestSerializeAmoebaMultipoleForce.cpp": "90f95dc59f176319d6c3d95da49573ccc354c0be784b48773e62fdc9da24d78c",
+    "plugins/amoeba/serialization/tests/TestSerializeHippoNonbondedForce.cpp": "6edd9014978c5e0e761b17ded65f89de784fca6eaf3c52b8324cd3e1ceaf0ca2",
+    "plugins/amoeba/tests/TestHippoNonbondedForce.h": "58b652f6ab97d3c84c97d7797dc6756fb3a327ac423ddc5b927b61b456554267",
+    "plugins/amoeba/wrappers/generateAmoebaWrappers.py": "30e2f875c518409c64492653be2d5f75578d052bfd48e419890d44c1eeddb65f",
+    "tools/esp/amoeba_large_mutual.py": "49b01fcd42ad96ee7810c042236c4a6c1ef8067db214cde48fcbf04f17f4a9ea",
+    "tools/esp/smoke.py": "ec74bf8735f3fe878dba135cac886e20a78aabd0cb7fb0943d909d869d7ef876",
+    "wrappers/python/src/swig_doxygen/swigInputConfig.py": "dce679f792a64d11e9c311980e16d5973069fa7a14e33297869e765e6215b5d9"
+  },
+  "frozen_baseline": {
+    "commit": "ca879135539c1fc77f9d5059dc3e7fe3333e9053",
+    "binary_sha256": {
+      "libOpenMM.so": "6e93996e305f0462f1ff1c7f86a296474eb5614a7d4c76c945549e18ab3ce281",
+      "libOpenMMAmoebaCUDA.so": "22b2e746b10eb66b3df314b927e9efc2cf37b042cd2cad44ea7523a94950e05b",
+      "native_timer.so": "5404712234d3b3b94dc10c4d6bd8299d996429d6177e12b79cf020b7379ba124"
+    },
+    "hash_check": "passed"
+  },
+  "cache_test_diagnosis": {
+    "case_count": 18,
+    "centered_max_error": 2.712994084879944e-09,
+    "conclusion": "The first OpenMM setPositions can wrap/reorder molecules; later calls can skip this. Float coordinate roundoff from different image paths confounded the initial fixture. The cache test keeps float frames within the primary cell, with unchanged 5e-6 energy/force/dipole thresholds. Boundary rounding is separately tested; double cache tests retain periodic-image jumps and 1e-10 thresholds."
+  },
+  "hippo_object_sha256": "caeb7e6100c3e80b9bda1e7bd6e2202e6c0a5e9acbaf1f8c68edbcbeb3dc434d",
+  "compiled_source_sha256": {
+    "platforms/cuda/include/CudaContext.h": "89454e55f4f23a5e6b19d31c32230196755cbe08daa851a5fffb799e211da2c9",
+    "platforms/cuda/src/CudaContext.cpp": "03f60ec500a89fd0dc2904ea9746c9f400104bd75809f0c341bcd983988c61ee",
+    "platforms/cuda/tests/TestCudaClearBuffer.cpp": "0b9996dce56d3e82cca048417222d5b5e4f7509020a69f7ac59bcac8ea3128ae",
+    "plugins/amoeba/openmmapi/include/openmm/AmoebaMultipoleForce.h": "cc74e9996acd5174aaf73494e7cfa0c91dbebe47ef785c8fabf96c8cab9b01dc",
+    "plugins/amoeba/openmmapi/include/openmm/HippoNonbondedForce.h": "300434be04435d39783726be337fc40d687a29090e4031a2fc4c3e0c59968fc5",
+    "plugins/amoeba/openmmapi/src/AmoebaMultipoleForce.cpp": "c68acb5aac814fe00d1040db8546a8181d600ea5ce2dd6e26262951a1c0a7737",
+    "plugins/amoeba/openmmapi/src/AmoebaMultipoleForceImpl.cpp": "ce3e68d67e4c4ca1c52fafab1d580fee4db50aadfadcf8ad55bae3f9a7b270b8",
+    "plugins/amoeba/openmmapi/src/HippoNonbondedForce.cpp": "51b09eb309b2433246b2a2c74d1c698885f9d6e195cfc7c2593b881167d74b08",
+    "plugins/amoeba/openmmapi/src/HippoNonbondedForceImpl.cpp": "4437cd31fc2223b97c5434ef072d765471f39cb35d61562f00066cd9579735ab",
+    "plugins/amoeba/platforms/common/src/AmoebaCommonKernels.cpp": "09fd45fff2b46f052f8a69bf8dd291c65bad38ad3df4a939a856ec710cdc2691",
+    "plugins/amoeba/platforms/common/src/AmoebaCommonKernels.h": "ac0181ec30e7fbc4737f245d62b29719556cea331bcfd197f90fa202bed9e5ff",
+    "plugins/amoeba/platforms/common/src/AmoebaEspPswf.h": "88b1f00369d5256bb4479ac1216314ede4d38b64746303eab3cfd6af7a382db5",
+    "plugins/amoeba/platforms/common/src/HippoCommonKernels.cpp": "aac79bf6e1da47106d318c123667f502afa72a569461ae5663bc065e66f47633",
+    "plugins/amoeba/platforms/common/src/HippoEspPswf.h": "df005266b4d38e7a6a838e7fb8e78d1d5a0731c83f5a36465d6e31f2c35bc1c5",
+    "plugins/amoeba/platforms/common/src/kernels/hippoComputeField.cc": "ac3dd2cfd8868c81f8445797b3ed9a2061c3b585b5a15d9051bf29e31b705587",
+    "plugins/amoeba/platforms/common/src/kernels/hippoFixedField.cc": "2bb813b3735079e8845398ec15e52a174f229d1172042d9590679c16b3027d0c",
+    "plugins/amoeba/platforms/common/src/kernels/hippoInteraction.cc": "b7482b6c0c89db421bd810b2a7c16c18a171feca441799ab45729f670c23669f",
+    "plugins/amoeba/platforms/common/src/kernels/hippoInteractionHeader.cc": "a4a930aeceb7f6eb00fe1c5335602279b02f60e479a02ae0ee6b080880b98c9d",
+    "plugins/amoeba/platforms/common/src/kernels/hippoMutualField.cc": "b678070e135a8bd7eee851bb9f8652e021f3e9c3805f917c1c35f14d4dfa814e",
+    "plugins/amoeba/platforms/common/src/kernels/hippoNonbondedExceptions.cc": "528d88c551ccfc5e23e90c6f2c95f1bdd778c6da565b0c293df0668188617752",
+    "plugins/amoeba/platforms/common/src/kernels/hippoPme.cc": "2d81a0c6c2640ae7d312bac61e3076af3a501a82cde07d38d5050ca22164959c",
+    "plugins/amoeba/platforms/common/src/kernels/multipolePme.cc": "cd12508f9eacc41d7e2e60bbc3ec4f50d01f96228ca7d51a4e4cc671061b8261",
+    "plugins/amoeba/platforms/common/src/kernels/pmeMultipoleElectrostatics.cc": "559c3c28f40d700981af295c61ce6b75dd43c2494cc82a1b8f9a39e6427cc81b",
+    "plugins/amoeba/platforms/cuda/src/AmoebaCudaKernels.cpp": "bc577326259162807ffb3ee4a79defd986dba86429ff15f085372775091056d3",
+    "plugins/amoeba/platforms/cuda/src/AmoebaCudaKernels.h": "dae1ffed0bf9542566ff0655b560ec4918e010986b9b0044c63e2da305de2345",
+    "plugins/amoeba/platforms/cuda/tests/CMakeLists.txt": "86da33f173437ac1b99de8ab8f570dd966e7e528dc39876919a588a24b40e40b",
+    "plugins/amoeba/platforms/cuda/tests/TestCudaAmoebaEspMultipole.cpp": "07c7df19951a86ea7c3c4f0490b68c0f02948f4cdb13a6a738b7f842f3459442",
+    "plugins/amoeba/platforms/cuda/tests/TestCudaEspPswfTables.cpp": "8e5f491b36e5c2dd39e89cc97680536cab2b1eaf46bd9f3f5f37f9492e9b52dc",
+    "plugins/amoeba/platforms/cuda/tests/TestCudaEspPswfTablesReference.h": "ba36a016eba372d1715ddb6633d58d3600bb8ca95a2a70bbb3f1c25f56706ca6",
+    "plugins/amoeba/platforms/cuda/tests/TestCudaHippoNonbondedForce.cpp": "d210394e55098be3289dfe63ccc8d51dcaae1138c83299fc665f3953d57b3bfe",
+    "plugins/amoeba/platforms/hip/src/AmoebaHipKernels.cpp": "1e54b2d6156dff26e22cdafe00f1532672ca045d9409a6a4923a29374f67670b",
+    "plugins/amoeba/platforms/hip/tests/TestHipHippoNonbondedForce.cpp": "4faf57225649b5b5f3d0766cce084d57613c2f1f1e066cac5226b865b77f8d45",
+    "plugins/amoeba/platforms/opencl/src/AmoebaOpenCLKernels.cpp": "6ae228c83d1bbc8a14a4f36ec9590d4ffff5bcf1d24e3cf6f037377fc878f97b",
+    "plugins/amoeba/platforms/opencl/tests/TestOpenCLHippoNonbondedForce.cpp": "2c06a708273e5a5e9f9aaee3023b91249db8e782a9471f0e631ddc83d01a4bf1",
+    "plugins/amoeba/platforms/reference/src/AmoebaReferenceKernels.cpp": "2d2df37fccf965d640cf5992c4ec748fbb5528db8eaf5edfdcb930316da1d111",
+    "plugins/amoeba/platforms/reference/tests/TestReferenceHippoNonbondedForce.cpp": "16ebfd524405f49ba9c08258d070a2fd494942b1b5f231b8b3b26f9874686a88",
+    "plugins/amoeba/serialization/src/AmoebaMultipoleForceProxy.cpp": "b1751c230e1988521127790f91e0b36823c5864ab282f74aa39c7e85c9b9c8a8",
+    "plugins/amoeba/serialization/src/HippoNonbondedForceProxy.cpp": "aaf9a8e886f3813b9fcb5783d1f37d5829623b322017d275ee2d038a98b3baf7",
+    "plugins/amoeba/serialization/tests/TestSerializeAmoebaMultipoleForce.cpp": "90f95dc59f176319d6c3d95da49573ccc354c0be784b48773e62fdc9da24d78c",
+    "plugins/amoeba/serialization/tests/TestSerializeHippoNonbondedForce.cpp": "6edd9014978c5e0e761b17ded65f89de784fca6eaf3c52b8324cd3e1ceaf0ca2",
+    "plugins/amoeba/tests/TestHippoNonbondedForce.h": "58b652f6ab97d3c84c97d7797dc6756fb3a327ac423ddc5b927b61b456554267",
+    "plugins/amoeba/wrappers/generateAmoebaWrappers.py": "30e2f875c518409c64492653be2d5f75578d052bfd48e419890d44c1eeddb65f",
+    "tools/esp/amoeba_large_mutual.py": "49b01fcd42ad96ee7810c042236c4a6c1ef8067db214cde48fcbf04f17f4a9ea",
+    "tools/esp/smoke.py": "ec74bf8735f3fe878dba135cac886e20a78aabd0cb7fb0943d909d869d7ef876",
+    "wrappers/python/src/swig_doxygen/swigInputConfig.py": "dce679f792a64d11e9c311980e16d5973069fa7a14e33297869e765e6215b5d9"
+  },
+  "source_cleanup": {
+    "files": {
+      "plugins/amoeba/platforms/common/src/HippoCommonKernels.cpp": {
+        "compiled_sha256": "aac79bf6e1da47106d318c123667f502afa72a569461ae5663bc065e66f47633",
+        "published_sha256": "73e7f517ac2db736cc39986ca11cec6968b8901e84418f58219111b30d31e2ba",
+        "transformation": "Remove spaces/tabs from whitespace-only lines and redundant blank lines at EOF; no non-whitespace byte changes."
+      },
+      "plugins/amoeba/platforms/common/src/kernels/hippoPme.cc": {
+        "compiled_sha256": "2d81a0c6c2640ae7d312bac61e3076af3a501a82cde07d38d5050ca22164959c",
+        "published_sha256": "969665c774ed0dcd0526dadef76fb420cd3a7da983550236e29a6463353d1352",
+        "transformation": "Remove spaces/tabs from whitespace-only lines and redundant blank lines at EOF; no non-whitespace byte changes."
+      }
+    },
+    "equivalence": "All non-whitespace bytes identical; no raw string literals in either file. Formatting-only cleanup after numerical validation."
+  }
+}

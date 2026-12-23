@@ -1,0 +1,50 @@
+Licensing for the standalone AMOEBA and HIPPO ESP plugin for OpenMM
+===================================================================
+
+This branch contains multiple works. The applicable terms depend on the
+component. Keep the existing copyright, license and attribution notices
+with the files to which they apply. A notice in a file takes precedence.
+
+Plugin and GPU code
+-------------------
+
+The files in standalone/ and under platforms/{common,cuda,opencl,hip} and
+plugins/*/platforms/{common,cuda,opencl,hip} use the GNU Lesser General
+Public License, version 3 or later (LGPL-3.0-or-later). The same license
+applies to the coefficient files in tools/esp/ and
+wrappers/python/openmm/app/ that the plugin installs.
+
+OpenMM
+------
+
+OpenMM components and modifications to them retain the terms of the
+respective components. The API, the Reference and CPU platforms, the
+serialization code, the Python layer and the tests outside the folders
+named above use the MIT License.
+The complete license texts are in the following files.
+
+    docs-source/licenses/Licenses.txt
+    docs-source/licenses/LGPL.txt
+    docs-source/licenses/GPL.txt
+
+ESP tools
+---------
+
+The original code in the following files is licensed under the Apache
+License, Version 2.0 (SPDX identifier Apache-2.0). A copy of the license is
+in LICENSES/Apache-2.0.txt.
+
+    tools/esp/amoeba_large_mutual.py
+    tools/esp/reproduce_hippo_c3.py
+    tools/esp/smoke.py
+    tools/esp/test_hippo_c3_coefficients.py
+    tools/esp/test_hippo_c3_reproduction.py
+    tools/esp/test_hippo_damping.py
+    tools/esp/test_hippo_p5_coefficients.py
+    tools/esp/test_hippo_p6_coefficients.py
+    tools/esp/test_hippo_p6_runtime.py
+    tools/esp/test_hippo_plain_coefficients.py
+    tools/esp/test_hippo_presets.py
+
+tools/esp/hippo_c3/hippo_c3_coefficients.py contains code from esp_spread.
+Its MIT License is in docs-source/licenses/Licenses.txt.

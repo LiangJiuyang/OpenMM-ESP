@@ -1,0 +1,19 @@
+[build-system]
+requires = ["scikit-build-core>=0.11", "swig==4.4.1", "numpy>=2", "openmm[cuda12]==8.5.0"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "openmm-esp"
+version = "0.1.0"
+description = "AMOEBA and HIPPO ESP forces for stock OpenMM"
+requires-python = ">=3.11"
+dependencies = ["openmm[cuda12]==8.5.0"]
+readme = "standalone/README.md"
+license-files = ["LICENSE", "NOTICE", "docs-source/licenses/Licenses.txt", "docs-source/licenses/LGPL.txt", "docs-source/licenses/GPL.txt"]
+
+[project.urls]
+Repository = "https://github.com/LiangJiuyang/OpenMM-ESP/tree/standalone-esp-plugin"
+
+[tool.scikit-build]
+cmake.source-dir = "standalone"
+wheel.packages = ["standalone/python/openmmesp"]

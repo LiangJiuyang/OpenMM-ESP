@@ -1,0 +1,39 @@
+cff-version: 1.2.0
+type: software
+title: "openmm-esp: AMOEBA and HIPPO ESP for OpenMM"
+message: >-
+  If you use this software, please cite it and the paper listed under
+  references. Give the release tag or Git commit used for your calculations.
+authors:
+  - name: "ESP-POL contributors"
+repository-code: "https://github.com/LiangJiuyang/OpenMM-ESP"
+abstract: >-
+  OpenMM plugin with CUDA solvers for fast Ewald summation with prolates (ESP).
+  The plugin covers periodic AMOEBA and HIPPO systems.
+keywords:
+  - molecular dynamics
+  - polarizable force fields
+  - Ewald summation
+  - prolate spheroidal wave functions
+  - OpenMM
+  - AMOEBA
+  - HIPPO
+references:
+  - type: article
+    title: "Accelerating molecular dynamics simulations using fast Ewald summation with prolates"
+    authors:
+      - family-names: Liang
+        given-names: Jiuyang
+      - family-names: Lu
+        given-names: Libin
+      - family-names: Barnett
+        given-names: Alex
+      - family-names: Greengard
+        given-names: Leslie
+      - family-names: Jiang
+        given-names: Shidong
+    journal: "Nature Communications"
+    volume: 17
+    start: 6681
+    year: 2026
+    doi: "10.1038/s41467-026-73232-8"

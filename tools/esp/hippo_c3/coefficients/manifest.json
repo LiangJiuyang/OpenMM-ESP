@@ -1,0 +1,179 @@
+{
+  "format": "hippo-c3-s6-release-v2",
+  "scope": {
+    "P_C": 7,
+    "P_D": 5,
+    "grid": [
+      42,
+      42,
+      42
+    ],
+    "cutoff_nm": 0.7,
+    "tolerance": 1e-05,
+    "precision": "mixed",
+    "coulomb_near": "native independent linear FP32 radial tables",
+    "dispersion_near": "FP64 degree-seven Hermite, 4096 intervals"
+  },
+  "sha256": {
+    "coulomb-P7.txt": "205d9c86ed27cb163a1bc9c20488e184e28e67757ac6a372973832783f6d601e",
+    "coulomb-P7.json": "89f43ae8b3234e49ba82b2df825e3afb6383a28f66933f1390af791e14e5efcd",
+    "dispersion-P5.txt": "bf471f7cd274fb45a7495ae5f38ae520eda443654a66e50cc81997adbda0f3ef",
+    "dispersion-P5.json": "c06388e80348cfa9549c9336722b0b2d39b6670b5b98fbefe7949e914b463f24"
+  },
+  "assembled_source_sha256": {
+    "hippoInteractionHeader.cc": "82637bc6a035375301322886cd7b86252d4eb31a598733ee823e14ec619bea16",
+    "hippoPme.cc": "198040d00a20a095dcca6cb52b791c312dfb30be54039b129e9baf6e2d4eaefc",
+    "espDispersion.cc": "f9b4bade337b414078def5d5f6a90f3c355075fc243bf7864dea9c39d890a087",
+    "emitted_helpers.h": "e66115ebfaf3987603fe5271ad4f9a2ab938053ff414757ccd1b935365235a33"
+  },
+  "validated_build": "The two validated digest blocks belong to the build of 12 November 2026. Later edits removed unused branches, changed comments and renamed the dispersion sources. The digests of the present files are under integrated_sources.",
+  "validated_source_snapshot_sha256": {
+    "HippoCommonKernels.cpp": "c153531d823a735bbb4a8f798a4d3b03e770106f6f7ea360f86a19ca88a43bf8",
+    "HippoC3Coefficients.h": "cdcedd2d528995e9366b665d8538fa7eccbe2b8316c72a40f92d45dcead5389d",
+    "HippoD6C3Coefficients.h": "aec01dc9af8628536e4640db7485773bfb10f857a9c1d694a91b4da806637947",
+    "HippoEspPswf.h": "3b7bd3cba0761ac2ef95ccc79b348daf06dff7e22c72188f71d10ab094b55419"
+  },
+  "validated_raw_kernel_sha256": {
+    "hippoInteractionHeader.cc": "1a6f78807e1ce7f4643fa8a855ea25a71be0838bf22491a6592038b7d1daab29",
+    "hippoPme.cc": "969665c774ed0dcd0526dadef76fb420cd3a7da983550236e29a6463353d1352",
+    "espDispersion.cc": "2c3bf6fab157a4fb2b2861f0bd5fb09e20f4c07712a472e7fe641ad13380fcba",
+    "hippoInteraction.cc": "b7482b6c0c89db421bd810b2a7c16c18a171feca441799ab45729f670c23669f",
+    "hippoComputeField.cc": "f28c8fa8239a0e0fa0c603fb2f80fe51473d17cd8a08a1e5757d31850a24bd0f",
+    "hippoFixedField.cc": "2bb813b3735079e8845398ec15e52a174f229d1172042d9590679c16b3027d0c",
+    "hippoMutualField.cc": "b678070e135a8bd7eee851bb9f8652e021f3e9c3805f917c1c35f14d4dfa814e"
+  },
+  "scientific_reproduction_environment": {
+    "python": "3.11.11",
+    "numpy": "2.2.4",
+    "scipy": "1.15.2",
+    "OMP_NUM_THREADS": 1,
+    "OPENBLAS_NUM_THREADS": 1,
+    "MKL_NUM_THREADS": 1,
+    "pinned_source_rebuild": "all compared runtime arrays exactly equal in the recorded environment"
+  },
+  "loaded_buffer_fingerprints": {
+    "coulomb_file": "fnv1a64:f4133d7f0f6dc868",
+    "dispersion_file": "fnv1a64:0d9a780400356155",
+    "near": "fnv1a64:0a7a3cdb203b38e1",
+    "spread": "fnv1a64:9eb2cf0c69abdd18",
+    "d1": "fnv1a64:7e5ee76d0e34f33e",
+    "inverse_moduli": "fnv1a64:b0683838977981e3",
+    "fourier": "fnv1a64:0924dad68153f650",
+    "self": "fnv1a64:8a3c9903a7770be8",
+    "zero": "fnv1a64:a55b626bc3794be4"
+  },
+  "compiler_profiles": {
+    "portable": {
+      "flags": [
+        "-O2",
+        "-std=c++17",
+        "-ffp-contract=off",
+        "-fno-fast-math"
+      ],
+      "reference_compiler_identities": [
+        {
+          "family": "GNU",
+          "version": "11.5.0",
+          "architecture": "x86_64"
+        },
+        {
+          "family": "GNU",
+          "version": "13.3.0",
+          "architecture": "x86_64"
+        }
+      ],
+      "generated_coulomb_table_fingerprints": {
+        "direct": "fnv1a64:aa72bc97335ecf03",
+        "correction": "fnv1a64:b76e0fd8ba0c53ce",
+        "packed_bn0123": "fnv1a64:3b5c5c817e57fcc4"
+      },
+      "evidence_scope": "CPU portability probe only; these generated table fingerprints are not the validated GPU capsule host-table bytes",
+      "GPU_execution": false
+    },
+    "validated-host": {
+      "flags": [
+        "-O3",
+        "-std=gnu++11",
+        "-fPIC",
+        "-msse2"
+      ],
+      "required_compiler_identity": {
+        "family": "GNU",
+        "version": "13.3.0",
+        "architecture": "x86_64"
+      },
+      "generated_coulomb_table_fingerprints": {
+        "direct": "fnv1a64:3393ae83739c5453",
+        "correction": "fnv1a64:b76e0fd8ba0c53ce",
+        "packed_bn0123": "fnv1a64:adf3df9dbbab12cc"
+      },
+      "evidence_scope": "Historical validated capsule host-generated Coulomb table bytes; this CPU test does not validate a public GPU binary",
+      "source_attribution": {
+        "artifact": "hippo_d6_c3_preparation/preparation.json",
+        "sha256": "7b4c239f56e649381f40805ab27deb9cd7f6671497b32bbccf4693730135bb77",
+        "field": "near_table_fingerprints"
+      },
+      "GPU_execution": false
+    }
+  },
+  "compiler_profile_comparison": {
+    "compiler_identity": {
+      "family": "GNU",
+      "version": "13.3.0",
+      "architecture": "x86_64"
+    },
+    "profiles": [
+      "portable",
+      "validated-host"
+    ],
+    "direct_value_count": 24600,
+    "differing_direct_fp32_entries": 23,
+    "maximum_direct_absolute_difference": 8.881784197001252e-16,
+    "public_snapshot_bytes_equal_within_each_profile": true
+  },
+  "math_header_provenance": {
+    "scope": "Comment-only citation correction; historical source hashes remain historical. GNU 13.3 release preprocessing is byte-identical before and after the correction.",
+    "compiler": "GNU13.3",
+    "preprocessing_flags": [
+      "-O3",
+      "-DNDEBUG",
+      "-fPIC",
+      "-msse2",
+      "-std=gnu++11",
+      "-E",
+      "-P",
+      "-x",
+      "c++",
+      "-"
+    ],
+    "headers": {
+      "HippoEspPswf.h": {
+        "historical_release_sha256": "369255f927590e965296cc653577466ba204d32ca5459866e9bfc4fe899ee246",
+        "release_sha256": "2ac6a7f5c811b63d55e6deacf1bbd1e398cb95b387423ba0c2e34a281799b145",
+        "release_preprocessed_sha256": "8d0490923552f64e25ca965d5e2ffec0878563140c866621b4843e7dd8e1412c"
+      },
+      "AmoebaEspPswf.h": {
+        "historical_release_sha256": "88b1f00369d5256bb4479ac1216314ede4d38b64746303eab3cfd6af7a382db5",
+        "release_sha256": "c06d3e5ded03a2b79c213158a27514f91d9e987f9fd240e511c16c58f0feb80f",
+        "release_preprocessed_sha256": "5735a78451161b10d1e4078ebbd49055d8a2cc94f154d11417c40049786c5231"
+      }
+    }
+  },
+  "integrated_sources": {
+    "raw_kernel_sha256": {
+      "hippoInteractionHeader.cc": "8f6ef9ce3b325d4efa663794c3bf88183e37bbd20207abed8e7e8b92a7399e64",
+      "hippoPme.cc": "a9b6575cfa4f6475f1858040259b006811ef5d2d6ef2ef766a17206c99aabfd4",
+      "espDispersion.cc": "c8c55c211034b706b7075deec61f086962e5f6511dc1cdc578bec9aee80b189f",
+      "hippoInteraction.cc": "bbfc31d6dc6fb848a4e11fa04d41e00d49d30fa87c92f88117828776cec0024c",
+      "hippoComputeField.cc": "f28c8fa8239a0e0fa0c603fb2f80fe51473d17cd8a08a1e5757d31850a24bd0f",
+      "hippoFixedField.cc": "2bb813b3735079e8845398ec15e52a174f229d1172042d9590679c16b3027d0c",
+      "hippoMutualField.cc": "b678070e135a8bd7eee851bb9f8652e021f3e9c3805f917c1c35f14d4dfa814e"
+    },
+    "assembled_source_sha256": {
+      "emitted_helpers.h": "3f3a6bac2bda0776e76754d28cc952a6bdcd3bc5271966ade244cfb7b33417ea",
+      "hippoInteractionHeader.cc": "fe2a1a6ce09177d01b1183fe85e5ff15550550c4a1c3968bb06b6c45c05f0a48",
+      "hippoPme.cc": "ebca447bd67bb503080b654f287e3acc79da8e5a830b03bf215db597d9ac0dc2",
+      "espDispersion.cc": "025684388f598a5ec40698cb53edba84f94f6eddac7d1f4eff9e9c4c738c8029"
+    }
+  }
+}
