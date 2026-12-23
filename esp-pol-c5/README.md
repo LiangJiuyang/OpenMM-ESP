@@ -90,26 +90,28 @@ python3 reproducibility/replay/test_receipt.py
 python3 reproducibility/audit_c5.py
 ```
 
-The full check validates the code and data manifests, the additional H100 manifest when installed, all nine original raw arrays and the three block-deletion ranges in Supporting Information Note S7. It checks the recorded plugin digest, profile readbacks, configuration hashes and method order, rebuilds five result files in a temporary directory, and independently recomputes 720 relative norms. If Article is present, its five validation inputs must agree byte for byte. Default operations never run MD. The paired input check validates the five screening frames and 20 later configurations without importing OpenMM.
+The full check validates the code and data manifests, the additional H100 manifest when installed, all nine original raw arrays and the three block-deletion ranges of the original timings. It checks the recorded plugin digest, profile readbacks, configuration hashes and method order, rebuilds five result files in a temporary directory, and independently recomputes 720 relative norms. If Article is present, its five validation inputs must agree byte for byte. Default operations never run MD. The paired input check validates the five screening frames and 20 later configurations without importing OpenMM.
 
 ### AMOEBA benchmarks
 
 | AMOEBA system | Atoms | Shared cutoff | PME → ESP mesh | PME (ms/step) | C⁵ ESP (ms/step) | Speedup |
 |---|---:|---:|---:|---:|---:|---:|
-| Solvated protein (1EZG) | 34,255 | 0.70 nm | 224³ → 96³ | 19.862 | 6.810 | **2.92×** |
-| Water | 171,840 | 0.90 nm | 294³ → 120³ | 86.845 | 32.952 | **2.64×** |
+| Solvated protein (1EZG) | 34,255 | 0.70 nm | 224³ → 96³ | 17.846 | 3.753 | **4.76×** |
+| Water | 171,840 | 0.90 nm | 294³ → 120³ | 79.274 | 17.409 | **4.55×** |
 
-Each run used one NVIDIA H100 PCIe in mixed precision. Speedup is the ratio of mean times per complete MD step over five runs per method, with 5,000 timed steps per run. Both methods used the same cutoff within each row. OpenMM selected the PME grid at an input tolerance of 10⁻⁵. These are the builds of the paper. The integrated `ESPC5Kernel` is faster. [Timings of the integrated solver](https://github.com/LiangJiuyang/OpenMM-ESP/blob/main/docs/esp/PERFORMANCE_BENCHMARKS.md#amoeba-with-c5-esp)
+Each run used one NVIDIA H100 PCIe in mixed precision. Speedup is the ratio of mean times per complete MD step over five runs per method, with 5,000 timed steps per run. Both methods used the same cutoff within each row. OpenMM selected the PME grid at an input tolerance of 10⁻⁵. These are the timings in Figs. 2e and 6b of the paper. They used the [updated build](patches/timed-build/README.md), which has the kernels of the integrated solver. The packaged sources below hold the original builds, which are slower. [Timings of the integrated solver](https://github.com/LiangJiuyang/OpenMM-ESP/blob/main/docs/esp/PERFORMANCE_BENCHMARKS.md#amoeba-with-c5-esp)
 
-**Protein.** The 2.92× comparison uses a 2 fs outer step. Choosing the fastest tested cutoff for each method (0.90 nm for PME and 0.70 nm for ESP) gave **2.14×**. Accuracy was evaluated over the whole solution, including water and ions.
+**Protein.** The 4.76× comparison uses a 2 fs outer step. Choosing the fastest tested cutoff for each method (0.90 nm for PME and 0.70 nm for ESP) gave **3.09×**. Accuracy was evaluated over the whole solution, including water and ions.
 
 **Water.** This was the largest speedup in the C⁵ water series. Each step was 1 fs. Both methods met the 10⁻⁴ target for whole-system multipole forces and induced dipoles. Both exceeded it for total force.
 
-The data archives contain `reproducibility/source_data/c5/timing_runs.csv`. Filter it for `study=timing` and cases `L1` (protein), `L1-pme0.9` (separate cutoffs) and `A-171k` (water). Divide the mean `ms_per_step` for PME by the corresponding ESP mean within each case. The file `timing_metadata.csv` gives the grids, cutoffs and integration steps. The quick-start water profiles target a different box size. See Supplementary Note S7 of the paper for the protocols and accuracy checks.
+The file `validation/system_times.csv` of the article lists every run. Use the cases `L1` (protein), `L1-pme0.9` (separate cutoffs) and `A-171k` (water). Divide the mean of `PME_ms` by the mean of `ESP_ms` within each case. The quick-start water profiles target a different box size. See Supplementary Section S7 of the paper for the protocols and accuracy checks.
+
+**Original builds.** The data archives contain the timings of the original builds in `reproducibility/source_data/c5/timing_runs.csv`. Filter this file for `study=timing` and the same cases. It gives 2.92× for the protein, 2.14× with separate cutoffs and 2.64× for the water. The file `timing_metadata.csv` gives the grids, cutoffs and integration steps.
 
 ### Validation after recompilation
 
-Supplementary Note S7 of the paper also reports separate validation runs with rebuilt programs and frozen settings.
+The H100 archive also holds separate validation runs with rebuilt programs and frozen settings. The paper does not report them.
 
 In the AMOEBA reruns, all joint errors were below 10⁻⁴. With separate cutoffs the 35-frame run used one context per method. Compared with the archived two-context records A and D, each method exceeded the 10⁻⁶ reproducibility limit for all three outputs on frame 26 and for total force alone on frames 27–35. The same pattern occurred in the earlier single-context check. Total-force reproducibility between runs and the error of each run against a double-precision reference are different tests. At H-21k both methods met the atomic force and dipole criteria. Over the whole box of rigid waters, the additional molecular net-force error exceeded 10⁻⁴ in all five ESP frames and none of the five PME frames. The torque passed for both.
 
@@ -200,7 +202,7 @@ These commands analyze archived data on the CPU. Install the two data archives f
 
 | Command | Inputs and outputs |
 |---|---|
-| `python3 -m validation.evidence` | Three ratios of mean step times with complete blocks omitted in turn, and both subsets of fixed-cutoff configurations in Note S7. |
+| `python3 -m validation.evidence` | Three ratios of mean step times of the original builds with complete blocks omitted in turn, and both subsets of the 35 fixed-cutoff configurations. |
 | `python3 -m validation.regression` | Audit the archived five pairs, input hashes, 18 contexts, nine arrays, ten endpoints and whole-system errors before and after timing. Add a directory argument to audit a completed fixed-cutoff replay. |
 | `python3 -m validation.paired` | Verify the 25 coordinates preceding a fixed-cutoff replay. |
 | `python3 -m validation.finalists` | Check archived control outputs A and D on 35 configurations against the two sets of saved references for each method. |

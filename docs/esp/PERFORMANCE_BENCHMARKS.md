@@ -228,9 +228,9 @@ A run measures complete MD steps: 5,000 timed steps after 1,000 warm-up steps fo
 The protein used a multiple time step integrator with a 2 fs outer step and eight 0.25 fs inner steps. The water
 used 1 fs Verlet steps.
 OpenMM selected the PME parameters from the tolerance. The induced dipoles were converged to
-1e-5 D for the protein and 1e-6 D for the water. The paper reports speedups of 2.92× for the protein at 0.7 nm and 2.64×
-for the water at 0.9 nm. They were measured on an H100 PCIe with the [build of the paper](../../esp-pol-c5/README.md#amoeba-benchmarks),
-before the kernels were rewritten.
+1e-5 D for the protein and 1e-6 D for the water. The paper reports speedups of 4.76× for the protein at 0.7 nm and 4.55×
+for the water at 0.9 nm. They were measured on an H100 PCIe with a [development version of this solver](../../esp-pol-c5/patches/timed-build/README.md),
+which has the same kernels.
 
 | System | Cutoff | GPU | Method | Times of the runs (ms/step) | Mean |
 |---|---:|---|---|---:|---:|
@@ -402,8 +402,8 @@ Every run was a new process that started from the same state. It measured comple
 cutoff was 0.7 nm and the switching distance 0.6 nm. The times are means of five runs. The official PME ran once at each of
 the tolerances 5e-5, 1e-4 and 5e-4. For 171,840 atoms these runs had 1,000 timed steps after 300 warm-up steps.
 
-The paper reports speedups of 1.05× for 21,480 atoms and 1.47× for 171,840 atoms over PME with a tolerance of 1e-5 on an
-H100 PCIe. They were measured with the [build of the paper](../../esp-pol-c5/README.md), before the kernels were rewritten. There C⁵ ESP used the
+The paper reports speedups of 1.74× for 21,480 atoms and 2.66× for 171,840 atoms over PME with a tolerance of 1e-5 on an
+H100 PCIe. They were measured with a [development version of this solver](../../esp-pol-c5/patches/timed-build/README.md). There C⁵ ESP used the
 meshes of the high-accuracy preset, and both methods evaluated the two-center damping functions in double precision.
 
 | Atoms | GPU | Method | Tolerance | Times of the runs (ms/step) | Mean |
