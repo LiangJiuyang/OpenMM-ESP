@@ -62,7 +62,7 @@ int main(int argc, char** argv) {
     }
     // A modified exponent and a distance outside either damping bound must use the fallback.
     real3 a, b;
-    for (float r : {std::nextafter(5.0f/64, 0.f), 46.0f/64})
+    for (float r : {std::nextafter(5.0f/64, 0.f), 1.5f})
         if (computeWaterMutualField(47.075f, 47.909f, r, 1/r, real3(r, 0, 0), longitudinal,
                                    transverse, nullptr, &a, &b)) return 4;
     if (computeWaterMutualField(47.075f, std::nextafter(47.909f, 0.f), 0.3f, 1/0.3f,

@@ -168,7 +168,7 @@
       "hippoComputeField.cc": "f4989f592b2f04a09874f36ade6b247e3ed969a54080e03a81bc50a601c14d5e",
       "hippoFixedField.cc": "2bb813b3735079e8845398ec15e52a174f229d1172042d9590679c16b3027d0c",
       "hippoMutualField.cc": "b678070e135a8bd7eee851bb9f8652e021f3e9c3805f917c1c35f14d4dfa814e",
-      "hippoPmeDamping.cc": "e02e9c6ed5c7ef2c019a9dd46ea0f08438ea12694828e65fa991f5397f3d82f7",
+      "hippoPmeDamping.cc": "02696be164bfdef4a39196a7774bcb16b29b49508b15e595a092ebf0ce5c9d8b",
       "hippoWaterDamping.cc": "a459367ccb19295ce8ecbf4dc8d6809d859c0dcb4f8fac1293fded2ee72eb440"
     },
     "assembled_source_sha256": {

@@ -103,7 +103,7 @@ An explicit [Coulomb C3 / inverse-sixth C3 configuration](HIPPO_C3_S6.md) is ava
 
 Choose the cutoff and tolerance by comparing the resulting forces with a converged reference. In HIPPO, the cutoff also controls short-range terms such as repulsion and charge transfer.
 
-If you create a HIPPO Context yourself in mixed precision, set the CUDA property `HippoDamping` to `Standard` or `Auto`. The default `Accurate` evaluates the damping functions in double precision. It is several times slower on GPUs with little FP64 hardware, such as the L40S and the RTX PRO 6000. [Damping settings](HIPPO_P5_PRESETS.md#optional-cuda-damping-policy)
+If you create a HIPPO Context yourself in mixed precision, set the CUDA property `HippoDamping` to `Standard`. `Auto` is an alternative for cutoffs up to 0.72 nm. The default `Accurate` evaluates the damping functions in double precision. It is several times slower on GPUs with little FP64 hardware, such as the L40S and the RTX PRO 6000. [Damping settings](HIPPO_P5_PRESETS.md#optional-cuda-damping-policy)
 
 ## HIPPO ESP presets
 

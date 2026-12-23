@@ -113,15 +113,14 @@ static void testHippoDampingPolicy() {
     force->setCutoffDistance(0.9);
     force->setSwitchingDistance(0.8);
     force->setReciprocalSpaceKernelType(HippoNonbondedForce::ESPKernel);
-    VerletIntegrator ia(0.001), ib(0.001);
+    VerletIntegrator ia(0.001), ib(0.001), ic(0.001);
     Context accurate(system, ia, platform);
     Context automatic(system, ib, platform, {{"HippoDamping", "auto"}});
+    Context compatible(system, ic, platform, {{"HippoDamping", "sTaNdArD"}});
     ASSERT_EQUAL(string("Accurate"), platform.getPropertyValue(accurate, "HippoDamping"));
     ASSERT_EQUAL(string("Auto"), platform.getPropertyValue(automatic, "HippoDamping"));
     const vector<Vec3> original = getWaterDimerPositions();
     {
-        VerletIntegrator ic(0.001);
-        Context compatible(system, ic, platform, {{"HippoDamping", "sTaNdArD"}});
         ASSERT_EQUAL(string("Standard"), platform.getPropertyValue(compatible, "HippoDamping"));
         accurate.setPositions(original);
         compatible.setPositions(original);
@@ -144,24 +143,27 @@ static void testHippoDampingPolicy() {
                     c6, k, q, 39.0, polarizability, axis, z, x, y);
             force->updateParametersInContext(accurate);
             force->updateParametersInContext(automatic);
+            force->updateParametersInContext(compatible);
         }
-        for (double distance : {0.077, 0.079, 0.32, 0.718, 0.720}) {
+        for (double distance : {0.077, 0.079, 0.32, 0.718, 0.720, 0.85}) {
             vector<Vec3> pos = original;
             Vec3 shift = original[0]+Vec3(distance, 0, 0)-original[3];
             for (int i = 0; i < 6; i++)
                 pos[i] += Vec3(1, 1, 1)+(i < 3 ? Vec3() : shift);
             accurate.setPositions(pos);
-            automatic.setPositions(pos);
             State a = accurate.getState(State::Energy | State::Forces);
-            State b = automatic.getState(State::Energy | State::Forces);
-            double delta2 = 0.0, norm2 = 0.0;
-            for (int i = 0; i < 6; i++) {
-                Vec3 delta = b.getForces()[i]-a.getForces()[i];
-                delta2 += delta.dot(delta);
-                norm2 += a.getForces()[i].dot(a.getForces()[i]);
+            for (Context* fast : {&automatic, &compatible}) {
+                fast->setPositions(pos);
+                State b = fast->getState(State::Energy | State::Forces);
+                double delta2 = 0.0, norm2 = 0.0;
+                for (int i = 0; i < 6; i++) {
+                    Vec3 delta = b.getForces()[i]-a.getForces()[i];
+                    delta2 += delta.dot(delta);
+                    norm2 += a.getForces()[i].dot(a.getForces()[i]);
+                }
+                ASSERT(sqrt(delta2/max(1.0, norm2)) < 1e-4);
+                ASSERT(abs(a.getPotentialEnergy()-b.getPotentialEnergy()) < 1e-4*max(1.0, abs(a.getPotentialEnergy())));
             }
-            ASSERT(sqrt(delta2/max(1.0, norm2)) < 1e-4);
-            ASSERT(abs(a.getPotentialEnergy()-b.getPotentialEnergy()) < 1e-4*max(1.0, abs(a.getPotentialEnergy())));
         }
     }
     VerletIntegrator invalidIntegrator(0.001);

@@ -3,7 +3,7 @@
 #define HIPPO_DAMPING_FUNCTION(name) static __device__ __noinline__ void name##Accurate
 
 DEVICE bool hippoPmeWater(float ai, float aj, float r, float oxygen, float hydrogen) {
-    return r >= 5.0f/64 && r < 46.0f/64 && (ai == oxygen || ai == hydrogen) &&
+    return r >= 5.0f/64 && r < 1.5f && (ai == oxygen || ai == hydrogen) &&
             (aj == oxygen || aj == hydrogen);
 }
 

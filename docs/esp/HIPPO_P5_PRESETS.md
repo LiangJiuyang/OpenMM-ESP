@@ -68,7 +68,7 @@ The runtime computes the reciprocal compensation from the fitted window on each 
 | PME (default) | 12.021 / 12.432 | 16 | 13 / 8 | 48³ / 30³ | 96³ / 60³ |
 | High | 14.471 / 12.432 | 18 | 14.471 / 8 | 90³ / 42³ | 180³ / 84³ |
 
-Calibration varied the two C3 splits, charge Fourier cutoff, window functions and both meshes on five snapshots per water box. The selected P5 windows use the original coefficients with reciprocal compensation evaluated on the new meshes. The selected charge and dispersion splits have new radial, Fourier and self terms. Standard damping derives the overlap, mutual-field, Pauli and dispersion factors from analytic Slater expansions in FP32 for the water exponents. Other exponents and radii outside [0.078125, 0.71875) nm use analytic fallback. The original high tier uses `HippoDamping="Accurate"` by default and also supports `Auto`.
+Calibration varied the two C3 splits, charge Fourier cutoff, window functions and both meshes on five snapshots per water box. The selected P5 windows use the original coefficients with reciprocal compensation evaluated on the new meshes. The selected charge and dispersion splits have new radial, Fourier and self terms. Standard damping derives the overlap, mutual-field, Pauli and dispersion factors from analytic Slater expansions in FP32 for the water exponents. Other exponents and radii outside [0.078125, 1.5) nm use analytic fallback. The original high tier uses `HippoDamping="Accurate"` by default and also supports `Auto`.
 
 ### Automatic mesh validation
 
@@ -219,8 +219,11 @@ context = app.create_hippo_esp_context(
 
 The fitted density exponents are 47.075 and 47.909 nm⁻¹, and the Pauli
 exponents are 43.097 and 46.450 nm⁻¹. Each pair and radius is checked at
-evaluation time. Other exponents or radii outside [0.078125, 0.71875) nm
-use the analytic evaluator. The 41 degree-seven interval polynomials retain
+evaluation time. Other exponents use the analytic evaluator. So do radii
+below 0.078125 nm and radii from 0.71875 nm with `Auto` or 1.5 nm with
+`Standard`. Choose `Standard` for cutoffs beyond 0.72 nm on GPUs with little
+FP64 hardware. The factory offers it only with `accuracy="pme"`. The 41
+degree-seven interval polynomials of `Auto` retain
 the FP32 rounding residual of each constant coefficient in the final sum.
 The scalar audit covers point, mutual, dispersion and Pauli damping against
 an 80-digit reference.

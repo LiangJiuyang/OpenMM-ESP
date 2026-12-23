@@ -90,7 +90,7 @@ The CUDA Platform recognizes the following Platform-specific properties:
   "Accurate" (default) uses the analytic functions. On mixed-precision GPUs
   with low FP64 throughput, "Auto" uses compensated FP32 interval polynomials
   for the supported water exponents and radii. "Standard" uses FP32 Slater
-  expansions for those water pairs on any mixed-precision CUDA GPU and
+  expansions for water pairs up to 1.5 nm on any mixed-precision CUDA GPU and
   analytic evaluation for other pairs. The PME-accuracy ESP factory preset
   selects "Standard". Other precisions use the analytic functions.
 

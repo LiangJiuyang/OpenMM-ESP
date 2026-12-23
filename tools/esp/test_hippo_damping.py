@@ -281,20 +281,24 @@ class HippoStandardDampingTest(unittest.TestCase):
         cases = []
         for kind, pair in (("E", (47.075, 47.909)), ("R", (43.097, 46.450))):
             for ai, aj in (pair, pair[::-1], (pair[0], pair[0]), (pair[1], pair[1]), (pair[0], pair[1]+.001)):
-                for radius in (.07, 5/64, .09, .096, .13, .18, .25, .3, .4, .55, .7, 46/64-1e-6, 46/64, .75):
+                for radius in (.07, 5/64, .09, .096, .13, .18, .25, .3, .4, .55, .7, .72, .8, .9, 1.05, 1.2, 1.35, 1.5-1e-6, 1.5, 1.6):
                     cases.append(Case(kind, "water", float32(ai), float32(aj), float32(radius)))
         standard = measure(SOURCE_DIR, cases, standard=True)
         accurate = measure(SOURCE_DIR, cases)
         for case, row, fallback in zip(cases, standard, accurate):
             tags = (47.075, 47.909) if case.kind == "E" else (43.097, 46.45)
             types = tuple(map(float32, tags))
-            if not (5/64 <= case.radius < 46/64 and case.alpha_i in types and case.alpha_j in types):
+            if not (5/64 <= case.radius < 1.5 and case.alpha_i in types and case.alpha_j in types):
                 self.assertEqual(row, fallback, case)
                 continue
+            if case.kind == "R" and case.radius > .71:
+                # Long cutoffs must not fall back to double precision.
+                self.assertNotEqual(row, fallback, case)
             for group, target in reference(case).items():
                 offset = {"mutual": 0, "overlap": 2, "dispersion": 18, "repulsion": 0}[group]
                 for value, expected in zip(row[offset:offset+len(target)], target):
-                    tolerance = 7e-6*abs(expected) if group == "repulsion" else 3e-6
+                    # At 0.9 nm the repulsion energy is less than 1e-11 of its value at 0.2 nm.
+                    tolerance = (7e-6 if case.radius <= .9 else 2e-4)*abs(expected) if group == "repulsion" else 3e-6
                     self.assertLessEqual(abs(value-expected), tolerance, (group, case, value, expected))
 
 
