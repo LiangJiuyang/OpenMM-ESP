@@ -154,7 +154,7 @@ The two kernels select the window order and the mesh as follows:
 
 The coefficients of `ESPC5Kernel` were determined for a tolerance of 10⁻⁵ and do not depend on the selected tolerance. A larger tolerance therefore does not reduce its computing time.
 
-The two kernels were compared at a cutoff of 0.7 nm and a tolerance of 10⁻⁵. For a water box of 2,685 atoms, the relative RMS force error was 2.5 × 10⁻⁵ with `ESPKernel` and 4.3 × 10⁻⁵ with `ESPC5Kernel`. Further results are given in the [C⁵ ESP benchmarks](PERFORMANCE_BENCHMARKS.md#amoeba-with-c5-esp) and the [C⁵ ESP validation](VALIDATION.md#amoeba-c5-esp).
+The two kernels were compared at a cutoff of 0.7 nm and a tolerance of 10⁻⁵. For a water box of 2,685 atoms, the relative RMS force error was 2.5 × 10⁻⁵ with `ESPKernel` and 4.3 × 10⁻⁵ with `ESPC5Kernel`. For the water box of 171,840 atoms it was 2.62 × 10⁻⁵ and 4.28 × 10⁻⁵. An MD step of this box was 1.4–1.5× faster with `ESPKernel` than with `ESPC5Kernel`. Further results are given in the [C⁵ ESP benchmarks](PERFORMANCE_BENCHMARKS.md#amoeba-with-c5-esp) and the [C⁵ ESP validation](VALIDATION.md#amoeba-c5-esp).
 
 ### HIPPO
 
@@ -457,7 +457,7 @@ The table gives the speedup of `ESPKernel` over the PME of OpenMM 8.5.0 for comp
 | AMOEBA2018 | 21,480 | 1.39× | 1.29× |
 | AMOEBA2018 | 171,840 | 1.80× | 1.64× |
 
-For 171,840 atoms on the RTX PRO 6000 Blackwell, the time per step was 17.98 ms with PME and 10.99 ms with ESP. The benchmark page lists the [settings, timings and accuracy checks](PERFORMANCE_BENCHMARKS.md#polarizable-water-on-h100-and-blackwell). The [C⁵ ESP benchmarks](PERFORMANCE_BENCHMARKS.md#amoeba-with-c5-esp) use PME tolerances of 3 × 10⁻⁵ and 10⁻⁵, which require finer meshes.
+For 171,840 atoms on the RTX PRO 6000 Blackwell, the time per step was 17.98 ms with PME and 10.99 ms with ESP. The benchmark page lists the [settings, timings and accuracy checks](PERFORMANCE_BENCHMARKS.md#polarizable-water-on-h100-and-blackwell). These runs used earlier versions of the kernels. The [current timings](PERFORMANCE_BENCHMARKS.md#amoeba-timings-at-equal-accuracy) of `ESPKernel` were measured at a cutoff of 0.7 nm. They are compared with PME at a tolerance of 3 × 10⁻⁵, which requires a finer mesh.
 
 ### AMOEBA at matched force accuracy
 

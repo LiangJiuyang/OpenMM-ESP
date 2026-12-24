@@ -495,5 +495,23 @@
    "multipole_force": 0.000218,
    "induced_dipole": 0.000285
   }
+ ],
+ "espkernel_equal_accuracy_ms_per_step": [
+  {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "system": "protein_1EZG", "build": "this build", "method": "ESP", "kernel": "AmoebaMultipoleForce.ESPKernel", "cutoff_nm": 0.7, "ewald_error_tolerance": 1e-05, "mesh": [48, 48, 48], "timed_steps": 5000, "warmup_steps": 1000, "runs": [1.812, 1.726, 1.738, 1.738, 1.738]},
+  {"gpu": "NVIDIA H100 PCIe", "system": "protein_1EZG", "build": "this build", "method": "ESP", "kernel": "AmoebaMultipoleForce.ESPKernel", "cutoff_nm": 0.7, "ewald_error_tolerance": 1e-05, "mesh": [48, 48, 48], "timed_steps": 5000, "warmup_steps": 1000, "runs": [3.209, 3.324, 3.258, 3.272, 3.235]},
+  {"gpu": "NVIDIA L40S", "system": "protein_1EZG", "build": "this build", "method": "ESP", "kernel": "AmoebaMultipoleForce.ESPKernel", "cutoff_nm": 0.7, "ewald_error_tolerance": 1e-05, "mesh": [48, 48, 48], "timed_steps": 5000, "warmup_steps": 1000, "runs": [2.066, 2.089, 2.114, 2.111, 2.108]},
+  {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "system": "water", "build": "this build", "method": "ESP", "kernel": "AmoebaMultipoleForce.ESPKernel", "cutoff_nm": 0.7, "ewald_error_tolerance": 1e-05, "mesh": [80, 80, 80], "timed_steps": 1000, "warmup_steps": 300, "runs": [6.701, 6.57, 6.579, 6.578, 6.578]},
+  {"gpu": "NVIDIA H100 PCIe", "system": "water", "build": "this build", "method": "ESP", "kernel": "AmoebaMultipoleForce.ESPKernel", "cutoff_nm": 0.7, "ewald_error_tolerance": 1e-05, "mesh": [80, 80, 80], "timed_steps": 1000, "warmup_steps": 300, "runs": [12.594, 12.507, 12.465, 12.465, 12.596]},
+  {"gpu": "NVIDIA L40S", "system": "water", "build": "this build", "method": "ESP", "kernel": "AmoebaMultipoleForce.ESPKernel", "cutoff_nm": 0.7, "ewald_error_tolerance": 1e-05, "mesh": [80, 80, 80], "timed_steps": 1000, "warmup_steps": 300, "runs": [8.948, 9.035, 9.123, 9.147, 9.128]}
+ ],
+ "espkernel_relative_rms_error": [
+  {"system": "protein_1EZG", "build": "this build", "method": "ESP", "kernel": "AmoebaMultipoleForce.ESPKernel", "ewald_error_tolerance": 1e-05, "cutoff_nm": 0.7, "mesh": 48, "multipole_force": 2.51e-05, "induced_dipole": 2.67e-05},
+  {"system": "protein_1EZG", "build": "this build", "method": "ESP", "kernel": "AmoebaMultipoleForce.ESPKernel", "ewald_error_tolerance": 2e-05, "cutoff_nm": 0.7, "mesh": 45, "multipole_force": 6.72e-05, "induced_dipole": 7.4e-05},
+  {"system": "protein_1EZG", "build": "this build", "method": "ESP", "kernel": "AmoebaMultipoleForce.ESPKernel", "ewald_error_tolerance": 3e-05, "cutoff_nm": 0.7, "mesh": 45, "multipole_force": 6.62e-05, "induced_dipole": 6.56e-05},
+  {"system": "protein_1EZG", "build": "this build", "method": "ESP", "kernel": "AmoebaMultipoleForce.ESPKernel", "ewald_error_tolerance": 5e-05, "cutoff_nm": 0.7, "mesh": 42, "multipole_force": 8.62e-05, "induced_dipole": 8.69e-05},
+  {"system": "water", "build": "this build", "method": "ESP", "kernel": "AmoebaMultipoleForce.ESPKernel", "ewald_error_tolerance": 1e-05, "cutoff_nm": 0.7, "mesh": 80, "multipole_force": 2.62e-05, "induced_dipole": 2.29e-05},
+  {"system": "water", "build": "this build", "method": "ESP", "kernel": "AmoebaMultipoleForce.ESPKernel", "ewald_error_tolerance": 2e-05, "cutoff_nm": 0.7, "mesh": 75, "multipole_force": 8.15e-05, "induced_dipole": 8.71e-05},
+  {"system": "water", "build": "this build", "method": "ESP", "kernel": "AmoebaMultipoleForce.ESPKernel", "ewald_error_tolerance": 3e-05, "cutoff_nm": 0.7, "mesh": 75, "multipole_force": 7.03e-05, "induced_dipole": 6.71e-05},
+  {"system": "water", "build": "this build", "method": "ESP", "kernel": "AmoebaMultipoleForce.ESPKernel", "ewald_error_tolerance": 5e-05, "cutoff_nm": 0.7, "mesh": 70, "multipole_force": 9.12e-05, "induced_dipole": 8.81e-05}
  ]
 }

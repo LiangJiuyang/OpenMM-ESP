@@ -34,7 +34,7 @@ These checks were made on 23 December 2026 with the changes that resulted from t
 - `tools/esp/test_amoeba_c5_coefficients.py` compares the coefficients to the published profile. The window coefficients are identical and the self energies agree to 1e-12.
 - The multipole forces of the paper's protein and water benchmark systems agree with those of the paper's builds to 1.3e-6 and 2.0e-6 (relative RMS, mixed precision). [Comparison](PERFORMANCE_BENCHMARKS.md#amoeba-with-c5-esp)
 - `TestCudaAmoebaEspMultipole` compares forces, induced dipoles and energy to PME at a tolerance of 1e-7. The cases cover mutual, direct and extrapolated polarization, cutoffs of 0.7 and 0.9 nm, and a triclinic box with a net charge. It also compares the forces with and without `DeterministicForces`, and checks that they are exactly reproducible with this property.
-- The same program checks for eight tolerances from 1e-3 to 5e-7 that a tighter tolerance does not make the forces of `ESPKernel` less accurate, and that atoms connected only by covalent maps stay together when atoms are reordered.
+- The same program checks for eight tolerances from 1e-3 to 5e-7 that a tighter tolerance does not increase the force error of `ESPKernel` by more than 20%, and that atoms connected only by covalent maps stay together when atoms are reordered.
 - In 10 ps runs of 21,480 water atoms at constant energy (1 fs Verlet steps, mixed precision), the total energy fluctuated by 7e-4 to 1.0e-3 kJ/mol per atom with PME, `ESPKernel` and `ESPC5Kernel`.
 
 ## HIPPO ESP

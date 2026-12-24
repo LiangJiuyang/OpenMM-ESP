@@ -6,14 +6,14 @@ The following table lists the benchmarks of this page. MD denotes molecular dyna
 
 | Benchmark | System | Timed quantity | Date |
 |---|---|---|---|
-| [AMOEBA with C⁵ ESP](#amoeba-with-c5-esp) | Solvated protein with 34,255 atoms and water with 171,840 atoms | Complete MD step | December 2026 |
+| [AMOEBA with C⁵ ESP and `ESPKernel`](#amoeba-with-c5-esp) | Solvated protein with 34,255 atoms and water with 171,840 atoms | Complete MD step | December 2026 |
 | [HIPPO at equal accuracy](#hippo-at-equal-accuracy) | Water with 21,480 and 171,840 atoms | Complete MD step | December 2026 |
 | [AMOEBA and HIPPO with earlier kernels](#polarizable-water-on-h100-and-blackwell) | Water with 21,480 and 171,840 atoms | Complete MD step | November 2026 |
 | [Fixed charges with earlier kernels](#fixed-charge-water-on-blackwell) | TIP3P water with 72,495 atoms | Force evaluation with and without the energy | November 2026 |
 
 The December measurements used the current kernels or kernels of the same speed. The November measurements used earlier versions of the kernels.
 
-At a cutoff of 0.7 nm and matched accuracy, an MD step of AMOEBA was 3.4–8.4× faster with ESP than with the PME of OpenMM 8.5.0. An MD step of HIPPO was 1.9–2.7× faster with the default ESP preset, and the force error of ESP was smaller. C⁵ ESP for HIPPO has a force error below 10⁻⁴. A step with C⁵ ESP was 1.4–3.3× faster than with the PME of this fork at this accuracy. For fixed charges on the RTX PRO 6000 Blackwell, an evaluation with ESP was 1.7–2.1× faster than with the PME or LJPME of this fork at matched force and energy errors.
+At a cutoff of 0.7 nm and matched accuracy, an MD step of AMOEBA was 3.4–8.4× faster with C⁵ ESP and 4.0–12.0× faster with `ESPKernel` than with the PME of OpenMM 8.5.0. An MD step of HIPPO was 1.9–2.7× faster with the default ESP preset, and the force error of ESP was smaller. C⁵ ESP for HIPPO has a force error below 10⁻⁴. A step with C⁵ ESP was 1.4–3.3× faster than with the PME of this fork at this accuracy. For fixed charges on the RTX PRO 6000 Blackwell, an evaluation with ESP was 1.7–2.1× faster than with the PME or LJPME of this fork at matched force and energy errors.
 
 ## Definitions and methods
 
@@ -55,7 +55,7 @@ The tables write powers of ten as in 1e-5, which denotes 10⁻⁵. A mesh of n³
 
 ## AMOEBA with C5 ESP
 
-These benchmarks use two of the AMOEBA systems in the paper. The first is a solvated protein (PDB entry 1EZG). The second is a water box. ESP used the C⁵ kernel `ESPC5Kernel` of `AmoebaMultipoleForce`. The runs were performed from 22 to 24 December 2026.
+These benchmarks use two of the AMOEBA systems in the paper. The first is a solvated protein (PDB entry 1EZG). The second is a water box. ESP used the C⁵ kernel `ESPC5Kernel` of `AmoebaMultipoleForce`. The timings at equal accuracy and the errors also include `ESPKernel`. The runs were performed from 22 to 24 December 2026.
 
 ### AMOEBA settings
 
@@ -71,34 +71,40 @@ The time per step of the protein refers to the outer step. The PME runs of the w
 
 ### AMOEBA timings at equal accuracy
 
-The tolerance was 3 × 10⁻⁵ for PME and 10⁻⁵ for ESP because the forces of PME are more accurate at equal tolerance. The PME value is the largest tested tolerance that keeps the errors of the multipole forces and the induced dipoles below 5 × 10⁻⁵. ESP satisfies the same limit. The [AMOEBA errors](#amoeba-errors) are listed below. The tolerances were determined on the RTX PRO 6000 Blackwell and the H100 PCIe. The L40S runs used the same values.
+The tolerance was 3 × 10⁻⁵ for PME and 10⁻⁵ for ESP because the forces of PME are more accurate at equal tolerance. The PME value is the largest tested tolerance that keeps the errors of the multipole forces and the induced dipoles below 5 × 10⁻⁵. C⁵ ESP satisfies the same limit. For `ESPKernel`, 10⁻⁵ is the largest tested tolerance that satisfies it. The [AMOEBA errors](#amoeba-errors) are listed below. The tolerances were determined on the RTX PRO 6000 Blackwell and the H100 PCIe. The L40S runs used the same values.
 
 The electrostatic cutoff was 0.7 nm, the [default Ewald cutoff of Tinker](https://github.com/TinkerTools/tinker/blob/68e3a022c9859c3b924943a7cf9028cbabe363cd/source/cutoffs.f). The [AMOEBA benchmark of OpenMM](../../examples/benchmarks/benchmark.py) uses the same cutoff with a tolerance of 7.5 × 10⁻⁴.
 
-The following table lists the time per step of the individual runs. The last column is the speedup of ESP over the PME version in the same row.
+The following table lists the time per step of the individual runs. The last two columns are the speedups of the two ESP kernels over the PME version in the same row.
 
-| System | GPU | Method | Tolerance | Times of the runs (ms/step) | Mean (ms/step) | Speedup of ESP |
-|---|---|---|---:|---:|---:|---:|
-| Solvated protein (1EZG) | RTX PRO 6000 Blackwell | PME, official OpenMM 8.5.0 | 3e-5 | 7.075 / 6.988 / 7.083 / 7.021 / 6.953 | 7.024 | 3.5× |
-| Solvated protein (1EZG) | RTX PRO 6000 Blackwell | PME, this build | 3e-5 | 5.439 / 5.462 / 5.471 / 5.433 / 5.338 | 5.429 | 2.7× |
-| Solvated protein (1EZG) | RTX PRO 6000 Blackwell | C⁵ ESP | 1e-5 | 2.037 / 1.964 / 1.957 / 1.971 / 1.979 | 1.982 | |
-| Solvated protein (1EZG) | H100 PCIe | PME, official OpenMM 8.5.0 | 3e-5 | 13.752 / 13.789 / 13.822 / 13.648 / 13.996 | 13.801 | 3.6× |
-| Solvated protein (1EZG) | H100 PCIe | PME, this build | 3e-5 | 10.698 / 10.632 / 10.765 / 10.759 / 10.891 | 10.749 | 2.8× |
-| Solvated protein (1EZG) | H100 PCIe | C⁵ ESP | 1e-5 | 3.828 / 3.814 / 3.755 / 3.829 / 3.782 | 3.802 | |
-| Solvated protein (1EZG) | L40S | PME, official OpenMM 8.5.0 | 3e-5 | 9.767 / 9.909 / 9.889 / 9.907 / 10.050 | 9.904 | 3.9× |
-| Solvated protein (1EZG) | L40S | PME, this build | 3e-5 | 8.036 / 8.047 / 8.046 / 8.108 / 8.130 | 8.073 | 3.2× |
-| Solvated protein (1EZG) | L40S | C⁵ ESP | 1e-5 | 2.523 / 2.563 / 2.530 / 2.523 / 2.486 | 2.525 | |
-| Water | RTX PRO 6000 Blackwell | PME, official OpenMM 8.5.0 | 3e-5 | 52.106 / 52.136 / 52.146 / 52.114 / 52.103 | 52.121 | 5.4× |
-| Water | RTX PRO 6000 Blackwell | PME, this build | 3e-5 | 44.842 / 44.852 / 44.827 / 44.848 / 44.839 | 44.842 | 4.6× |
-| Water | RTX PRO 6000 Blackwell | C⁵ ESP | 1e-5 | 10.008 / 9.588 / 9.586 / 9.671 / 9.582 | 9.687 | |
-| Water | H100 PCIe | PME, official OpenMM 8.5.0 | 3e-5 | 57.953 / 57.904 / 57.961 / 57.997 / 57.801 | 57.923 | 3.4× |
-| Water | H100 PCIe | PME, this build | 3e-5 | 47.365 / 47.270 / 47.372 / 47.279 / 47.377 | 47.333 | 2.7× |
-| Water | H100 PCIe | C⁵ ESP | 1e-5 | 17.313 / 17.234 / 17.223 / 17.360 / 17.225 | 17.271 | |
-| Water | L40S | PME, official OpenMM 8.5.0 | 3e-5 | 109.320 / 109.362 / 109.398 / 109.362 / 109.365 | 109.361 | 8.4× |
-| Water | L40S | PME, this build | 3e-5 | 101.910 / 101.926 / 101.941 / 101.945 / 101.940 | 101.932 | 7.8× |
-| Water | L40S | C⁵ ESP | 1e-5 | 12.910 / 12.972 / 13.030 / 13.029 / 13.055 | 12.999 | |
+| System | GPU | Method | Tolerance | Times of the runs (ms/step) | Mean (ms/step) | Speedup of C⁵ ESP | Speedup of `ESPKernel` |
+|---|---|---|---:|---:|---:|---:|---:|
+| Solvated protein (1EZG) | RTX PRO 6000 Blackwell | PME, official OpenMM 8.5.0 | 3e-5 | 7.075 / 6.988 / 7.083 / 7.021 / 6.953 | 7.024 | 3.5× | 4.0× |
+| Solvated protein (1EZG) | RTX PRO 6000 Blackwell | PME, this build | 3e-5 | 5.439 / 5.462 / 5.471 / 5.433 / 5.338 | 5.429 | 2.7× | 3.1× |
+| Solvated protein (1EZG) | RTX PRO 6000 Blackwell | C⁵ ESP | 1e-5 | 2.037 / 1.964 / 1.957 / 1.971 / 1.979 | 1.982 | | |
+| Solvated protein (1EZG) | RTX PRO 6000 Blackwell | `ESPKernel` | 1e-5 | 1.812 / 1.726 / 1.738 / 1.738 / 1.738 | 1.750 | | |
+| Solvated protein (1EZG) | H100 PCIe | PME, official OpenMM 8.5.0 | 3e-5 | 13.752 / 13.789 / 13.822 / 13.648 / 13.996 | 13.801 | 3.6× | 4.2× |
+| Solvated protein (1EZG) | H100 PCIe | PME, this build | 3e-5 | 10.698 / 10.632 / 10.765 / 10.759 / 10.891 | 10.749 | 2.8× | 3.3× |
+| Solvated protein (1EZG) | H100 PCIe | C⁵ ESP | 1e-5 | 3.828 / 3.814 / 3.755 / 3.829 / 3.782 | 3.802 | | |
+| Solvated protein (1EZG) | H100 PCIe | `ESPKernel` | 1e-5 | 3.209 / 3.324 / 3.258 / 3.272 / 3.235 | 3.260 | | |
+| Solvated protein (1EZG) | L40S | PME, official OpenMM 8.5.0 | 3e-5 | 9.767 / 9.909 / 9.889 / 9.907 / 10.050 | 9.904 | 3.9× | 4.7× |
+| Solvated protein (1EZG) | L40S | PME, this build | 3e-5 | 8.036 / 8.047 / 8.046 / 8.108 / 8.130 | 8.073 | 3.2× | 3.8× |
+| Solvated protein (1EZG) | L40S | C⁵ ESP | 1e-5 | 2.523 / 2.563 / 2.530 / 2.523 / 2.486 | 2.525 | | |
+| Solvated protein (1EZG) | L40S | `ESPKernel` | 1e-5 | 2.066 / 2.089 / 2.114 / 2.111 / 2.108 | 2.098 | | |
+| Water | RTX PRO 6000 Blackwell | PME, official OpenMM 8.5.0 | 3e-5 | 52.106 / 52.136 / 52.146 / 52.114 / 52.103 | 52.121 | 5.4× | 7.9× |
+| Water | RTX PRO 6000 Blackwell | PME, this build | 3e-5 | 44.842 / 44.852 / 44.827 / 44.848 / 44.839 | 44.842 | 4.6× | 6.8× |
+| Water | RTX PRO 6000 Blackwell | C⁵ ESP | 1e-5 | 10.008 / 9.588 / 9.586 / 9.671 / 9.582 | 9.687 | | |
+| Water | RTX PRO 6000 Blackwell | `ESPKernel` | 1e-5 | 6.701 / 6.570 / 6.579 / 6.578 / 6.578 | 6.601 | | |
+| Water | H100 PCIe | PME, official OpenMM 8.5.0 | 3e-5 | 57.953 / 57.904 / 57.961 / 57.997 / 57.801 | 57.923 | 3.4× | 4.6× |
+| Water | H100 PCIe | PME, this build | 3e-5 | 47.365 / 47.270 / 47.372 / 47.279 / 47.377 | 47.333 | 2.7× | 3.8× |
+| Water | H100 PCIe | C⁵ ESP | 1e-5 | 17.313 / 17.234 / 17.223 / 17.360 / 17.225 | 17.271 | | |
+| Water | H100 PCIe | `ESPKernel` | 1e-5 | 12.594 / 12.507 / 12.465 / 12.465 / 12.596 | 12.525 | | |
+| Water | L40S | PME, official OpenMM 8.5.0 | 3e-5 | 109.320 / 109.362 / 109.398 / 109.362 / 109.365 | 109.361 | 8.4× | 12.0× |
+| Water | L40S | PME, this build | 3e-5 | 101.910 / 101.926 / 101.941 / 101.945 / 101.940 | 101.932 | 7.8× | 11.2× |
+| Water | L40S | C⁵ ESP | 1e-5 | 12.910 / 12.972 / 13.030 / 13.029 / 13.055 | 12.999 | | |
+| Water | L40S | `ESPKernel` | 1e-5 | 8.948 / 9.035 / 9.123 / 9.147 / 9.128 | 9.076 | | |
 
-The speedup of ESP is larger for simulations that require more accurate forces. A larger tolerance reduces the mesh and the time per step of PME. At a given cutoff, C⁵ ESP uses the same coefficients and the same mesh at every tolerance. The PME of this fork was also timed for the water in single runs with tolerances of 5 × 10⁻⁵ and 10⁻⁴. The time per step was 26.4 and 16.8 ms on the RTX PRO 6000 Blackwell and 37.4 and 28.7 ms on the H100 PCIe. The errors of the multipole forces were 6.35 × 10⁻⁵ and 1.17 × 10⁻⁴.
+The speedup of C⁵ ESP is larger for simulations that require more accurate forces. A larger tolerance reduces the mesh and the time per step of PME. At a given cutoff, C⁵ ESP uses the same coefficients and the same mesh at every tolerance. `ESPKernel` selects its window and its mesh from the tolerance. At 10⁻⁵ its window has order seven and its mesh has 48³ points for the protein and 80³ points for the water. The PME of this fork was also timed for the water in single runs with tolerances of 5 × 10⁻⁵ and 10⁻⁴. The time per step was 26.4 and 16.8 ms on the RTX PRO 6000 Blackwell and 37.4 and 28.7 ms on the H100 PCIe. The errors of the multipole forces were 6.35 × 10⁻⁵ and 1.17 × 10⁻⁴.
 
 ### AMOEBA timings at equal tolerance
 
@@ -153,13 +159,13 @@ The following table gives the time per step (ms) at electrostatic cutoffs from 0
 | Water | H100 PCIe | PME | — | 82.69 | — | 78.35 | 50.01 | **45.69** | 46.71 | 48.69 | 51.10 | 55.50 | — |
 | Water | H100 PCIe | C⁵ ESP | — | 17.27 | **16.18** | 17.47 | 20.13 | 23.66 | — | — | — | — | — |
 
-A longer cutoff reduces the time per step of PME because the mesh becomes smaller. The PME mesh of the protein decreases from 224³ at 0.7 nm to 144³ at 1.1 nm. That of the water decreases from 378³ at 0.7 nm to 189³ at 1.4 nm. At 0.7 nm the meshes of ESP are 96³ for the protein and 160³ for the water.
+A longer cutoff reduces the time per step of PME because the mesh becomes smaller. The PME mesh of the protein decreases from 224³ at 0.7 nm to 144³ at 1.1 nm. That of the water decreases from 378³ at 0.7 nm to 189³ at 1.4 nm. At 0.7 nm the meshes of C⁵ ESP are 96³ for the protein and 160³ for the water.
 
-At a tolerance of 10⁻⁵ and with the fastest cutoff of each method, ESP was also faster than PME. For the protein the speedup was 2.6× on the L40S, 2.3× on the RTX PRO 6000 Blackwell and 2.1× on the H100 PCIe. For the water it was 3.3×, 3.2× and 2.8× on the same GPUs.
+At a tolerance of 10⁻⁵ and with the fastest cutoff of each method, C⁵ ESP was also faster than PME. For the protein the speedup was 2.6× on the L40S, 2.3× on the RTX PRO 6000 Blackwell and 2.1× on the H100 PCIe. For the water it was 3.3×, 3.2× and 2.8× on the same GPUs.
 
 ### AMOEBA errors
 
-The following table gives the relative RMS errors of the multipole forces and the induced dipoles for the starting configuration. It includes the settings of the timings at equal accuracy and at equal tolerance. It also includes the fastest cutoffs of each method with one exception. The fastest PME cutoff for the water on the H100 PCIe is 1.1 nm and is not listed. The table contains the neighboring cutoffs of 0.9 and 1.2 nm.
+The following table gives the relative RMS errors of the multipole forces and the induced dipoles for the starting configuration. It includes the settings of the timings at equal accuracy and at equal tolerance. For `ESPKernel` it also includes larger tolerances. It also includes the fastest cutoffs of PME and C⁵ ESP with one exception. The fastest PME cutoff for the water on the H100 PCIe is 1.1 nm and is not listed. The table contains the neighboring cutoffs of 0.9 and 1.2 nm.
 
 The reference is PME in double precision with a cutoff of 1.2 nm and the splitting parameter for a tolerance of 10⁻⁷. Its meshes have 400³ points for the protein and 672³ points for the water. The induced dipoles of the reference were converged to 10⁻⁷ D.
 
@@ -170,6 +176,10 @@ The reference is PME in double precision with a cutoff of 1.2 nm and the splitti
 | Solvated protein (1EZG) | PME | 1e-5 | 1.1 nm | 144³ | 8.85e-6 | 1.88e-5 |
 | Solvated protein (1EZG) | C⁵ ESP | 1e-5 | 0.7 nm | 96³ | 3.82e-5 | 4.20e-5 |
 | Solvated protein (1EZG) | C⁵ ESP | 1e-5 | 0.8 nm | 80³ | 2.70e-5 | 3.43e-5 |
+| Solvated protein (1EZG) | `ESPKernel` | 1e-5 | 0.7 nm | 48³ | 2.51e-5 | 2.67e-5 |
+| Solvated protein (1EZG) | `ESPKernel` | 2e-5 | 0.7 nm | 45³ | 6.72e-5 | 7.40e-5 |
+| Solvated protein (1EZG) | `ESPKernel` | 3e-5 | 0.7 nm | 45³ | 6.62e-5 | 6.56e-5 |
+| Solvated protein (1EZG) | `ESPKernel` | 5e-5 | 0.7 nm | 42³ | 8.62e-5 | 8.69e-5 |
 | Water | PME | 1e-5 | 0.7 nm | 378³ | 1.83e-5 | 1.86e-5 |
 | Water | PME | 3e-5 | 0.7 nm | 288³ | 4.12e-5 | 4.91e-5 |
 | Water | PME | 1e-5 | 0.9 nm | 294³ | 1.19e-5 | 1.39e-5 |
@@ -178,8 +188,12 @@ The reference is PME in double precision with a cutoff of 1.2 nm and the splitti
 | Water | C⁵ ESP | 1e-5 | 0.7 nm | 160³ | 4.28e-5 | 4.15e-5 |
 | Water | C⁵ ESP | 1e-5 | 0.9 nm | 120³ | 2.16e-5 | 2.38e-5 |
 | Water | C⁵ ESP | 1e-5 | 0.8 nm | 135³ | 2.90e-5 | 3.13e-5 |
+| Water | `ESPKernel` | 1e-5 | 0.7 nm | 80³ | 2.62e-5 | 2.29e-5 |
+| Water | `ESPKernel` | 2e-5 | 0.7 nm | 75³ | 8.15e-5 | 8.71e-5 |
+| Water | `ESPKernel` | 3e-5 | 0.7 nm | 75³ | 7.03e-5 | 6.71e-5 |
+| Water | `ESPKernel` | 5e-5 | 0.7 nm | 70³ | 9.12e-5 | 8.81e-5 |
 
-At 0.7 nm the errors of PME in OpenMM 8.5.0 and in this fork agree to all digits of the table. The errors of the settings at equal accuracy were also measured on the L40S. They agree with the table.
+At 0.7 nm the errors of PME in OpenMM 8.5.0 and in this fork agree to all digits of the table. The errors of the settings at equal accuracy were also measured on the L40S. They agree with the table. The errors of `ESPKernel` were measured on all three GPUs and agree to all digits of the table. At tolerances from 2 × 10⁻⁵ to 5 × 10⁻⁵ its window has order six instead of seven, and the errors exceed 5 × 10⁻⁵. The errors at 2 × 10⁻⁵ are larger than those at 3 × 10⁻⁵, although the window order and the mesh are the same. A tolerance of 10⁻⁵ is therefore recommended for this accuracy.
 
 The next table compares C⁵ ESP in this fork with the build that was used for the paper. It gives the relative RMS difference between the two builds for the starting configuration.
 
@@ -192,7 +206,7 @@ The [source data](amoeba_c5_measurements.json) contain all runs and errors of th
 
 ### Reproduction of the AMOEBA water timings
 
-The following command times PME and C⁵ ESP for a water box with 171,840 atoms. The script generates the box. The option `--vdw-cutoff 1.2` selects the van der Waals cutoff of the benchmarks instead of the default of 0.9 nm. The protein system is part of the [companion data](../../esp-pol-c5/README.md) of the paper.
+The following command times PME and C⁵ ESP for a water box with 171,840 atoms. The script generates the box. The method `esp` instead of `esp-c5` selects `ESPKernel`. The option `--vdw-cutoff 1.2` selects the van der Waals cutoff of the benchmarks instead of the default of 0.9 nm. The protein system is part of the [companion data](../../esp-pol-c5/README.md) of the paper.
 
 ```sh
 python tools/esp/espbench.py timing --model amoeba --tiles 4 --what full --cutoffs 0.9 --tols 1e-5 \

@@ -15,9 +15,9 @@
   <a href="#citation">Citation</a>
 </p>
 
-OpenMM-ESP is a fork of OpenMM 8.5 with CUDA solvers for periodic molecular dynamics (MD) simulations. It supports the polarizable force fields **AMOEBA** and **HIPPO** and **fixed-charge** force fields. The solvers use Ewald summation with prolates (ESP). This method uses prolate spheroidal wave functions to split long-range interactions between direct space and a Fourier mesh. At equal cutoff and force accuracy, its electrostatic mesh is much coarser than that of particle mesh Ewald (PME). For 171,840 atoms of AMOEBA water at a cutoff of 0.7&nbsp;nm it uses 160³ mesh points instead of 288³.
+OpenMM-ESP is a fork of OpenMM 8.5 with CUDA solvers for periodic molecular dynamics (MD) simulations. It supports the polarizable force fields **AMOEBA** and **HIPPO** and **fixed-charge** force fields. The solvers use Ewald summation with prolates (ESP). This method uses prolate spheroidal wave functions to split long-range interactions between direct space and a Fourier mesh. At equal cutoff and force accuracy, its electrostatic mesh is much coarser than that of particle mesh Ewald (PME). For 171,840 atoms of AMOEBA water at a cutoff of 0.7&nbsp;nm, PME uses 288³ mesh points. ESP uses 160³ points with `ESPC5Kernel` and 80³ points with `ESPKernel`.
 
-- **Performance.** A full MD step is 3.4–8.4× faster for AMOEBA with C⁵ ESP and 1.9–2.7× faster for HIPPO with C³ ESP than with the PME of OpenMM 8.5.0. ESP matches the force accuracy of this PME for AMOEBA and exceeds it for HIPPO. For HIPPO the force error of C⁵ ESP is one fifth of that of C³ ESP. At a HIPPO force error below 10⁻⁴, C⁵ ESP is 1.4–3.3× faster than the PME of this fork. The superscript is the number of [continuous derivatives](#available-kernels) of the splitting function and the spreading window.
+- **Performance.** For AMOEBA, a full MD step is 3.4–8.4× faster with C⁵ ESP and 4.0–12.0× faster with the kernel `ESPKernel` than with the PME of OpenMM 8.5.0. For HIPPO it is 1.9–2.7× faster with C³ ESP. C⁵ ESP matches the force accuracy of this PME for AMOEBA. `ESPKernel` for AMOEBA and C³ ESP for HIPPO have smaller force errors than this PME. For HIPPO the force error of C⁵ ESP is one fifth of that of C³ ESP. At a HIPPO force error below 10⁻⁴, C⁵ ESP is 1.4–3.3× faster than the PME of this fork. The superscript is the number of [continuous derivatives](#available-kernels) of the splitting function and the spreading window.
 - **System size.** AMOEBA water with 11&nbsp;million atoms was simulated on a single H100&nbsp;PCIe GPU.
 - **Interactions.** ESP applies to fixed charges, permanent multipoles, induced dipoles and the r⁻⁶ dispersion of HIPPO and Lennard-Jones PME (LJPME). Triclinic cells are supported.
 - **Interface.** ESP is an option of the standard OpenMM force classes. PME remains the default.
@@ -32,7 +32,7 @@ All runs used mixed precision on one NVIDIA GPU. The tables give the mean wall t
 
 ### Equal accuracy
 
-The table compares ESP with the PME of the official release OpenMM 8.5.0 and with the PME of this fork. The Ewald error tolerance of PME was selected from the measured errors given below the table. Each time is the mean of five runs. The electrostatic cutoff is 0.7&nbsp;nm, the default Ewald cutoff of Tinker. The AMOEBA runs used C⁵ ESP. HIPPO was timed with C³ ESP and with C⁵ ESP. The C³ runs used the default preset of the function `create_hippo_esp_context`. A preset is a predefined set of ESP parameters. The [quick start](#quick-start) gives the code for each case.
+The table compares ESP with the PME of the official release OpenMM 8.5.0 and with the PME of this fork. The Ewald error tolerance of PME was selected from the measured errors given below the table. Each time is the mean of five runs. The electrostatic cutoff is 0.7&nbsp;nm, the default Ewald cutoff of Tinker. AMOEBA was timed with C⁵ ESP and with `ESPKernel`. HIPPO was timed with C³ ESP and with C⁵ ESP. The C³ runs used the default preset of the function `create_hippo_esp_context`. A preset is a predefined set of ESP parameters. The [quick start](#quick-start) gives the code for each case.
 
 <table>
   <thead>
@@ -46,6 +46,14 @@ The table compares ESP with the PME of the official release OpenMM 8.5.0 and wit
     <tr><td rowspan="3">Water<br>171,840&nbsp;atoms</td><td>RTX&nbsp;PRO&nbsp;6000</td><td align="right">52.12</td><td align="right">44.84</td><td align="right">9.69</td><td align="right"><b>5.4×</b></td><td align="right">4.6×</td></tr>
     <tr><td>H100&nbsp;PCIe</td><td align="right">57.92</td><td align="right">47.33</td><td align="right">17.27</td><td align="right"><b>3.4×</b></td><td align="right">2.7×</td></tr>
     <tr><td>L40S</td><td align="right">109.36</td><td align="right">101.93</td><td align="right">13.00</td><td align="right"><b>8.4×</b></td><td align="right">7.8×</td></tr>
+  </tbody>
+  <tbody>
+    <tr><td rowspan="6">AMOEBA<br><code>ESPKernel</code></td><td rowspan="3">Solvated&nbsp;protein<br>34,255&nbsp;atoms</td><td>RTX&nbsp;PRO&nbsp;6000</td><td align="right">7.02</td><td align="right">5.43</td><td align="right">1.75</td><td align="right"><b>4.0×</b></td><td align="right">3.1×</td></tr>
+    <tr><td>H100&nbsp;PCIe</td><td align="right">13.80</td><td align="right">10.75</td><td align="right">3.26</td><td align="right"><b>4.2×</b></td><td align="right">3.3×</td></tr>
+    <tr><td>L40S</td><td align="right">9.90</td><td align="right">8.07</td><td align="right">2.10</td><td align="right"><b>4.7×</b></td><td align="right">3.8×</td></tr>
+    <tr><td rowspan="3">Water<br>171,840&nbsp;atoms</td><td>RTX&nbsp;PRO&nbsp;6000</td><td align="right">52.12</td><td align="right">44.84</td><td align="right">6.60</td><td align="right"><b>7.9×</b></td><td align="right">6.8×</td></tr>
+    <tr><td>H100&nbsp;PCIe</td><td align="right">57.92</td><td align="right">47.33</td><td align="right">12.53</td><td align="right"><b>4.6×</b></td><td align="right">3.8×</td></tr>
+    <tr><td>L40S</td><td align="right">109.36</td><td align="right">101.93</td><td align="right">9.08</td><td align="right"><b>12.0×</b></td><td align="right">11.2×</td></tr>
   </tbody>
   <tbody>
     <tr><td rowspan="6">HIPPO<br>C³&nbsp;ESP</td><td rowspan="3">Water<br>21,480&nbsp;atoms</td><td>RTX&nbsp;PRO&nbsp;6000</td><td align="right">1.09</td><td align="right">0.69</td><td align="right">0.57</td><td align="right"><b>1.9×</b></td><td align="right">1.2×</td></tr>
@@ -65,7 +73,7 @@ The table compares ESP with the PME of the official release OpenMM 8.5.0 and wit
   </tbody>
 </table>
 
-The errors in this section are relative root-mean-square (RMS) errors. A relative RMS error is the RMS deviation from the reference divided by the RMS of the reference. Both are taken over all atoms of the system. The reference is converged PME in double precision. For AMOEBA the relative error of the multipole forces is about 4&nbsp;×&nbsp;10⁻⁵. In the C³ rows for HIPPO the relative force error is 3.2–3.7&nbsp;×&nbsp;10⁻⁴ in this fork and 9.7–9.8&nbsp;×&nbsp;10⁻⁴ in OpenMM 8.5.0. In the C⁵ rows for HIPPO it is below 10⁻⁴. In mixed precision, OpenMM 8.5.0 evaluates the HIPPO damping functions in single precision. The resulting rounding errors keep the HIPPO force error of this release above 8.5&nbsp;×&nbsp;10⁻⁴ at every tested tolerance. The C⁵ rows for HIPPO therefore compare ESP only with the PME of this fork.
+The errors in this section are relative root-mean-square (RMS) errors. A relative RMS error is the RMS deviation from the reference divided by the RMS of the reference. Both are taken over all atoms of the system. The reference is converged PME in double precision. For AMOEBA the relative error of the multipole forces is about 4&nbsp;×&nbsp;10⁻⁵ with PME and C⁵ ESP. With `ESPKernel` it is 2.5–2.6&nbsp;×&nbsp;10⁻⁵. In the C³ rows for HIPPO the relative force error is 3.2–3.7&nbsp;×&nbsp;10⁻⁴ in this fork and 9.7–9.8&nbsp;×&nbsp;10⁻⁴ in OpenMM 8.5.0. In the C⁵ rows for HIPPO it is below 10⁻⁴. In mixed precision, OpenMM 8.5.0 evaluates the HIPPO damping functions in single precision. The resulting rounding errors keep the HIPPO force error of this release above 8.5&nbsp;×&nbsp;10⁻⁴ at every tested tolerance. The C⁵ rows for HIPPO therefore compare ESP only with the PME of this fork.
 
 <details>
 <summary><b>Tolerances, errors and settings</b></summary>
@@ -79,9 +87,10 @@ The table gives the tolerances and errors of the runs above. Ranges span the two
     <tr><th align="left">Force field</th><th align="left">Method</th><th align="right">Ewald error<br>tolerance</th><th align="right">Relative RMS<br>force error</th><th align="right">Relative RMS<br>induced-dipole error</th></tr>
   </thead>
   <tbody>
-    <tr><td rowspan="3">AMOEBA</td><td>PME, OpenMM 8.5.0</td><td align="right">3&nbsp;×&nbsp;10⁻⁵</td><td align="right">3.85–4.12&nbsp;×&nbsp;10⁻⁵</td><td align="right">4.91–4.97&nbsp;×&nbsp;10⁻⁵</td></tr>
+    <tr><td rowspan="4">AMOEBA</td><td>PME, OpenMM 8.5.0</td><td align="right">3&nbsp;×&nbsp;10⁻⁵</td><td align="right">3.85–4.12&nbsp;×&nbsp;10⁻⁵</td><td align="right">4.91–4.97&nbsp;×&nbsp;10⁻⁵</td></tr>
     <tr><td>PME, this fork</td><td align="right">3&nbsp;×&nbsp;10⁻⁵</td><td align="right">3.85–4.12&nbsp;×&nbsp;10⁻⁵</td><td align="right">4.91–4.97&nbsp;×&nbsp;10⁻⁵</td></tr>
     <tr><td>C⁵ ESP</td><td align="right">10⁻⁵</td><td align="right">3.82–4.28&nbsp;×&nbsp;10⁻⁵</td><td align="right">4.15–4.20&nbsp;×&nbsp;10⁻⁵</td></tr>
+    <tr><td><code>ESPKernel</code></td><td align="right">10⁻⁵</td><td align="right">2.51–2.62&nbsp;×&nbsp;10⁻⁵</td><td align="right">2.29–2.67&nbsp;×&nbsp;10⁻⁵</td></tr>
   </tbody>
   <tbody>
     <tr><td rowspan="5">HIPPO</td><td>PME, OpenMM 8.5.0</td><td align="right">2&nbsp;×&nbsp;10⁻⁴</td><td align="right">9.74–9.83&nbsp;×&nbsp;10⁻⁴</td><td align="right">3.16–3.21&nbsp;×&nbsp;10⁻⁴</td></tr>
@@ -94,8 +103,8 @@ The table gives the tolerances and errors of the runs above. Ranges span the two
 
 The AMOEBA errors refer to the starting configuration. Each HIPPO error is the largest value over five configurations of the smaller system or three of the larger one.
 
-- **Tolerance of PME.** For AMOEBA the tolerance is the largest tested value that keeps both errors below 5&nbsp;×&nbsp;10⁻⁵. For HIPPO in OpenMM 8.5.0 it is the largest tested value with a force error below 10⁻³. For HIPPO in this fork, the comparison with C³ ESP uses the fastest tested tolerance with a force error not above that of C³ ESP. The comparison with C⁵ ESP uses a tolerance of 2.8&nbsp;×&nbsp;10⁻⁵. The force error of PME is then slightly below 10⁻⁴. The L40S runs used the tolerances determined on the other two GPUs. The errors measured on the L40S agree with the table.
-- **Meshes.** OpenMM selected the PME parameters and the ESP meshes automatically.
+- **Tolerances.** For AMOEBA the tolerances of PME and `ESPKernel` are the largest tested values that keep both errors below 5&nbsp;×&nbsp;10⁻⁵. For HIPPO in OpenMM 8.5.0 the tolerance of PME is the largest tested value with a force error below 10⁻³. For HIPPO in this fork, the comparison with C³ ESP uses the fastest tested PME tolerance with a force error not above that of C³ ESP. The comparison with C⁵ ESP uses a PME tolerance of 2.8&nbsp;×&nbsp;10⁻⁵. The force error of PME is then slightly below 10⁻⁴. The L40S runs used the tolerances determined on the other two GPUs. The errors measured on the L40S agree with the table.
+- **Meshes.** OpenMM selected the PME parameters and the ESP meshes automatically. For AMOEBA at a tolerance of 10⁻⁵, `ESPKernel` uses a window that covers seven mesh points along each axis. The window of C⁵ ESP covers five points. The mesh of `ESPKernel` has half as many points along each axis as that of C⁵ ESP.
 - **Kernels.** PME and ESP in this fork use the same direct-space kernels apart from the evaluation of the splitting functions. On the RTX PRO 6000 the default HIPPO preset and C⁵ ESP for HIPPO also have a separate kernel for the field of the induced dipoles. ESP also has separate kernels for spreading, interpolation and fast Fourier transforms. In the HIPPO runs of this section, PME and ESP of this fork used the CUDA property `HippoDamping=Standard`.
 - **Versions.** OpenMM 8.6.1 has the same AMOEBA and HIPPO kernels as OpenMM 8.5.0.
 
@@ -139,6 +148,8 @@ force.setEwaldErrorTolerance(1e-5)
 context = Context(system, integrator, Platform.getPlatformByName('CUDA'), {'Precision': 'mixed'})
 ```
 
+The example selects C⁵ ESP. To use `ESPKernel`, replace `force.ESPC5Kernel` with `force.ESPKernel`. In the [benchmarks above](#equal-accuracy) `ESPKernel` was faster than C⁵ ESP and had smaller errors.
+
 ### HIPPO
 
 ```python
@@ -177,7 +188,7 @@ Follow the AMOEBA example with `NonbondedForce` and select `ESPKernel` or `ESPC2
 | `HippoNonbondedForce` | `ESPC5Kernel` (C⁵), `ESPKernel` (C³ in the presets) | single, mixed, double |
 | `NonbondedForce` with `PME` or `LJPME` | `ESPKernel` (C³), `ESPC2Kernel` (C²) | single, mixed, double |
 
-The superscript in C², C³ and C⁵ is the number of continuous derivatives of the splitting function and the spreading window. The splitting function divides each interaction between direct space and the mesh. The spreading window distributes the charges and multipoles onto the mesh. By default the solver selects the mesh dimensions. The HIPPO presets require mixed precision. Verify the forces of a new system against converged PME.
+The superscript in C², C³ and C⁵ is the number of continuous derivatives of the splitting function and the spreading window. The splitting function divides each interaction between direct space and the mesh. The spreading window distributes the charges and multipoles onto the mesh. For AMOEBA, `ESPKernel` selects the width of its window from the Ewald error tolerance. By default the solver selects the mesh dimensions. The HIPPO presets require mixed precision. Verify the forces of a new system against converged PME.
 
 ## Documentation
 
