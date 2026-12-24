@@ -13,7 +13,7 @@ The following table lists the benchmarks of this page. MD denotes molecular dyna
 
 The December measurements used the current kernels or kernels of the same speed. The November measurements used earlier versions of the kernels.
 
-At a cutoff of 0.7 nm and matched accuracy, an MD step of AMOEBA was 3.4–8.4× faster with C⁵ ESP and 4.0–12.0× faster with `ESPKernel` than with the PME of OpenMM 8.5.0. An MD step of HIPPO was 1.9–2.7× faster with the default ESP preset, and the force error of ESP was smaller. C⁵ ESP for HIPPO has a force error below 10⁻⁴. A step with C⁵ ESP was 1.4–3.3× faster than with the PME of this fork at this accuracy. For fixed charges on the RTX PRO 6000 Blackwell, an evaluation with ESP was 1.7–2.1× faster than with the PME or LJPME of this fork at matched force and energy errors.
+At a cutoff of 0.7 nm and matched accuracy, an MD step of AMOEBA was 3.4–8.4× faster with C⁵ ESP and 4.0–12.0× faster with `ESPKernel` than with the PME of OpenMM 8.5.0. An MD step of HIPPO was 1.9–2.7× faster with the default ESP preset, and the force error of ESP was smaller. C⁵ ESP for HIPPO has a force error below 10⁻⁴. A step with C⁵ ESP was 1.4–3.3× faster than with the PME of this fork at this accuracy. It was 1.6–2.2× faster than with the PME of OpenMM 8.5.0, whose force error is 13 times that of C⁵ ESP. For fixed charges on the RTX PRO 6000 Blackwell, an evaluation with ESP was 1.7–2.1× faster than with the PME or LJPME of this fork at matched force and energy errors.
 
 ## Definitions and methods
 
@@ -235,10 +235,12 @@ Each row of the following table compares one PME setting with one ESP preset or 
 | Atoms | PME, tolerance | Its force error | ESP | Its force error | RTX PRO 6000 Blackwell, PME → ESP (ms/step) | H100 PCIe, PME → ESP (ms/step) | L40S, PME → ESP (ms/step) |
 |---:|---|---:|---|---:|---:|---:|---:|
 | 21,480 | official OpenMM 8.5.0, 2e-4 | 9.83e-4 | default preset | 3.67e-4 | 1.089 → 0.568 (1.9×) | 2.385 → 0.876 (2.7×) | 1.411 → 0.586 (2.4×) |
+| 21,480 | official OpenMM 8.5.0, 2e-4 | 9.83e-4 | `ESPC5Kernel` | 7.38e-5 | 1.089 → 0.639 (1.7×) | 2.385 → 1.101 (2.2×) | 1.411 → 0.739 (1.9×) |
 | 21,480 | this build, 1.3e-4 | 3.21e-4 | default preset | 3.67e-4 | 0.693 → 0.568 (1.2×) | 1.144 → 0.876 (1.3×) | 0.855 → 0.586 (1.5×) |
 | 21,480 | this build, 2.8e-5 | 9.55e-5 | `accuracy="high"` | 9.65e-5 | 0.901 → 0.815 (1.1×) | 1.544 → 1.129 (1.4×) | — |
 | 21,480 | this build, 2.8e-5 | 9.55e-5 | `ESPC5Kernel` | 7.38e-5 | 0.901 → 0.639 (1.4×) | 1.544 → 1.101 (1.4×) | 1.123 → 0.739 (1.5×) |
 | 171,840 | official OpenMM 8.5.0, 2e-4 | 9.74e-4 | default preset | 3.67e-4 | 5.397 → 2.490 (2.2×) | 10.563 → 4.538 (2.3×) | 7.095 → 3.251 (2.2×) |
+| 171,840 | official OpenMM 8.5.0, 2e-4 | 9.74e-4 | `ESPC5Kernel` | 7.48e-5 | 5.397 → 3.407 (1.6×) | 10.563 → 6.206 (1.7×) | 7.095 → 4.411 (1.6×) |
 | 171,840 | this build, 1.5e-4 | 3.57e-4 | default preset | 3.67e-4 | 3.779 → 2.490 (1.5×) | 6.417 → 4.538 (1.4×) | 5.235 → 3.251 (1.6×) |
 | 171,840 | this build, 2.8e-5 | 9.54e-5 | `accuracy="high"` | 9.74e-5 | 6.470 → 5.146 (1.3×) | 10.911 → 6.396 (1.7×) | — |
 | 171,840 | this build, 2.8e-5 | 9.54e-5 | `ESPC5Kernel` | 7.48e-5 | 6.470 → 3.407 (1.9×) | 10.911 → 6.206 (1.8×) | 14.651 → 4.411 (3.3×) |
