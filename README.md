@@ -17,7 +17,7 @@
 
 OpenMM-ESP is a fork of OpenMM 8.5 with CUDA solvers for periodic molecular dynamics (MD) simulations. It supports the polarizable force fields **AMOEBA** and **HIPPO** and **fixed-charge** force fields. The solvers use Ewald summation with prolates (ESP). This method uses prolate spheroidal wave functions to split long-range interactions between direct space and a Fourier mesh. At equal cutoff and force accuracy, its electrostatic mesh is much coarser than that of particle mesh Ewald (PME). For 171,840 atoms of AMOEBA water at a cutoff of 0.7&nbsp;nm it uses 160³ mesh points instead of 288³.
 
-- **Performance.** A full MD step is 3.3–7.2× faster for AMOEBA with C⁵ ESP and 1.9–2.7× faster for HIPPO with C³ ESP than with the PME of OpenMM 8.5.0. ESP matches the force accuracy of this PME for AMOEBA and exceeds it for HIPPO. For HIPPO the force error of C⁵ ESP is one fifth of that of C³ ESP. At a HIPPO force error below 10⁻⁴, C⁵ ESP is 1.4–3.0× faster than the PME of this fork. The superscript is the number of [continuous derivatives](#available-kernels) of the splitting function and the spreading window.
+- **Performance.** A full MD step is 3.4–8.4× faster for AMOEBA with C⁵ ESP and 1.9–2.7× faster for HIPPO with C³ ESP than with the PME of OpenMM 8.5.0. ESP matches the force accuracy of this PME for AMOEBA and exceeds it for HIPPO. For HIPPO the force error of C⁵ ESP is one fifth of that of C³ ESP. At a HIPPO force error below 10⁻⁴, C⁵ ESP is 1.4–3.3× faster than the PME of this fork. The superscript is the number of [continuous derivatives](#available-kernels) of the splitting function and the spreading window.
 - **System size.** AMOEBA water with 11&nbsp;million atoms was simulated on a single H100&nbsp;PCIe GPU.
 - **Interactions.** ESP applies to fixed charges, permanent multipoles, induced dipoles and the r⁻⁶ dispersion of HIPPO and Lennard-Jones PME (LJPME). Triclinic cells are supported.
 - **Interface.** ESP is an option of the standard OpenMM force classes. PME remains the default.
@@ -42,10 +42,10 @@ The table compares ESP with the PME of the official release OpenMM 8.5.0 and wit
   <tbody>
     <tr><td rowspan="6">AMOEBA<br>C⁵&nbsp;ESP</td><td rowspan="3">Solvated&nbsp;protein<br>34,255&nbsp;atoms</td><td>RTX&nbsp;PRO&nbsp;6000</td><td align="right">7.02</td><td align="right">5.43</td><td align="right">1.98</td><td align="right"><b>3.5×</b></td><td align="right">2.7×</td></tr>
     <tr><td>H100&nbsp;PCIe</td><td align="right">13.80</td><td align="right">10.75</td><td align="right">3.80</td><td align="right"><b>3.6×</b></td><td align="right">2.8×</td></tr>
-    <tr><td>L40S</td><td align="right">9.90</td><td align="right">8.07</td><td align="right">2.54</td><td align="right"><b>3.9×</b></td><td align="right">3.2×</td></tr>
-    <tr><td rowspan="3">Water<br>171,840&nbsp;atoms</td><td>RTX&nbsp;PRO&nbsp;6000</td><td align="right">52.12</td><td align="right">44.84</td><td align="right">9.83</td><td align="right"><b>5.3×</b></td><td align="right">4.6×</td></tr>
-    <tr><td>H100&nbsp;PCIe</td><td align="right">57.92</td><td align="right">47.33</td><td align="right">17.36</td><td align="right"><b>3.3×</b></td><td align="right">2.7×</td></tr>
-    <tr><td>L40S</td><td align="right">109.36</td><td align="right">101.93</td><td align="right">15.18</td><td align="right"><b>7.2×</b></td><td align="right">6.7×</td></tr>
+    <tr><td>L40S</td><td align="right">9.90</td><td align="right">8.07</td><td align="right">2.53</td><td align="right"><b>3.9×</b></td><td align="right">3.2×</td></tr>
+    <tr><td rowspan="3">Water<br>171,840&nbsp;atoms</td><td>RTX&nbsp;PRO&nbsp;6000</td><td align="right">52.12</td><td align="right">44.84</td><td align="right">9.69</td><td align="right"><b>5.4×</b></td><td align="right">4.6×</td></tr>
+    <tr><td>H100&nbsp;PCIe</td><td align="right">57.92</td><td align="right">47.33</td><td align="right">17.27</td><td align="right"><b>3.4×</b></td><td align="right">2.7×</td></tr>
+    <tr><td>L40S</td><td align="right">109.36</td><td align="right">101.93</td><td align="right">13.00</td><td align="right"><b>8.4×</b></td><td align="right">7.8×</td></tr>
   </tbody>
   <tbody>
     <tr><td rowspan="6">HIPPO<br>C³&nbsp;ESP</td><td rowspan="3">Water<br>21,480&nbsp;atoms</td><td>RTX&nbsp;PRO&nbsp;6000</td><td align="right">1.09</td><td align="right">0.69</td><td align="right">0.57</td><td align="right"><b>1.9×</b></td><td align="right">1.2×</td></tr>
@@ -56,12 +56,12 @@ The table compares ESP with the PME of the official release OpenMM 8.5.0 and wit
     <tr><td>L40S</td><td align="right">7.09</td><td align="right">5.23</td><td align="right">3.25</td><td align="right"><b>2.2×</b></td><td align="right">1.6×</td></tr>
   </tbody>
   <tbody>
-    <tr><td rowspan="6">HIPPO<br>C⁵&nbsp;ESP</td><td rowspan="3">Water<br>21,480&nbsp;atoms</td><td>RTX&nbsp;PRO&nbsp;6000</td><td align="right">—</td><td align="right">0.90</td><td align="right">0.66</td><td align="right">—</td><td align="right"><b>1.4×</b></td></tr>
-    <tr><td>H100&nbsp;PCIe</td><td align="right">—</td><td align="right">1.54</td><td align="right">1.11</td><td align="right">—</td><td align="right"><b>1.4×</b></td></tr>
+    <tr><td rowspan="6">HIPPO<br>C⁵&nbsp;ESP</td><td rowspan="3">Water<br>21,480&nbsp;atoms</td><td>RTX&nbsp;PRO&nbsp;6000</td><td align="right">—</td><td align="right">0.90</td><td align="right">0.64</td><td align="right">—</td><td align="right"><b>1.4×</b></td></tr>
+    <tr><td>H100&nbsp;PCIe</td><td align="right">—</td><td align="right">1.54</td><td align="right">1.10</td><td align="right">—</td><td align="right"><b>1.4×</b></td></tr>
     <tr><td>L40S</td><td align="right">—</td><td align="right">1.12</td><td align="right">0.74</td><td align="right">—</td><td align="right"><b>1.5×</b></td></tr>
-    <tr><td rowspan="3">Water<br>171,840&nbsp;atoms</td><td>RTX&nbsp;PRO&nbsp;6000</td><td align="right">—</td><td align="right">6.47</td><td align="right">3.48</td><td align="right">—</td><td align="right"><b>1.9×</b></td></tr>
+    <tr><td rowspan="3">Water<br>171,840&nbsp;atoms</td><td>RTX&nbsp;PRO&nbsp;6000</td><td align="right">—</td><td align="right">6.47</td><td align="right">3.41</td><td align="right">—</td><td align="right"><b>1.9×</b></td></tr>
     <tr><td>H100&nbsp;PCIe</td><td align="right">—</td><td align="right">10.91</td><td align="right">6.21</td><td align="right">—</td><td align="right"><b>1.8×</b></td></tr>
-    <tr><td>L40S</td><td align="right">—</td><td align="right">14.65</td><td align="right">4.83</td><td align="right">—</td><td align="right"><b>3.0×</b></td></tr>
+    <tr><td>L40S</td><td align="right">—</td><td align="right">14.65</td><td align="right">4.41</td><td align="right">—</td><td align="right"><b>3.3×</b></td></tr>
   </tbody>
 </table>
 

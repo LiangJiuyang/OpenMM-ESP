@@ -10,6 +10,12 @@ These runs were made on 23 December 2026 with GCC 13.3, CUDA 12.5 and Python 3.1
 - The Reference, CPU and serialization tests and the host scripts of the user guide passed. Three Reference tests compare averages over random numbers and can fail by chance: `TestReferenceDrudeSCFIntegrator`, `TestReferenceMonteCarloFlexibleBarostat` and `TestReferenceQTBIntegrator`.
 - The four [water examples of the paper](../../esp-pol-c5/README.md) ran on an H100 PCIe with the errors given there.
 
+The following programs were run on 24 December 2026, after two changes of the ESP meshes. Large meshes are now divided into slabs on GPUs without high-bandwidth memory. Automatic meshes no longer use slow FFT sizes.
+
+- `TestCudaGridConvolution`, `TestCudaHippoEspDispersion`, `TestCudaEspDispersionSplit`, `TestCudaEspPswfTables`, `TestCudaAmoebaEspMultipole`, `TestCudaFixedChargeEsp`, `TestCudaNonbondedForce`, `TestCudaAmoebaMultipoleForce` and `TestCudaHippoNonbondedForce` passed in mixed precision on an H100 PCIe, an L40S and an RTX PRO 6000 Blackwell. They also passed in single precision on the RTX PRO 6000 Blackwell. `TestCudaHippoEspDispersion`, `TestCudaEspDispersionSplit` and `TestCudaEspPswfTables` passed in double precision on the same GPU.
+- `TestCudaGridConvolution` compares the potential from a mesh in slabs with that from an undivided mesh. It also checks the selection of the FFT sizes.
+- For the AMOEBA and HIPPO water boxes with 171,840 atoms, the forces with and without slabs agree to 4e-7 (relative RMS, C⁵ ESP, mixed precision). This was tested on an L40S and an RTX PRO 6000 Blackwell.
+
 ## Review before the release
 
 These checks were made on 23 December 2026 with the changes that resulted from the review.
