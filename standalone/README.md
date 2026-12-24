@@ -82,7 +82,7 @@ By default the function selects the meshes from the box, the cutoff and the tole
 
 ## Performance
 
-The table gives the time per complete MD step in mixed precision. For AMOEBA the force error of C⁵ ESP equals that of PME. The force errors of `ESPKernel` for AMOEBA and of ESP for HIPPO are smaller than those of PME. The systems, the settings and the errors are the ones of the [integrated build](https://github.com/LiangJiuyang/OpenMM-ESP/tree/main#equal-accuracy). The electrostatic cutoff is 0.7 nm. PME uses a tolerance of 3 × 10⁻⁵ for AMOEBA and 2 × 10⁻⁴ for HIPPO. ESP uses a tolerance of 10⁻⁵. For AMOEBA the relative force error is about 4 × 10⁻⁵ with PME and C⁵ ESP. With `ESPKernel` it is 2.5–2.6 × 10⁻⁵. The HIPPO runs with ESP used the default preset. Its relative force error is 3.7 × 10⁻⁴ and that of PME is 9.8 × 10⁻⁴.
+The table gives the time per complete MD step in mixed precision. For AMOEBA the force error of C⁵ ESP equals that of PME. The force errors of `ESPKernel` for AMOEBA and of ESP for HIPPO are smaller than those of PME. The systems, the settings and the errors are the ones of the [integrated build](https://github.com/LiangJiuyang/OpenMM-ESP/tree/main#equal-accuracy). The electrostatic cutoff is 0.7 nm. PME uses a tolerance of 3 × 10⁻⁵ for AMOEBA and 2 × 10⁻⁴ for HIPPO. ESP uses a tolerance of 10⁻⁵. For AMOEBA the relative force error is about 4 × 10⁻⁵ with PME and C⁵ ESP. With `ESPKernel` it is 2.5–2.6 × 10⁻⁵. The HIPPO runs with C³ ESP used the default preset. For HIPPO the relative force error is 9.8 × 10⁻⁴ with PME, 3.7 × 10⁻⁴ with C³ ESP and 7.5 × 10⁻⁵ with C⁵ ESP.
 
 | Force field | System | GPU | PME, OpenMM 8.5.0 (ms) | ESP, plugin (ms) | Speedup |
 |---|---|---|---:|---:|---:|
@@ -104,10 +104,16 @@ The table gives the time per complete MD step in mixed precision. For AMOEBA the
 | HIPPO, C³ ESP | Water, 171,840 atoms | RTX PRO 6000 | 5.42 | 2.53 | 2.1× |
 | HIPPO, C³ ESP | Water, 171,840 atoms | H100 PCIe | 10.55 | 4.65 | 2.3× |
 | HIPPO, C³ ESP | Water, 171,840 atoms | L40S | 7.18 | 3.34 | 2.2× |
+| HIPPO, C⁵ ESP | Water, 21,480 atoms | RTX PRO 6000 | 1.07 | 0.65 | 1.6× |
+| HIPPO, C⁵ ESP | Water, 21,480 atoms | H100 PCIe | 2.39 | 1.11 | 2.2× |
+| HIPPO, C⁵ ESP | Water, 21,480 atoms | L40S | 1.41 | 0.74 | 1.9× |
+| HIPPO, C⁵ ESP | Water, 171,840 atoms | RTX PRO 6000 | 5.42 | 3.45 | 1.6× |
+| HIPPO, C⁵ ESP | Water, 171,840 atoms | H100 PCIe | 10.55 | 6.34 | 1.7× |
+| HIPPO, C⁵ ESP | Water, 171,840 atoms | L40S | 7.18 | 4.46 | 1.6× |
 
 The PME times are means of three runs. The ESP times are means of four runs. RTX PRO 6000 denotes the RTX PRO 6000 Blackwell Server Edition. The step is 1 fs for water. For the protein it is the 2 fs outer step of a multiple time step integrator.
 
-C⁵ ESP for HIPPO has a relative force error of 7.5 × 10⁻⁵. An MD step with 21,480 atoms took 0.65 ms on the RTX PRO 6000, 1.11 ms on the H100 PCIe and 0.74 ms on the L40S. With 171,840 atoms it took 3.45, 6.34 and 4.46 ms.
+For HIPPO the force error of C⁵ ESP is one thirteenth of that of the PME of OpenMM 8.5.0. In mixed precision, this PME evaluates the HIPPO damping functions in single precision. The resulting rounding errors keep its force error above 8.5 × 10⁻⁴ at every tested tolerance.
 
 On average, an MD step with the plugin takes 1% longer than with the integrated build on the same GPU. The neighbor list of official OpenMM does not record which atom pairs are inside the cutoff. The kernels of the plugin determine these pairs.
 
