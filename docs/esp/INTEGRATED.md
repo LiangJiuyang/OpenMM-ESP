@@ -205,7 +205,7 @@ force.setEwaldErrorTolerance(1e-5)
 - **Order.** The order is always five. `setESPParameters()` accepts an order of 0 or 5.
 - **Mesh.** The automatic meshes have at least 10.2 points per cutoff distance for the electrostatic interactions and 4.8 for the dispersion. They have at least 16 points along each axis. Explicit meshes are set as for the plain window. Each dimension must be at least 10 if the order is set to 5 and at least 14 if it is 0.
 - **Tolerance.** The splitting functions, the windows and the automatic meshes do not depend on the tolerance. A larger tolerance therefore does not reduce the computing time.
-- **Cutoff.** The benchmarks used a cutoff of 0.7 nm. Other cutoffs are supported. The relative error of the dispersion increases at shorter cutoffs. Verify the forces at cutoffs below 0.7 nm.
+- **Cutoff.** The benchmarks used cutoffs of 0.7 nm and [0.55 nm](PERFORMANCE_BENCHMARKS.md#hippo-at-a-cutoff-of-055-nm). Other cutoffs are supported. The relative error of the dispersion increases at shorter cutoffs. Verify the forces at cutoffs below 0.7 nm.
 
 For two water boxes at a cutoff of 0.7 nm, the relative RMS force error was 7.4–7.5 × 10⁻⁵. The error of the induced dipoles was 1.4 × 10⁻⁵. Both values were measured in mixed precision. The [benchmark page](PERFORMANCE_BENCHMARKS.md#hippo-at-equal-accuracy) compares the time per step and the errors with those of the presets and PME.
 
