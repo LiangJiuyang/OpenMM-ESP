@@ -1,276 +1,83 @@
-# ESP performance measurements
+# Performance benchmarks
 
-The [integrated solver guide](INTEGRATED.md) reports speedups within each GPU as native PME or LJPME time divided
-by ESP time. Unless a section states otherwise, the measurements below used CUDA mixed precision on one NVIDIA H100
-PCIe or RTX PRO 6000 Blackwell Server Edition per comparison. They were made in November 2026 with earlier
-kernels, except for [AMOEBA with C5 ESP](#amoeba-with-c5-esp) and [HIPPO at equal accuracy](#hippo-at-equal-accuracy). The
-[source data](performance_measurements.json) of the first fixed-charge tables, the LJPME near-field comparison and
-the polarizable water runs include the times of every round and the accuracy checks. The other sections link their
-own data files.
+This page reports timings and errors of the CUDA solvers for Ewald summation with prolates (ESP) in this fork of OpenMM. Each benchmark compares ESP with particle mesh Ewald (PME) on the same GPU. The [user guide](INTEGRATED.md) describes how to select and configure the solvers.
 
-## Fixed-charge on Blackwell
+The following table lists the benchmarks of this page. MD denotes molecular dynamics.
 
-The tables immediately below describe an earlier build. The later pair-kernel
-studies remeasured native PME and LJPME alongside the revised implementations.
-[Charge-only PME](#blackwell-charge-only-pme) · [Joint LJPME](#blackwell-ljpme-pair-profiles)
+| Benchmark | System | Timed quantity | Date |
+|---|---|---|---|
+| [AMOEBA with C⁵ ESP](#amoeba-with-c5-esp) | Solvated protein with 34,255 atoms and water with 171,840 atoms | Complete MD step | December 2026 |
+| [HIPPO at equal accuracy](#hippo-at-equal-accuracy) | Water with 21,480 and 171,840 atoms | Complete MD step | December 2026 |
+| [AMOEBA and HIPPO with earlier kernels](#polarizable-water-on-h100-and-blackwell) | Water with 21,480 and 171,840 atoms | Complete MD step | November 2026 |
+| [Fixed charges with earlier kernels](#fixed-charge-water-on-blackwell) | TIP3P water with 72,495 atoms | Force evaluation with and without the energy | November 2026 |
 
-We reused the 72,495-atom TIP3P box, 0.9 nm cutoff, five-point ESP window and
-native parameter candidates from the H100 studies. On Blackwell we screened
-the candidates against double-precision native PME or LJPME with α = 5.6 nm⁻¹,
-a 756³ Coulomb grid and, for LJPME, a 378³ dispersion grid. On 12 calibration
-frames we matched both the RMS of the per-frame relative force errors
-and the largest absolute potential-energy error per atom. For joint LJPME we
-also checked eight additional frames during screening. [H100 Coulomb study](INTEGRATED.md#fixed-charge-coulomb-on-h100-pcie)
-· [H100 Coulomb and dispersion study](INTEGRATED.md#fixed-charge-coulomb-and-ljpme-on-h100-pcie)
+The December measurements used the current kernels. The November measurements used earlier versions of the kernels.
 
-Among candidates that matched both calibration errors within a factor of 1.05,
-we timed the five fastest pilots per profile again in eight interleaved rounds.
-We selected one native setting per row by the geometric mean of its median
-force-only and force-plus-energy times. Error ratios below are native / ESP,
-in force / energy order. The combined C2 native energy error was about 10%
-smaller on the nine held-out frames. The combined metric includes both Coulomb
-and dispersion contributions.
+At a cutoff of 0.7 nm and matched accuracy, an MD step of AMOEBA was 3.3–7.2× faster with ESP than with the PME of OpenMM 8.5.0. An MD step of HIPPO was 1.9–2.7× faster with the default ESP preset, and the force error of ESP was smaller. C⁵ ESP for HIPPO has a force error below 10⁻⁴. A step with C⁵ ESP was 1.4–3.0× faster than with the PME of this fork at this accuracy. For fixed charges on the RTX PRO 6000 Blackwell, an evaluation with ESP was 1.7–2.1× faster than with the PME or LJPME of this fork at matched force and energy errors.
 
-| Interaction and profile | ESP grid | Native Coulomb α (nm⁻¹) / grid | Native dispersion α (nm⁻¹) / grid | Calibration ratios | Held-out ratios |
-|---|---:|---:|---:|---:|---:|
-| Coulomb C2 | 70³ | 3.686514 / 192³ | — | 1.013 / 0.993 | 1.017 / 0.951 |
-| Coulomb C3 | 80³ | 3.6035 / 200³ | — | 0.986 / 1.006 | 0.986 / 0.947 |
-| Coulomb + LJ dispersion C2 | 70³ | 3.84 / 144³ | 3.8275 / 80³ | 1.008 / 0.985 | 1.007 / 0.899 |
-| Coulomb + LJ dispersion C3 | 80³ | 3.78 / 128³ | 3.7206 / 70³ | 0.979 / 1.016 | 0.979 / 1.043 |
+## Definitions and methods
 
-Each final time is the median of 12 interleaved rounds at fixed coordinates,
-with 60 warm-up and 400 timed evaluations per block. The total was timed with
-both force groups active and includes their overlap.
+### Solvers
 
-| Interaction and profile | Evaluation | Native direct / reciprocal / total (ms) | ESP direct / reciprocal / total (ms) |
-|---|---|---:|---:|
-| Coulomb C2 | Forces | 0.1373 / 0.2426 / 0.2986 | 0.1589 / 0.0663 / 0.1753 |
-| Coulomb C2 | Forces + energy | 0.1948 / 0.2874 / 0.3591 | 0.2274 / 0.0865 / 0.2656 |
-| Coulomb C3 | Forces | 0.1405 / 0.2924 / 0.3490 | 0.1629 / 0.0683 / 0.1850 |
-| Coulomb C3 | Forces + energy | 0.1949 / 0.3389 / 0.4168 | 0.2436 / 0.0883 / 0.2891 |
-| Coulomb + LJ dispersion C2 | Forces | 0.1471 / 0.2879 / 0.3600 | 0.2085 / 0.1076 / 0.2366 |
-| Coulomb + LJ dispersion C2 | Forces + energy | 0.1853 / 0.3211 / 0.4317 | 0.3059 / 0.1244 / 0.3386 |
-| Coulomb + LJ dispersion C3 | Forces | 0.1465 / 0.2588 / 0.3311 | 0.2201 / 0.1136 / 0.2525 |
-| Coulomb + LJ dispersion C3 | Forces + energy | 0.1839 / 0.2888 / 0.4002 | 0.3314 / 0.1338 / 0.3699 |
+- **PME.** Particle mesh Ewald as implemented in OpenMM with B-splines of order five. Its splitting parameter is denoted by α. LJPME applies PME to the Coulomb interaction and to the r⁻⁶ dispersion of the Lennard-Jones (LJ) potential.
+- **ESP.** Ewald summation with prolates. It uses prolate spheroidal wave functions to split each long-range interaction into a direct-space part and a reciprocal-space part. The reciprocal-space part is evaluated on a Fourier mesh.
+- **C², C³ and C⁵.** The superscript is the number of continuous derivatives of the splitting function and the spreading window of ESP. The tables for fixed charges list C² and C³ ESP as profiles.
+- **P5.** A spreading window that covers five mesh points along each axis. C⁵ ESP, the HIPPO presets and the fixed-charge benchmarks use windows of this width.
+- **Preset.** A predefined set of ESP parameters for HIPPO. The function `create_hippo_esp_context` applies it.
+- **OpenMM 8.5.0.** The official release from the wheels `OpenMM` and `OpenMM-CUDA-12` (git revision b55e608). The tables and the data files label it "official OpenMM 8.5.0". The release 8.6.1 has the same AMOEBA and HIPPO kernels.
+- **This fork.** The code of this repository, which contains both PME and ESP. The tables and the data files label it "this build".
+- **The paper.** The article on polarizable force fields in the [list of references](../../README.md#citation).
 
-In the earlier build, ESP spent less time in reciprocal space and more time in direct space in all
-eight Blackwell comparisons. The smallest net gain was 1.08× for C3 LJPME
-when computing both forces and energy.
+For AMOEBA and HIPPO, PME and ESP in this fork use the same direct-space kernels apart from the evaluation of the splitting functions. On the RTX PRO 6000 Blackwell, the default HIPPO preset and C⁵ ESP for HIPPO also have a separate [kernel for the field of the induced dipoles](HIPPO_P5_PRESETS.md#blackwell-polarization-fields-at-21480-atoms). ESP also has separate kernels for spreading, interpolation and fast Fourier transforms (FFTs).
 
-### Blackwell charge-only PME
+### Hardware and precision
 
-This experiment used the 72,495-atom TIP3P coordinates and retained only the
-fixed-charge Coulomb interaction. All Lennard-Jones epsilons, including
-exceptions, were zero. ESP used P5, a 0.9 nm cutoff and grids of 70³ (C2) and
-80³ (C3). The table compares native PME with the optimized ESP pair kernel.
+Each run used one GPU. The GPU models were the NVIDIA H100 PCIe, the NVIDIA RTX PRO 6000 Blackwell Server Edition and the NVIDIA L40S. The second model is abbreviated as RTX PRO 6000 Blackwell in the text and as Blackwell in headings. All timings used the CUDA platform in mixed precision. In this mode OpenMM computes the forces in single precision and integrates the equations of motion in double precision. The data files of the November measurements record version 615.71.10 of the NVIDIA driver.
 
-We screened 108 native C2 control settings and 93 native C3 control settings.
-To qualify, native PME had to match both ESP calibration errors within a
-factor of 1.05 over 12 frames. We retimed the six fastest pilots per profile
-in ten interleaved rounds. Ranking by the geometric mean of the median
-force-only and force-plus-energy times selected α = 3.686514 nm⁻¹ at 192³ for C2
-and 3.6035 nm⁻¹ at 192³ for C3.
+### Timings
 
-| Profile | Evaluation | Native pair / direct / reciprocal / total (µs) | New ESP pair / direct / reciprocal / total (µs) | Native / new total |
-|---|---|---:|---:|---:|
-| C2 | Forces | 65.1 / 135.6 / 244.6 / 297.1 | 62.8 / 122.7 / 68.2 / 142.0 | 2.09× |
-| C2 | Forces + energy | 103.2 / 187.1 / 292.3 / 362.0 | 104.6 / 178.1 / 88.4 / 197.7 | 1.83× |
-| C3 | Forces | 65.2 / 135.9 / 245.9 / 300.7 | 62.9 / 122.8 / 68.9 / 143.2 | 2.10× |
-| C3 | Forces + energy | 103.1 / 186.8 / 293.3 / 364.4 | 102.8 / 176.5 / 90.0 / 201.5 | 1.81× |
+- **Time per step (ms).** The wall time of the timed MD steps divided by their number. A step includes all forces of the system and the integration.
+- **Time per evaluation (ms or µs).** The wall time of one evaluation at fixed coordinates. An evaluation computes either the forces or the forces and the energy.
+- **Speedup.** The time of PME or LJPME divided by the time of ESP on the same GPU.
 
-All four durations are microseconds per evaluation on the same physical RTX
-PRO 6000 Blackwell Server Edition in CUDA mixed precision. Pair denotes GPU
-time for the ordinary `computeNonbonded` kernel, measured separately with
-Nsight Systems in six ranges of 120 calls per case. Direct, reciprocal and
-total are wall times from 12 interleaved rounds, each with 60 warm-ups and
-400 timed calls at fixed coordinates. The total was measured with both force groups active and includes their overlap.
+All timed steps and evaluations were preceded by warm-up steps or evaluations. The reported times do not include the warm-up. In the December benchmarks, every run was a new process that started from the same state.
 
-Against the previous ESP implementation, direct-space time fell by 18–19%
-for C2 and 23–25% for C3 across the two request types.
-The new ordinary pair kernel reuses the FP32 gradient when energy is requested
-and uses one final Coulomb multiply-add in energy units. It masks the result
-for both request types. Excluded intramolecular pairs use compensated FP32 to
-preserve the small differences between large electrostatic energy contributions.
+### Accuracy
 
-Each entry below gives the RMS over per-frame relative force errors and the
-maximum absolute energy error, in kJ/mol per atom. Both numbers are scaled by
-10⁵. The reference was native PME in double precision at α = 5.6 nm⁻¹
-on a 756³ grid.
+- **Relative RMS error.** The ratio ‖x − x_ref‖ / ‖x_ref‖ of Euclidean norms. The vector x contains the forces or the induced dipoles of all atoms in the system. The forces are the multipole forces for AMOEBA and the nonbonded forces for HIPPO and fixed charges.
+- **Energy error.** The absolute difference between the potential energy and its reference value, divided by the number of atoms.
+- **Reference.** PME in double precision with a finer mesh than in the timed runs. The parameters are given in each section.
+- **Ewald error tolerance.** The argument of `setEwaldErrorTolerance()`. By default OpenMM selects α and the mesh of PME from this tolerance and the cutoff. The ESP meshes were also selected automatically unless a section states otherwise.
 
-| Profile | Frames | Native force / energy | Previous ESP force / energy | New ESP force / energy |
-|---|---|---:|---:|---:|
-| C2 | 12 calibration | 1.370 / 1.193 | 1.352 / 1.200 | 1.352 / 1.188 |
-| C2 | 8 confirmation | 1.337 / 1.151 | 1.320 / 1.124 | 1.320 / 1.118 |
-| C2 | 9 held out | 1.361 / 1.102 | 1.338 / 1.154 | 1.338 / 1.162 |
-| C3 | 12 calibration | 2.139 / 1.142 | 2.166 / 1.103 | 2.166 / 1.111 |
-| C3 | 8 confirmation | 2.115 / 1.067 | 2.146 / 1.010 | 2.146 / 1.002 |
-| C3 | 9 held out | 2.133 / 1.001 | 2.161 / 1.036 | 2.161 / 1.041 |
+At equal tolerance, PME and ESP have different errors. Comparisons at equal accuracy therefore use a different tolerance for each method.
 
-On nine held-out frames, the native/ESP force and energy error ratios were
-1.017 / 0.948 for C2 and 0.987 / 0.961 for C3.
-Further checks used the charges of solvated villin, zero and finite separation
-for excluded pairs, and ordinary pairs on both sides of the cutoff. The largest
-peak-normalized force versus energy finite-difference discrepancy in single or
-mixed precision was 2.64e-05 across the tested cutoffs from 0.55 to 1.37 nm.
-[Per-round times, native screening and frame errors](blackwell_coulomb_pair_measurements.json)
-
-### Blackwell LJPME near-field optimization
-
-An earlier benchmark compared ESP before and after the
-pair-kernel change on one RTX PRO 6000 Blackwell Server Edition. Both builds
-used the same 72,495-atom TIP3P box, 0.9 nm cutoff and five-point window.
-That pair kernel used compensated FP32 for the radial
-polynomials, skips excluded and out-of-cutoff pairs, and skips the dispersion
-correction when a pair's C₆ coefficient is zero.
-
-| ESP profile (grid) | Direct forces, previous → optimized (ms) | Direct speedup | Complete MD step, previous → optimized (ms) | Step speedup |
-|---|---:|---:|---:|---:|
-| C2 (70³) | 1.1045 → 0.1954 | 5.65× | 1.2150 → 0.3094 | 3.93× |
-| C3 (80³) | 1.1861 → 0.2076 | 5.71× | 1.3002 → 0.3219 | 4.04× |
-
-Times are medians of six interleaved rounds. Each direct-space block timed
-300 force evaluations at fixed coordinates after 35 warm-ups. Each complete
-MD block timed 800 constrained 1 fs steps at fixed volume after 150 warm-ups
-and included the reciprocal-space changes in the same build. [Per-round measurements](performance_measurements.json)
-
-### Blackwell LJPME pair profiles
-
-We compared native LJPME, the previous ESP implementation and the new pair
-kernel on a 72,495-atom TIP3P box with a 0.9 nm cutoff,
-CUDA mixed precision and a five-point ESP window. Each row uses the same physical
-RTX PRO 6000 Blackwell Server Edition for all three methods. The C2 ESP grid
-was 70³ for both channels and the C3 grid was 80³. Native C2-matched settings
-used Coulomb α = 3.84 nm⁻¹ at 144³ and dispersion α = 3.8275 nm⁻¹ at 80³.
-The C3-matched settings used 3.78 nm⁻¹ at 128³ and 3.7206 nm⁻¹ at 70³.
-
-| Profile | Evaluation | Native direct / reciprocal / total (ms) | Previous ESP direct / reciprocal / total (ms) | New ESP direct / reciprocal / total (ms) | Native / new total |
-|---|---|---:|---:|---:|---:|
-| C2 | Forces | 0.1423 / 0.2887 / 0.3545 | 0.1953 / 0.1079 / 0.2326 | 0.1333 / 0.1074 / 0.1720 | 2.06× |
-| C2 | Forces + energy | 0.1910 / 0.3234 / 0.4368 | 0.2890 / 0.1288 / 0.3369 | 0.1843 / 0.1261 / 0.2371 | 1.84× |
-| C3 | Forces | 0.1393 / 0.2589 / 0.3263 | 0.2062 / 0.1137 / 0.2451 | 0.1359 / 0.1142 / 0.1781 | 1.83× |
-| C3 | Forces + energy | 0.1908 / 0.2904 / 0.4047 | 0.3206 / 0.1336 / 0.3654 | 0.1848 / 0.1336 / 0.2413 | 1.68× |
-
-Times are medians of 12 counterbalanced rounds, each with 60 warm-up and
-400 timed calls at fixed coordinates. Direct and reciprocal work can overlap in
-the independently measured total. New ESP beat the native direct time in all
-12 force-only rounds and 11 of 12 force-plus-energy rounds for each profile.
-
-Nsight Systems measured the duration of the ordinary pair kernel on another
-single GPU. Six blocks of 120 calls per case gave the following medians.
-The direct group also includes exclusion corrections, buffer clearing and
-neighbor-list work.
-
-| Profile | Evaluation | Native pair (µs) | Previous ESP pair (µs) | New ESP pair (µs) | Native / previous / new warp instructions (millions) |
-|---|---|---:|---:|---:|---:|
-| C2 | Forces | 79.4 | 138.2 | 76.2 | 91.9 / 172.9 / 84.5 |
-| C2 | Forces + energy | 109.7 | 222.5 | 112.5 | 110.6 / 290.2 / 125.6 |
-| C3 | Forces | 79.0 | 144.7 | 76.8 | 91.9 / 190.7 / 86.4 |
-| C3 | Forces + energy | 109.7 | 242.1 | 113.2 | 110.6 / 329.1 / 127.0 |
-
-To estimate the cost of each radial split inside the fused kernel, we compiled
-four diagnostic variants per method. All retained the pair traversal and the
-ordinary LJ interaction including its cutoff shift. Variants enabled neither
-split, Coulomb only, dispersion only, or both. The table attributes to each
-split its mean incremental time over the two orders of adding it. Each profile
-was tested on one GPU in six interleaved blocks. Shared work and instruction
-overlap affect these marginal costs. Only the full interaction was used for
-physical validation and wall-time comparisons.
-
-| Profile | Evaluation | Native Coulomb / dispersion (µs) | Previous ESP Coulomb / dispersion (µs) | New ESP Coulomb / dispersion (µs) |
-|---|---|---:|---:|---:|
-| C2 | Forces | 9.1 / 8.6 | 43.0 / 28.5 | 8.3 / 6.5 |
-| C2 | Forces + energy | 4.0 / 1.6 | 72.9 / 37.0 | 4.2 / 3.2 |
-| C3 | Forces | 10.0 / 7.5 | 52.4 / 33.8 | 11.1 / 5.7 |
-| C3 | Forces + energy | 5.8 / 2.9 | 99.7 / 46.9 | 5.6 / 2.8 |
-
-The previous kernel carried high and low parts through separate endpoint
-calculations for the gradient and potential. Coulomb contributed most of the
-extra time, particularly when energy was requested. The new kernel evaluates
-a shorter FP32 gradient and reuses its higher-order terms for energy. In the
-force-only path, it applies the interaction mask to the result. When energy
-is requested it skips excluded and out-of-cutoff pairs and skips the dispersion
-split for zero C₆. The separate exclusion kernel also skips zero-C₆ dispersion.
-With energy, the ordinary pair kernel still took 2.8–3.5 µs longer than native.
-ESP cleared its buffers in 2.3–2.7 µs versus 6.2–8.1 µs for native, and the
-bonded kernel containing the exclusion corrections took 7.9 µs versus 4.5–4.6 µs.
-
-**Accuracy.** We compared all three methods with double-precision native
-LJPME at α = 5.6 nm⁻¹ on 756³ Coulomb and 378³ dispersion grids. Each entry
-gives the RMS of the per-frame relative force errors and the largest absolute
-potential-energy error in kJ/mol per atom. Both numbers are in units of 10⁻⁵.
-
-| Profile | Frames | Native force / energy | Previous ESP force / energy | New ESP force / energy |
-|---|---|---:|---:|---:|
-| C2 | 12 calibration | 1.405 / 1.041 | 1.394 / 1.057 | 1.394 / 1.053 |
-| C2 | 9 held out | 1.373 / 0.869 | 1.363 / 0.989 | 1.363 / 0.988 |
-| C3 | 12 calibration | 2.125 / 1.277 | 2.171 / 1.257 | 2.172 / 1.266 |
-| C3 | 9 held out | 2.109 / 1.273 | 2.155 / 1.221 | 2.155 / 1.230 |
-
-On eight additional confirmation frames, the maximum energy error changed by
-+2.0% for C2 and −1.3% for C3 relative to the previous ESP. On the nine
-held-out frames, native C2 had a 12% smaller maximum energy error than new ESP.
-Tests also covered isolated C₆ forces and energies, water with LJ sites on
-every atom, solvated villin, finite differences across the cutoff and three
-10 ps fixed-volume NVE trials per profile and build. Across 0.55, 0.90, 1.37 and
-2.0 nm cutoffs, two-site energy and force errors relative to the same ESP split
-in double precision were at most 6.9×10⁻⁷ and 1.04×10⁻⁶ of their respective
-peak magnitudes in single and mixed precision. On villin (8,867 atoms),
-the new kernel reduced direct force time from 0.0671 to 0.0487 ms for C2
-and from 0.0704 to 0.0493 ms for C3. Full force evaluation improved by
-2.4–2.7% on this smaller system. [Block timings, kernel profiles, frame errors and regression results](blackwell_ljpme_pair_measurements.json)
+The tables write powers of ten as in 1e-5, which denotes 10⁻⁵. A mesh of n³ points has n points along each axis. A dash marks an entry that was not measured or does not apply.
 
 ## AMOEBA with C5 ESP
 
-These are the systems of the paper's AMOEBA benchmarks, timed on 2026-12-22 and 23 with the current solver on one
-GPU in mixed precision. In the first table PME and `ESPC5Kernel` ran alternately in the same build with an
-Ewald error tolerance of 1e-5. Each run was a new process that started from the same state.
-A run measures complete MD steps: 5,000 timed steps after 1,000 warm-up steps for the protein; 1,000 timed steps after 300 warm-up steps for the water (2,000 after 500 at 0.9 nm on the H100 PCIe).
-The protein used a multiple time step integrator with a 2 fs outer step and eight 0.25 fs inner steps. The water
-used 1 fs Verlet steps.
-OpenMM selected the PME parameters from the tolerance. The induced dipoles were converged to
-1e-5 D for the protein and 1e-6 D for the water. The paper reports speedups of 4.76× for the protein at 0.7 nm and 4.55×
-for the water at 0.9 nm. They were measured on an H100 PCIe with a [development version of this solver](../../esp-pol-c5/patches/timed-build/README.md),
-which has the same kernels.
+These benchmarks use two of the AMOEBA systems in the paper. The first is a solvated protein (PDB entry 1EZG). The second is a water box. ESP used the C⁵ kernel `ESPC5Kernel` of `AmoebaMultipoleForce`. The runs were performed on 22 and 23 December 2026.
 
-| System | Cutoff | GPU | Method | Times of the runs (ms/step) | Mean |
-|---|---:|---|---|---:|---:|
-| Solvated protein (1EZG) | 0.7 nm | L40S | PME | 25.731 / 25.349 / 25.690 / 25.511 / 25.665 | 25.589 |
-| Solvated protein (1EZG) | 0.7 nm | L40S | C⁵ ESP | 2.580 / 2.660 / 2.560 / 2.565 / 2.566 | 2.586 |
-| Solvated protein (1EZG) | 0.7 nm | RTX PRO 6000 Blackwell | PME | 10.002 / 10.164 / 10.063 / 10.120 / 10.061 | 10.082 |
-| Solvated protein (1EZG) | 0.7 nm | RTX PRO 6000 Blackwell | C⁵ ESP | 1.975 / 1.956 / 1.963 / 1.958 / 1.952 | 1.961 |
-| Solvated protein (1EZG) | 0.7 nm | H100 PCIe | PME | 17.566 / 17.810 / 17.795 / 17.886 / 17.679 | 17.747 |
-| Solvated protein (1EZG) | 0.7 nm | H100 PCIe | C⁵ ESP | 3.817 / 3.774 / 3.813 / 3.824 / 3.772 | 3.800 |
-| Water | 0.7 nm | RTX PRO 6000 Blackwell | PME | 86.494 / 86.511 / 86.503 / 86.504 / 86.519 | 86.506 |
-| Water | 0.7 nm | RTX PRO 6000 Blackwell | C⁵ ESP | 9.810 / 9.820 / 9.835 / 9.825 / 9.816 | 9.821 |
-| Water | 0.7 nm | H100 PCIe | PME | 82.889 / 82.567 / 82.557 / 82.763 / 82.685 | 82.692 |
-| Water | 0.7 nm | H100 PCIe | C⁵ ESP | 17.287 / 17.368 / 17.455 / 17.394 / 17.459 | 17.393 |
-| Water | 0.9 nm | L40S | PME | 179.227 / 179.316 / 179.288 / 179.272 / 179.279 | 179.276 |
-| Water | 0.9 nm | L40S | C⁵ ESP | 12.867 / 12.877 / 12.857 / 12.852 / 12.878 | 12.866 |
-| Water | 0.9 nm | RTX PRO 6000 Blackwell | PME | 79.616 / 79.630 / 79.630 / 79.637 / 79.630 | 79.629 |
-| Water | 0.9 nm | RTX PRO 6000 Blackwell | C⁵ ESP | 9.134 / 9.165 / 9.167 / 9.165 / 9.153 | 9.157 |
-| Water | 0.9 nm | H100 PCIe | PME | 78.308 / 78.371 / 78.311 / 78.391 / 78.381 | 78.352 |
-| Water | 0.9 nm | H100 PCIe | C⁵ ESP | 17.455 / 17.492 / 17.453 / 17.491 / 17.456 | 17.469 |
+### AMOEBA settings
 
-The [default Ewald cutoff of Tinker](https://github.com/TinkerTools/tinker/blob/68e3a022c9859c3b924943a7cf9028cbabe363cd/source/cutoffs.f) is 0.7 nm.
-OpenMM's own [AMOEBA benchmark](../../examples/benchmarks/benchmark.py) uses it as well, with a tolerance of 7.5e-4.
-At 0.7 nm and 1e-5 the PME of this build is faster than that of the official OpenMM 8.5.0 wheel:
+| Setting | Solvated protein (1EZG) | Water |
+|---|---|---|
+| Atoms | 34,255 | 171,840 |
+| Integrator | Multiple time step, 2 fs outer step with eight 0.25 fs inner steps | Verlet, 1 fs step |
+| Convergence tolerance of the induced dipoles | 1e-5 D | 1e-6 D |
+| Warm-up steps per run | 1,000 | 300 |
+| Timed steps per run | 5,000 | 1,000 |
 
-| PME at 0.7 nm (ms/step) | RTX PRO 6000 Blackwell | H100 PCIe |
-|---|---:|---:|
-| Solvated protein (1EZG), official OpenMM 8.5.0 | 11.96 | 20.97 |
-| Solvated protein (1EZG), this build | 10.08 | 17.75 |
-| Water, official OpenMM 8.5.0 | 93.70 | 93.20 |
-| Water, this build | 86.51 | 82.69 |
+The time per step of the protein refers to the outer step. The water runs at 0.9 nm on the H100 PCIe had 2,000 timed steps after 500 warm-up steps. The van der Waals cutoff was 1.2 nm in all AMOEBA runs of this page. The PME parameters and the ESP meshes were selected automatically.
 
-The official values are means of two runs of the same length. The release 8.6.1 has the same AMOEBA kernels as 8.5.0.
+### AMOEBA timings at equal accuracy
 
-With the same tolerance the forces of PME are more accurate than those of ESP. The forces of both methods are equally accurate
-with a PME tolerance of 3e-5. It is the largest tested one that keeps the errors of the multipole forces and the induced
-dipoles below 5e-5, as ESP does with 1e-5. The PME of this build shares the near-field kernels of ESP. ESP also has its own
-kernels for spreading, interpolation and FFT.
-The L40S used the tolerances found on the other two GPUs. The following times at 0.7 nm are from separate runs of the same length:
+The tolerance was 3 × 10⁻⁵ for PME and 10⁻⁵ for ESP because the forces of PME are more accurate at equal tolerance. The PME value is the largest tested tolerance that keeps the errors of the multipole forces and the induced dipoles below 5 × 10⁻⁵. ESP satisfies the same limit. The [AMOEBA errors](#amoeba-errors) are listed below. The tolerances were determined on the RTX PRO 6000 Blackwell and the H100 PCIe. The L40S runs used the same values.
 
-| System | GPU | Method | Tolerance | Times of the runs (ms/step) | Mean | PME / ESP |
+The electrostatic cutoff was 0.7 nm, the [default Ewald cutoff of Tinker](https://github.com/TinkerTools/tinker/blob/68e3a022c9859c3b924943a7cf9028cbabe363cd/source/cutoffs.f). The [AMOEBA benchmark of OpenMM](../../examples/benchmarks/benchmark.py) uses the same cutoff with a tolerance of 7.5 × 10⁻⁴.
+
+The following table lists the time per step of the individual runs. The last column is the speedup of ESP over the PME version in the same row.
+
+| System | GPU | Method | Tolerance | Times of the runs (ms/step) | Mean (ms/step) | Speedup of ESP |
 |---|---|---|---:|---:|---:|---:|
 | Solvated protein (1EZG) | RTX PRO 6000 Blackwell | PME, official OpenMM 8.5.0 | 3e-5 | 7.075 / 6.988 / 7.083 / 7.021 / 6.953 | 7.024 | 3.5× |
 | Solvated protein (1EZG) | RTX PRO 6000 Blackwell | PME, this build | 3e-5 | 5.439 / 5.462 / 5.471 / 5.433 / 5.338 | 5.429 | 2.7× |
@@ -291,14 +98,45 @@ The L40S used the tolerances found on the other two GPUs. The following times at
 | Water | L40S | PME, this build | 3e-5 | 101.910 / 101.926 / 101.941 / 101.945 / 101.940 | 101.932 | 6.7× |
 | Water | L40S | C⁵ ESP | 1e-5 | 15.144 / 15.183 / 15.196 / 15.184 / 15.181 | 15.178 | |
 
-The speedup grows with the accuracy that a simulation needs, because a looser tolerance makes PME faster but not C⁵ ESP.
-In single runs with tolerances of 5e-5 and 1e-4 the PME of this build took 26.4 and 16.8 ms/step for the water
-on the RTX PRO 6000 Blackwell and 37.4 and 28.7 ms/step on the H100 PCIe. The errors of its multipole forces
-were 6.35e-5 and 1.17e-4.
+The speedup of ESP is larger for simulations that require more accurate forces. A larger tolerance reduces the mesh and the time per step of PME. At a given cutoff, C⁵ ESP uses the same coefficients and the same mesh at every tolerance. The PME of this fork was also timed for the water in single runs with tolerances of 5 × 10⁻⁵ and 10⁻⁴. The time per step was 26.4 and 16.8 ms on the RTX PRO 6000 Blackwell and 37.4 and 28.7 ms on the H100 PCIe. The errors of the multipole forces were 6.35 × 10⁻⁵ and 1.17 × 10⁻⁴.
 
-The next table compares electrostatic cutoffs with a tolerance of 1e-5 for PME and ESP (times in ms/step, fastest in
-bold). The cutoff of the van der Waals interactions did not change. Cutoffs that the first table does not list were
-timed in one to three shorter runs each.
+### AMOEBA timings at equal tolerance
+
+The following table compares PME and C⁵ ESP in the same build of this fork. Both methods used an Ewald error tolerance of 10⁻⁵ and ran alternately.
+
+| System | Cutoff | GPU | Method | Times of the runs (ms/step) | Mean (ms/step) |
+|---|---:|---|---|---:|---:|
+| Solvated protein (1EZG) | 0.7 nm | L40S | PME | 25.731 / 25.349 / 25.690 / 25.511 / 25.665 | 25.589 |
+| Solvated protein (1EZG) | 0.7 nm | L40S | C⁵ ESP | 2.580 / 2.660 / 2.560 / 2.565 / 2.566 | 2.586 |
+| Solvated protein (1EZG) | 0.7 nm | RTX PRO 6000 Blackwell | PME | 10.002 / 10.164 / 10.063 / 10.120 / 10.061 | 10.082 |
+| Solvated protein (1EZG) | 0.7 nm | RTX PRO 6000 Blackwell | C⁵ ESP | 1.975 / 1.956 / 1.963 / 1.958 / 1.952 | 1.961 |
+| Solvated protein (1EZG) | 0.7 nm | H100 PCIe | PME | 17.566 / 17.810 / 17.795 / 17.886 / 17.679 | 17.747 |
+| Solvated protein (1EZG) | 0.7 nm | H100 PCIe | C⁵ ESP | 3.817 / 3.774 / 3.813 / 3.824 / 3.772 | 3.800 |
+| Water | 0.7 nm | RTX PRO 6000 Blackwell | PME | 86.494 / 86.511 / 86.503 / 86.504 / 86.519 | 86.506 |
+| Water | 0.7 nm | RTX PRO 6000 Blackwell | C⁵ ESP | 9.810 / 9.820 / 9.835 / 9.825 / 9.816 | 9.821 |
+| Water | 0.7 nm | H100 PCIe | PME | 82.889 / 82.567 / 82.557 / 82.763 / 82.685 | 82.692 |
+| Water | 0.7 nm | H100 PCIe | C⁵ ESP | 17.287 / 17.368 / 17.455 / 17.394 / 17.459 | 17.393 |
+| Water | 0.9 nm | L40S | PME | 179.227 / 179.316 / 179.288 / 179.272 / 179.279 | 179.276 |
+| Water | 0.9 nm | L40S | C⁵ ESP | 12.867 / 12.877 / 12.857 / 12.852 / 12.878 | 12.866 |
+| Water | 0.9 nm | RTX PRO 6000 Blackwell | PME | 79.616 / 79.630 / 79.630 / 79.637 / 79.630 | 79.629 |
+| Water | 0.9 nm | RTX PRO 6000 Blackwell | C⁵ ESP | 9.134 / 9.165 / 9.167 / 9.165 / 9.153 | 9.157 |
+| Water | 0.9 nm | H100 PCIe | PME | 78.308 / 78.371 / 78.311 / 78.391 / 78.381 | 78.352 |
+| Water | 0.9 nm | H100 PCIe | C⁵ ESP | 17.455 / 17.492 / 17.453 / 17.491 / 17.456 | 17.469 |
+
+The paper reports speedups of 4.76× for the protein at 0.7 nm and 4.55× for the water at 0.9 nm on an H100 PCIe. These values were measured with a [development version of this fork](../../esp-pol-c5/patches/timed-build/README.md) that has the same kernels.
+
+The next table compares the PME of OpenMM 8.5.0 with the PME of this fork at a cutoff of 0.7 nm and a tolerance of 10⁻⁵. The values for OpenMM 8.5.0 are means of two runs with the run length given in the [AMOEBA settings](#amoeba-settings). The values for this fork are the means of the preceding table.
+
+| System and version of PME | RTX PRO 6000 Blackwell (ms/step) | H100 PCIe (ms/step) |
+|---|---:|---:|
+| Solvated protein (1EZG), official OpenMM 8.5.0 | 11.96 | 20.97 |
+| Solvated protein (1EZG), this build | 10.08 | 17.75 |
+| Water, official OpenMM 8.5.0 | 93.70 | 93.20 |
+| Water, this build | 86.51 | 82.69 |
+
+### AMOEBA timings at different cutoffs
+
+The following table gives the time per step (ms) at electrostatic cutoffs from 0.6 to 1.6 nm. PME and ESP used a tolerance of 10⁻⁵. The van der Waals cutoff was 1.2 nm at every electrostatic cutoff. The shortest time of each row is printed in bold. Entries that are not listed in the preceding section are means of one to three shorter runs. These runs had 1,000 timed steps after 500 warm-up steps for the protein and 500 after 200 for the water.
 
 | System | GPU | Method | 0.6 nm | 0.7 nm | 0.8 nm | 0.9 nm | 1.0 nm | 1.1 nm | 1.2 nm | 1.3 nm | 1.4 nm | 1.5 nm | 1.6 nm |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -315,20 +153,15 @@ timed in one to three shorter runs each.
 | Water | H100 PCIe | PME | — | 82.69 | — | 78.35 | 50.01 | **45.69** | 46.71 | 48.69 | 51.10 | 55.50 | — |
 | Water | H100 PCIe | C⁵ ESP | — | 17.39 | **16.16** | 17.47 | 20.13 | 23.74 | — | — | — | — | — |
 
-PME gains from a longer cutoff because its mesh becomes smaller. The PME mesh of the protein shrinks from
-224³ at 0.7 nm to 144³ at 1.1 nm, and that of the water from 378³ at 0.7 nm to 189³ at 1.4 nm. ESP already
-uses 96³ and 160³ at 0.7 nm. With the same tolerance of 1e-5 and each method at its own fastest cutoff, ESP was 2.6× / 2.3× / 2.1× faster for the protein
-and 3.3× / 3.1× / 2.8× faster for the water on the L40S / RTX PRO 6000 Blackwell / H100 PCIe.
+A longer cutoff reduces the time per step of PME because the mesh becomes smaller. The PME mesh of the protein decreases from 224³ at 0.7 nm to 144³ at 1.1 nm. That of the water decreases from 378³ at 0.7 nm to 189³ at 1.4 nm. At 0.7 nm the meshes of ESP are 96³ for the protein and 160³ for the water.
 
-| Compared forces of the starting configuration | Protein | Water |
-|---|---:|---:|
-| Multipole forces, integrated C⁵ ESP against the paper's build | 1.3e-6 | 2.0e-6 |
-| Induced dipoles, integrated C⁵ ESP against the paper's build | 8.1e-7 | 1.0e-6 |
+At a tolerance of 10⁻⁵ and with the fastest cutoff of each method, ESP was also faster than PME. For the protein the speedup was 2.6× on the L40S, 2.3× on the RTX PRO 6000 Blackwell and 2.1× on the H100 PCIe. For the water it was 3.3×, 3.1× and 2.8× on the same GPUs.
 
-All differences are relative RMS values over the whole system. The next table gives the errors of the starting
-configuration at the cutoffs of the first table and at the fastest ones. At 0.7 nm the official PME has the same errors as the PME of this build. The errors of the equal-accuracy settings were also measured on the L40S and agree with the table. The fastest PME cutoff of the water on the H100 PCIe, 1.1 nm, lies between those
-of the table. The reference is PME in double precision with a 1.2 nm cutoff, the splitting
-parameter for a tolerance of 1e-7, meshes of 400³ and 672³ points and induced dipoles converged to 1e-7 D.
+### AMOEBA errors
+
+The following table gives the relative RMS errors of the multipole forces and the induced dipoles for the starting configuration. It includes the settings of the timings at equal accuracy and at equal tolerance. It also includes the fastest cutoffs of each method with one exception. The fastest PME cutoff for the water on the H100 PCIe is 1.1 nm and is not listed. The table contains the neighboring cutoffs of 0.9 and 1.2 nm.
+
+The reference is PME in double precision with a cutoff of 1.2 nm and the splitting parameter for a tolerance of 10⁻⁷. Its meshes have 400³ points for the protein and 672³ points for the water. The induced dipoles of the reference were converged to 10⁻⁷ D.
 
 | System | Method | Tolerance | Cutoff | Mesh | Multipole forces | Induced dipoles |
 |---|---|---:|---:|---:|---:|---:|
@@ -346,47 +179,65 @@ parameter for a tolerance of 1e-7, meshes of 400³ and 672³ points and induced 
 | Water | C⁵ ESP | 1e-5 | 0.9 nm | 120³ | 2.16e-5 | 2.38e-5 |
 | Water | C⁵ ESP | 1e-5 | 0.8 nm | 135³ | 2.90e-5 | 3.13e-5 |
 
-[Source data](amoeba_c5_measurements.json)
+At 0.7 nm the errors of PME in OpenMM 8.5.0 and in this fork agree to all digits of the table. The errors of the settings at equal accuracy were also measured on the L40S. They agree with the table.
 
-The protein system is part of the paper's [companion data](../../esp-pol-c5/README.md). For water, the following command times both
-methods on a box of the same size that the script generates itself:
+The next table compares C⁵ ESP in this fork with the build that was used for the paper. It gives the relative RMS difference between the two builds for the starting configuration.
+
+| Quantity | Solvated protein (1EZG) | Water |
+|---|---:|---:|
+| Multipole forces | 1.3e-6 | 2.0e-6 |
+| Induced dipoles | 8.1e-7 | 1.0e-6 |
+
+The [source data](amoeba_c5_measurements.json) contain all runs and errors of this section.
+
+### Reproduction of the AMOEBA water timings
+
+The following command times PME and C⁵ ESP for a water box with 171,840 atoms. The script generates the box. The option `--vdw-cutoff 1.2` selects the van der Waals cutoff of the benchmarks instead of the default of 0.9 nm. The protein system is part of the [companion data](../../esp-pol-c5/README.md) of the paper.
 
 ```sh
 python tools/esp/espbench.py timing --model amoeba --tiles 4 --what full --cutoffs 0.9 --tols 1e-5 \
-  --epsilon 1e-6 --method pme --method esp-c5
+  --epsilon 1e-6 --vdw-cutoff 1.2 --method pme --method esp-c5
 ```
 
 ## HIPPO at equal accuracy
 
-These are the two smaller water boxes of the paper's HIPPO benchmarks, timed on 2026-12-23 with the current solver on
-one GPU in mixed precision. ESP used the presets of [`create_hippo_esp_context`](INTEGRATED.md#hippo-esp-presets) with
-a tolerance of 1e-5. The baselines are two versions of PME:
+These benchmarks use the two smaller water boxes of the HIPPO benchmarks in the paper. The runs were performed on 23 December 2026.
 
-- the PME of the official OpenMM 8.5.0 release (wheels `OpenMM` and `OpenMM-CUDA-12`, git revision b55e608). The release
-  8.6.1 has the same HIPPO kernels.
-- the PME of this build with `HippoDamping=Standard`. It shares the near-field kernels of ESP with one exception.
-  On the RTX PRO 6000 Blackwell the default preset has its own
-  [kernel for the field of the induced dipoles](HIPPO_P5_PRESETS.md#blackwell-polarization-fields-at-21480-atoms).
-  ESP also has its own kernels for spreading, interpolation and FFT.
+### HIPPO settings
 
-Both used the fifth-order PME of OpenMM with the parameters that OpenMM selects from the tolerance. The force error is the
-relative RMS error over the whole system against PME in double precision. The tables give the largest value over 5
-configurations of the smaller box and 3 of the larger one. For the PME of this build each row uses the fastest tested
-tolerance with a force error not larger than that of ESP. For the official release each row uses the largest tested
-tolerance with a force error below 1e-3.
-On the L40S we timed the default preset, and PME used the tolerances found on the other two GPUs.
+- **ESP.** The runs used the default preset and the high-accuracy preset of [`create_hippo_esp_context`](INTEGRATED.md#hippo-esp-presets) with a tolerance of 10⁻⁵. Both use C³ ESP with P5 windows and automatic meshes. The option `accuracy="high"` selects the high-accuracy preset. [C⁵ ESP](INTEGRATED.md#hippo-with-c5-esp) was selected with the kernel `ESPC5Kernel` of `HippoNonbondedForce`. It also used a tolerance of 10⁻⁵ and automatic meshes.
+- **PME.** The baselines are the PME of OpenMM 8.5.0 and the PME of this fork. OpenMM selected their parameters from the tolerance.
+- **Damping functions.** The CUDA property [`HippoDamping`](HIPPO_P5_PRESETS.md#optional-cuda-damping-policy) selects how this fork evaluates the damping functions. The PME of this fork, the default ESP preset and C⁵ ESP used `Standard`. The high-accuracy preset used `Auto` instead of its default `Accurate`.
+- **Cutoffs.** The direct-space cutoff was 0.7 nm and the switching distance was 0.6 nm.
+- **Integration.** The water molecules were rigid. The integrator was Verlet with a step of 1 fs.
+- **Runs.** The runs had 5,000 timed steps after 1,000 warm-up steps for 21,480 atoms and 2,000 after 500 for 171,840 atoms. The reported times are means of five runs unless stated otherwise.
+
+The tolerance of PME was selected from the measured force errors. For the comparisons of the presets with the PME of this fork, the tested tolerances with a force error not larger than that of ESP were compared. The time per step at the selected tolerance is within 1% of the shortest time among them. For OpenMM 8.5.0, the selected tolerance is the largest tested one with a force error below 10⁻³. The tolerances were determined on the RTX PRO 6000 Blackwell and the H100 PCIe. The comparison with C⁵ ESP uses the PME tolerance that was selected for the high-accuracy preset, 2.8 × 10⁻⁵. At this tolerance the force and induced-dipole errors of PME are larger than those of C⁵ ESP. The L40S runs used the same tolerances. They did not include the high-accuracy preset.
+
+### HIPPO timings and force errors
+
+Each row of the following table compares one PME setting with one ESP preset or with C⁵ ESP. Each force error refers to the method in the preceding column. It is the largest relative RMS force error over five configurations of the smaller box or three of the larger one. The last three columns give the time per step of PME and ESP with the speedup in parentheses.
 
 | Atoms | PME, tolerance | Its force error | ESP | Its force error | RTX PRO 6000 Blackwell, PME → ESP (ms/step) | H100 PCIe, PME → ESP (ms/step) | L40S, PME → ESP (ms/step) |
 |---:|---|---:|---|---:|---:|---:|---:|
 | 21,480 | official OpenMM 8.5.0, 2e-4 | 9.83e-4 | default preset | 3.67e-4 | 1.089 → 0.568 (1.9×) | 2.385 → 0.876 (2.7×) | 1.411 → 0.586 (2.4×) |
 | 21,480 | this build, 1.3e-4 | 3.21e-4 | default preset | 3.67e-4 | 0.693 → 0.568 (1.2×) | 1.144 → 0.876 (1.3×) | 0.855 → 0.586 (1.5×) |
 | 21,480 | this build, 2.8e-5 | 9.55e-5 | `accuracy="high"` | 9.65e-5 | 0.901 → 0.815 (1.1×) | 1.544 → 1.129 (1.4×) | — |
+| 21,480 | this build, 2.8e-5 | 9.55e-5 | `ESPC5Kernel` | 7.38e-5 | 0.901 → 0.662 (1.4×) | 1.544 → 1.111 (1.4×) | 1.123 → 0.739 (1.5×) |
 | 171,840 | official OpenMM 8.5.0, 2e-4 | 9.74e-4 | default preset | 3.67e-4 | 5.397 → 2.490 (2.2×) | 10.563 → 4.538 (2.3×) | 7.095 → 3.251 (2.2×) |
 | 171,840 | this build, 1.5e-4 | 3.57e-4 | default preset | 3.67e-4 | 3.779 → 2.490 (1.5×) | 6.417 → 4.538 (1.4×) | 5.235 → 3.251 (1.6×) |
 | 171,840 | this build, 2.8e-5 | 9.54e-5 | `accuracy="high"` | 9.74e-5 | 6.470 → 5.146 (1.3×) | 10.911 → 6.396 (1.7×) | — |
+| 171,840 | this build, 2.8e-5 | 9.54e-5 | `ESPC5Kernel` | 7.48e-5 | 6.470 → 3.480 (1.9×) | 10.911 → 6.210 (1.8×) | 14.651 → 4.834 (3.0×) |
 
-In mixed precision OpenMM computes the forces in single precision. The damping functions of the official release lose
-digits there. This keeps its force error above 8.5e-4, so that a tolerance below 2e-4 costs time but gains little:
+On the RTX PRO 6000 Blackwell, the damping setting `Auto` of the high-accuracy preset is slower than the setting `Standard` of PME. This reduces the speedup of the high-accuracy preset on this GPU.
+
+The paper reports speedups of 1.74× for 21,480 atoms and 2.66× for 171,840 atoms over PME with a tolerance of 10⁻⁵ on an H100 PCIe. These values were measured with a [development version of this fork](../../esp-pol-c5/patches/timed-build/README.md). Those runs used the functions and meshes that `ESPC5Kernel` selects. Both methods evaluated the two-center damping functions in double precision.
+
+### Force error of OpenMM 8.5.0 for HIPPO
+
+In mixed precision, OpenMM 8.5.0 evaluates the HIPPO damping functions in single precision. The resulting rounding errors keep its relative RMS force error above 8.5 × 10⁻⁴ at every tested tolerance. A tolerance below 2 × 10⁻⁴ therefore increases the time per step with only a small reduction of the force error. The [damping functions of this fork](HIPPO_P5_PRESETS.md#optional-cuda-damping-policy) avoid these rounding errors.
+
+The following table shows this dependence. The times at tolerances of 5 × 10⁻⁵, 10⁻⁴ and 5 × 10⁻⁴ are from single runs. For 171,840 atoms these single runs had 1,000 timed steps after 300 warm-up steps.
 
 | Atoms | Tolerance of the official PME | Coulomb / dispersion mesh | Force error | RTX PRO 6000 Blackwell (ms/step) | H100 PCIe (ms/step) |
 |---:|---:|---:|---:|---:|---:|
@@ -401,90 +252,90 @@ digits there. This keeps its force error above 8.5e-4, so that a tolerance below
 | 171,840 | 2e-4 | 180³ / 90³ | 9.74e-4 | 5.397 | 10.563 |
 | 171,840 | 5e-4 | 140³ / 70³ | 1.46e-3 | 5.178 | 10.034 |
 
-The [damping functions](HIPPO_P5_PRESETS.md#optional-cuda-damping-policy) of this build avoid this loss. The high-accuracy ESP
-preset ran with `HippoDamping=Auto` instead of its default `Accurate`. On the RTX PRO 6000 `Auto` is slower than the
-`Standard` damping of the PME runs, which lowers the speedup there.
+### HIPPO individual runs
 
-Every run was a new process that started from the same state. It measured complete 1 fs Verlet steps with rigid water:
-5,000 timed steps after 1,000 warm-up steps for 21,480 atoms and 2,000 after 500 for 171,840 atoms. The real-space
-cutoff was 0.7 nm and the switching distance 0.6 nm. The times are means of five runs. The official PME ran once at each of
-the tolerances 5e-5, 1e-4 and 5e-4. For 171,840 atoms these runs had 1,000 timed steps after 300 warm-up steps.
+The following table lists the time per step of the individual runs.
 
-The paper reports speedups of 1.74× for 21,480 atoms and 2.66× for 171,840 atoms over PME with a tolerance of 1e-5 on an
-H100 PCIe. They were measured with a [development version of this solver](../../esp-pol-c5/patches/timed-build/README.md). There C⁵ ESP used the
-meshes of the high-accuracy preset, and both methods evaluated the two-center damping functions in double precision.
-
-| Atoms | GPU | Method | Tolerance | Times of the runs (ms/step) | Mean |
+| Atoms | GPU | Method | Tolerance | Times of the runs (ms/step) | Mean (ms/step) |
 |---:|---|---|---:|---:|---:|
 | 21,480 | RTX PRO 6000 Blackwell | PME, official OpenMM 8.5.0 | 2e-4 | 1.131 / 1.090 / 1.075 / 1.072 / 1.079 | 1.089 |
 | 21,480 | RTX PRO 6000 Blackwell | PME, this build, `Standard` damping | 1.3e-4 | 0.716 / 0.699 / 0.681 / 0.684 / 0.687 | 0.693 |
 | 21,480 | RTX PRO 6000 Blackwell | PME, this build, `Standard` damping | 2.8e-5 | 0.914 / 0.899 / 0.901 / 0.890 / 0.900 | 0.901 |
 | 21,480 | RTX PRO 6000 Blackwell | ESP, default preset | 1e-5 | 0.577 / 0.569 / 0.572 / 0.560 / 0.564 | 0.568 |
 | 21,480 | RTX PRO 6000 Blackwell | ESP, `accuracy="high"`, `Auto` damping | 1e-5 | 0.830 / 0.813 / 0.816 / 0.812 / 0.805 | 0.815 |
+| 21,480 | RTX PRO 6000 Blackwell | ESP, `ESPC5Kernel` | 1e-5 | 0.671 / 0.672 / 0.661 / 0.653 / 0.652 | 0.662 |
 | 21,480 | H100 PCIe | PME, official OpenMM 8.5.0 | 2e-4 | 2.368 / 2.422 / 2.365 / 2.430 / 2.341 | 2.385 |
 | 21,480 | H100 PCIe | PME, this build, `Standard` damping | 1.3e-4 | 1.130 / 1.149 / 1.128 / 1.150 / 1.161 | 1.144 |
 | 21,480 | H100 PCIe | PME, this build, `Standard` damping | 2.8e-5 | 1.544 / 1.565 / 1.544 / 1.544 / 1.523 | 1.544 |
 | 21,480 | H100 PCIe | ESP, default preset | 1e-5 | 0.880 / 0.867 / 0.883 / 0.868 / 0.880 | 0.876 |
 | 21,480 | H100 PCIe | ESP, `accuracy="high"`, `Auto` damping | 1e-5 | 1.124 / 1.133 / 1.123 / 1.140 / 1.125 | 1.129 |
+| 21,480 | H100 PCIe | ESP, `ESPC5Kernel` | 1e-5 | 1.102 / 1.114 / 1.111 / 1.114 / 1.112 | 1.111 |
 | 21,480 | L40S | PME, official OpenMM 8.5.0 | 2e-4 | 1.411 / 1.411 / 1.409 / 1.412 / 1.413 | 1.411 |
 | 21,480 | L40S | PME, this build, `Standard` damping | 1.3e-4 | 0.854 / 0.854 / 0.853 / 0.855 / 0.857 | 0.855 |
+| 21,480 | L40S | PME, this build, `Standard` damping | 2.8e-5 | 1.121 / 1.124 / 1.125 / 1.123 / 1.123 | 1.123 |
 | 21,480 | L40S | ESP, default preset | 1e-5 | 0.584 / 0.585 / 0.587 / 0.587 / 0.587 | 0.586 |
+| 21,480 | L40S | ESP, `ESPC5Kernel` | 1e-5 | 0.737 / 0.740 / 0.740 / 0.740 / 0.737 | 0.739 |
 | 171,840 | RTX PRO 6000 Blackwell | PME, official OpenMM 8.5.0 | 2e-4 | 5.387 / 5.402 / 5.404 / 5.398 / 5.394 | 5.397 |
 | 171,840 | RTX PRO 6000 Blackwell | PME, this build, `Standard` damping | 1.5e-4 | 3.777 / 3.779 / 3.777 / 3.781 / 3.779 | 3.779 |
 | 171,840 | RTX PRO 6000 Blackwell | PME, this build, `Standard` damping | 2.8e-5 | 6.455 / 6.461 / 6.511 / 6.463 / 6.458 | 6.470 |
 | 171,840 | RTX PRO 6000 Blackwell | ESP, default preset | 1e-5 | 2.476 / 2.536 / 2.483 / 2.478 / 2.475 | 2.490 |
 | 171,840 | RTX PRO 6000 Blackwell | ESP, `accuracy="high"`, `Auto` damping | 1e-5 | 5.122 / 5.143 / 5.211 / 5.131 / 5.122 | 5.146 |
+| 171,840 | RTX PRO 6000 Blackwell | ESP, `ESPC5Kernel` | 1e-5 | 3.549 / 3.460 / 3.464 / 3.464 / 3.462 | 3.480 |
 | 171,840 | H100 PCIe | PME, official OpenMM 8.5.0 | 2e-4 | 10.541 / 10.463 / 10.556 / 10.700 / 10.553 | 10.563 |
 | 171,840 | H100 PCIe | PME, this build, `Standard` damping | 1.5e-4 | 6.395 / 6.422 / 6.422 / 6.422 / 6.422 | 6.417 |
 | 171,840 | H100 PCIe | PME, this build, `Standard` damping | 2.8e-5 | 10.937 / 10.909 / 10.893 / 10.932 / 10.886 | 10.911 |
 | 171,840 | H100 PCIe | ESP, default preset | 1e-5 | 4.519 / 4.527 / 4.527 / 4.559 / 4.558 | 4.538 |
 | 171,840 | H100 PCIe | ESP, `accuracy="high"`, `Auto` damping | 1e-5 | 6.360 / 6.402 / 6.402 / 6.409 / 6.409 | 6.396 |
+| 171,840 | H100 PCIe | ESP, `ESPC5Kernel` | 1e-5 | 6.197 / 6.202 / 6.207 / 6.222 / 6.220 | 6.210 |
 | 171,840 | L40S | PME, official OpenMM 8.5.0 | 2e-4 | 7.092 / 7.112 / 7.106 / 7.086 / 7.077 | 7.095 |
 | 171,840 | L40S | PME, this build, `Standard` damping | 1.5e-4 | 5.238 / 5.239 / 5.230 / 5.233 / 5.233 | 5.235 |
+| 171,840 | L40S | PME, this build, `Standard` damping | 2.8e-5 | 14.641 / 14.649 / 14.653 / 14.653 / 14.660 | 14.651 |
 | 171,840 | L40S | ESP, default preset | 1e-5 | 3.251 / 3.258 / 3.248 / 3.249 / 3.248 | 3.251 |
+| 171,840 | L40S | ESP, `ESPC5Kernel` | 1e-5 | 4.789 / 4.830 / 4.849 / 4.847 / 4.853 | 4.834 |
 
-The next table gives the largest errors over 5 configurations of the smaller box and 3 of the larger one. Forces and
-induced dipoles are relative RMS errors over the whole system and energies are in kJ/mol per atom. The reference is PME in
-double precision with a splitting parameter of 5.2 nm⁻¹ and Coulomb meshes of 600³ and 1000³ points. Its forces differ
-from those of a second reference with 5.4 nm⁻¹, 540³ and 900³ points by 1.3e-5 and 1.9e-5. The errors of the settings timed on the
-L40S were also measured there and agree with the table.
+### HIPPO errors
 
-| Atoms | Method | Tolerance | Coulomb / dispersion mesh | Forces | Induced dipoles | Energy |
+The following table gives the largest errors over five configurations of the smaller box and three of the larger one. The errors of the forces and the induced dipoles are relative RMS errors.
+
+The reference is PME in double precision with a cutoff of 0.7 nm and α = 5.2 nm⁻¹. Its Coulomb meshes have 600³ points for the smaller box and 1000³ points for the larger one. A second reference used α = 5.4 nm⁻¹ with meshes of 540³ and 900³ points. The forces of the two references differ by 1.3 × 10⁻⁵ for the smaller box and 1.9 × 10⁻⁵ for the larger one.
+
+| Atoms | Method | Tolerance | Coulomb / dispersion mesh | Forces | Induced dipoles | Energy (kJ/mol per atom) |
 |---:|---|---:|---:|---:|---:|---:|
 | 21,480 | PME, official OpenMM 8.5.0 | 2e-4 | 90³ / 45³ | 9.83e-4 | 3.16e-4 | 3.56e-4 |
 | 21,480 | PME, this build, `Standard` damping | 1.3e-4 | 100³ / 50³ | 3.21e-4 | 1.39e-4 | 1.98e-4 |
 | 21,480 | PME, this build, `Standard` damping | 2.8e-5 | 150³ / 75³ | 9.55e-5 | 3.45e-5 | 9.37e-5 |
 | 21,480 | ESP, default preset | 1e-5 | 48³ / 30³ | 3.67e-4 | 1.37e-4 | 2.00e-5 |
 | 21,480 | ESP, `accuracy="high"`, `Auto` damping | 1e-5 | 90³ / 42³ | 9.65e-5 | 2.81e-5 | 1.57e-5 |
+| 21,480 | ESP, `ESPC5Kernel` | 1e-5 | 90³ / 42³ | 7.38e-5 | 1.37e-5 | 2.30e-4 |
 | 171,840 | PME, official OpenMM 8.5.0 | 2e-4 | 180³ / 90³ | 9.74e-4 | 3.21e-4 | 1.76e-4 |
 | 171,840 | PME, this build, `Standard` damping | 1.5e-4 | 196³ / 98³ | 3.57e-4 | 1.56e-4 | 1.69e-4 |
 | 171,840 | PME, this build, `Standard` damping | 2.8e-5 | 300³ / 150³ | 9.54e-5 | 3.43e-5 | 1.06e-4 |
 | 171,840 | ESP, default preset | 1e-5 | 96³ / 60³ | 3.67e-4 | 1.37e-4 | 2.16e-5 |
 | 171,840 | ESP, `accuracy="high"`, `Auto` damping | 1e-5 | 180³ / 84³ | 9.74e-5 | 2.81e-5 | 2.92e-5 |
+| 171,840 | ESP, `ESPC5Kernel` | 1e-5 | 180³ / 84³ | 7.48e-5 | 1.43e-5 | 2.20e-4 |
+
+The errors of the settings timed on the L40S were also measured on this GPU. They agree with the table.
+
+The energy error of C⁵ ESP in mixed precision results from rounding in the direct-space part. In double precision it is 2.9 × 10⁻⁵ kJ/mol per atom for 21,480 atoms. The force error in double precision is 7.2 × 10⁻⁵. It is therefore nearly the same in both precision modes.
 
 ### Shorter cutoffs
 
-The cutoff of 0.7 nm above is the default Ewald cutoff of Tinker for electrostatics and dispersion. On the H100 the near field takes
-two thirds of an ESP step for 171,840 atoms. A shorter cutoff therefore saves time as long as the meshes stay cheap. For 171,840 atoms
-a step with a cutoff of 0.6 nm and finer meshes takes 10% to 14% less time than with 0.7 nm and the automatic meshes. The force error
-rises from 3.67e-4 to 4.34e-4.
+The cutoff of 0.7 nm in the preceding tables is the default Ewald cutoff of Tinker for electrostatics and dispersion. A shorter cutoff reduces the direct-space work but requires finer meshes. For 171,840 atoms on the H100 PCIe, the direct-space part accounts for about two thirds of the GPU kernel time of an ESP step. A shorter cutoff therefore reduces the time per step as long as the reciprocal-space time remains small.
 
-In HIPPO the cutoff truncates only repulsion and charge transfer. Tinker truncates both at 0.6 nm by default. For 21,480 atoms the
-forces at 0.6 nm differ from those at 1.0 nm by 2.4e-5.
+In HIPPO the cutoff truncates only repulsion and charge transfer. Tinker truncates both interactions at 0.6 nm [by default](https://github.com/TinkerTools/tinker/blob/68e3a022c9859c3b924943a7cf9028cbabe363cd/source/cutoffs.f). For 21,480 atoms, the relative RMS difference between the forces at 0.6 nm and at 1.0 nm is 2.4 × 10⁻⁵.
 
-| Cutoff (nm) | Coulomb / dispersion mesh, 21,480 atoms | Coulomb / dispersion mesh, 171,840 atoms | Force error | RTX PRO 6000 Blackwell, 21,480 / 171,840 atoms (ms/step) | H100 PCIe, 21,480 / 171,840 atoms (ms/step) |
+The following table compares cutoffs from 0.6 to 0.7 nm for the default ESP preset with a tolerance of 10⁻⁵. The switching distance was 0.1 nm shorter than the cutoff. The force error is the largest value over five configurations of the smaller box. Its reference is PME in double precision with the same cutoff. The times are means of at least three runs. These runs are separate from those of the preceding tables, and their times differ by less than 3%.
+
+| Cutoff (nm) | Coulomb / dispersion mesh, 21,480 atoms | Coulomb / dispersion mesh, 171,840 atoms | Force error, 21,480 atoms | RTX PRO 6000 Blackwell, 21,480 / 171,840 atoms (ms/step) | H100 PCIe, 21,480 / 171,840 atoms (ms/step) |
 |---:|---:|---:|---:|---:|---:|
 | 0.7 | 48³ / 30³, automatic | 96³ / 60³, automatic | 3.67e-4 | 0.568 / 2.504 | 0.867 / 4.512 |
 | 0.65 | 56³ / 35³ | 112³ / 70³ | 3.66e-4 | 0.545 / 2.421 | 0.816 / 4.234 |
 | 0.6 | 60³ / 40³ | 120³ / 80³ | 4.34e-4 | 0.535 / 2.243 | 0.803 / 3.889 |
 | 0.6 | 56³ / 35³, automatic | 112³ / 70³, automatic | 6.47e-4 | 0.528 / 2.241 | 0.782 / 3.865 |
 
-The PME of this build gains little from a shorter cutoff. With a tolerance of 1.5e-4 and 171,840 atoms it is fastest at 0.65 nm among the
-tested cutoffs from 0.6 to 0.9 nm. There it takes 3.744 ms/step on the RTX PRO 6000 and 6.460 ms/step on the H100.
-At 0.7 nm it takes 3.868 and 6.478 ms/step. ESP at 0.6 nm with 120³ and 80³ points is 1.7× faster than PME at 0.65 nm on both GPUs.
-The force errors are similar, 4.34e-4 for ESP and 4.57e-4 for PME.
+For 171,840 atoms, a step with a cutoff of 0.6 nm and meshes of 120³ and 80³ points takes 10% to 14% less time than a step with 0.7 nm and automatic meshes. At the same mesh spacing, the force error of the smaller box increases from 3.67 × 10⁻⁴ to 4.34 × 10⁻⁴.
 
-These settings select the third row for 171,840 atoms:
+The following code selects these settings. They correspond to the third row of the table for 171,840 atoms.
 
 ```python
 from openmm import app
@@ -498,43 +349,181 @@ force.setDispersionESPParameters(80, 80, 80)
 context = app.create_hippo_esp_context(system, integrator)
 ```
 
-Other water boxes need the same mesh spacing, about 0.101 nm for the Coulomb mesh and 0.152 nm for the dispersion mesh.
+Water boxes of other sizes require the same mesh spacing. It is about 0.101 nm for the Coulomb mesh and 0.152 nm for the dispersion mesh.
 
-The switching distance was 0.1 nm shorter than the cutoff. The errors of ESP are the largest values over 5 configurations of the smaller
-box, against double-precision PME with the same cutoff. The error of PME is the largest value over 3 configurations of the larger box.
-The times are means of at least 3 runs. They come from other runs than the tables above and differ from them by less than 3%.
+A shorter cutoff has little effect on the time per step of PME in this fork. With a tolerance of 1.5 × 10⁻⁴ and 171,840 atoms, the fastest tested cutoff between 0.6 and 0.9 nm is 0.65 nm. The time per step at 0.65 nm is 3.744 ms on the RTX PRO 6000 Blackwell and 6.460 ms on the H100 PCIe. At 0.7 nm it is 3.868 and 6.478 ms.
 
-[Source data](hippo_measurements.json)
+ESP at 0.6 nm with meshes of 120³ and 80³ points is 1.7× faster than PME at 0.65 nm on both GPUs. The force errors are 4.34 × 10⁻⁴ for ESP and 4.57 × 10⁻⁴ for PME. The value for ESP is the largest over five configurations of the smaller box. The value for PME is the largest over three configurations of the larger box.
+
+The [source data](hippo_measurements.json) contain all runs of the HIPPO benchmarks and all errors in mixed precision.
 
 ## Polarizable water on H100 and Blackwell
 
-These timings are from November 2026. AMOEBA used `ESPKernel`. Its PME tolerance was 1e-4 instead of the
-3e-5 and 1e-5 of the [C⁵ ESP benchmarks](#amoeba-with-c5-esp).
-Each pair started from the same periodic box, positions and velocities. Both
-GPUs used the same builds and working points. We timed complete 1 fs Verlet
-steps, including all forces and integration. After 300 warm-up steps per
-method, each pair ran ten interleaved blocks of 200 steps on the same device.
-The table gives the median time per step.
+These timings of AMOEBA and HIPPO water were measured in November 2026 with earlier kernels. Both GPUs used the same builds and the same settings. PME and ESP started from the same periodic box, positions and velocities. The integrator was Verlet with a step of 1 fs. After 300 warm-up steps per method, the timed steps of PME and ESP ran in interleaved blocks on the same GPU. Each method had ten blocks of 200 steps. The following table gives the median time per step. PME denotes the PME of OpenMM 8.5.0 for AMOEBA and the PME of this fork for HIPPO.
 
-| Water model | Atoms | H100 PCIe native / ESP (ms/step) | Blackwell native / ESP (ms/step) |
+| Water model | Atoms | H100 PCIe, PME / ESP (ms/step) | RTX PRO 6000 Blackwell, PME / ESP (ms/step) |
 |---|---:|---:|---:|
 | AMOEBA2018 | 21,480 | 5.225 / 3.746 | 3.088 / 2.385 |
 | AMOEBA2018 | 171,840 | 33.036 / 18.364 | 17.982 / 10.992 |
 | HIPPO P5 | 21,480 | 4.531 / 3.772 | 9.536 / 9.331 |
 | HIPPO P5 | 171,840 | 26.391 / 15.652 | 67.234 / 57.319 |
 
-**AMOEBA2018** used flexible water and mutual polarization. The reference was
-double-precision PME at 1.2 nm, with Ewald tolerance 1e-7 and induced-dipole
-tolerance 1e-8. On three snapshots, both timed methods met the 1e-4 relative
-RMS multipole-force target. Official OpenMM 8.5.0 PME used 0.8 nm for 21,480
-atoms and 0.9 nm for 171,840 atoms, with Ewald tolerance 1e-4. ESP used
-0.6 nm and 1e-5 on both boxes. [Other accuracy targets](INTEGRATED.md#amoeba-at-matched-force-accuracy)
+### Settings for AMOEBA water
 
-**HIPPO** used constrained water, the integrated build's native PME and its high-accuracy P5
-ESP preset. Both evaluated the damping functions in double precision. Official OpenMM 8.5.0 uses single
-precision for them. With a tolerance of 1e-5 its PME took 3.123 and 21.180 ms/step on the H100 and 1.526 and
-17.019 ms/step on Blackwell, with a force error of 8.7e-4. [Comparison with official PME](HIPPO_P5_PRESETS.md#c3-at-official-pme-accuracy) Both methods used a 0.7 nm cutoff, a 0.6 nm switching distance and
-Ewald tolerance 1e-5. Across five held-out configurations per size, the largest
-relative RMS errors for both methods stayed below 1e-4 for whole-system forces
-and 3e-5 for induced dipoles. The earlier H100 research timings include a
-1,374,720-atom periodic replica. [HIPPO P5 presets and research timings](HIPPO_P5_PRESETS.md#complete-md-research-benchmarks)
+The model was AMOEBA2018 with flexible water and mutual polarization. The PME of OpenMM 8.5.0 used a tolerance of 10⁻⁴. Its cutoff was 0.8 nm for 21,480 atoms and 0.9 nm for 171,840 atoms. ESP used the kernel `ESPKernel`, which selects its spreading window from the tolerance. It had a cutoff of 0.6 nm and a tolerance of 10⁻⁵ for both boxes. The relative RMS error of the multipole forces was below 10⁻⁴ for both methods on three configurations. The reference was PME in double precision with a cutoff of 1.2 nm and a tolerance of 10⁻⁷. Its induced dipoles were converged to 10⁻⁸ D. The user guide reports [other accuracy targets](INTEGRATED.md#amoeba-at-matched-force-accuracy). The [C⁵ ESP benchmarks](#amoeba-with-c5-esp) use smaller PME tolerances of 3 × 10⁻⁵ and 10⁻⁵.
+
+### Settings for HIPPO water
+
+The water molecules were rigid. The table compares the PME of this fork with the high-accuracy P5 preset of ESP. Both methods used a cutoff of 0.7 nm, a switching distance of 0.6 nm and a tolerance of 10⁻⁵. Both evaluated the damping functions in double precision. The largest relative RMS errors over five held-out configurations per box were below 10⁻⁴ for the forces and below 3 × 10⁻⁵ for the induced dipoles. The held-out configurations were not used to calibrate the preset.
+
+The PME of OpenMM 8.5.0 evaluates the HIPPO damping functions in single precision. With a tolerance of 10⁻⁵ its time per step was 3.123 and 21.180 ms on the H100 PCIe for the two boxes. On the RTX PRO 6000 Blackwell it was 1.526 and 17.019 ms. Its relative RMS force error was 8.7 × 10⁻⁴. The page on the HIPPO presets contains a [comparison with this version of PME](HIPPO_P5_PRESETS.md#c3-at-official-pme-accuracy). It also contains [H100 PCIe timings for a periodic replica with 1,374,720 atoms](HIPPO_P5_PRESETS.md#complete-md-research-benchmarks).
+
+The [source data](performance_measurements.json) contain the times of every block and the errors of every configuration.
+
+## Fixed-charge water on Blackwell
+
+These benchmarks were performed in November 2026 with earlier kernels. They measure single evaluations of `NonbondedForce` on the RTX PRO 6000 Blackwell. The user guide reports the corresponding H100 PCIe results for the [Coulomb interaction](INTEGRATED.md#fixed-charge-coulomb-on-h100-pcie) and for [Coulomb and dispersion](INTEGRATED.md#fixed-charge-coulomb-and-ljpme-on-h100-pcie).
+
+### Fixed-charge settings
+
+The following settings apply to all fixed-charge benchmarks unless a section states otherwise.
+
+- **System.** A TIP3P water box with 72,495 atoms and a cutoff of 0.9 nm.
+- **ESP.** P5 windows with a mesh of 70³ points for C² and 80³ points for C³. The Coulomb and the dispersion mesh have the same size.
+- **PME and LJPME.** The PME and LJPME solvers of this fork. LJPME used independent values of α and independent meshes for the Coulomb interaction and the dispersion.
+- **Timing.** Each time is the median of 12 interleaved rounds. In each round, 400 timed evaluations followed 60 warm-up evaluations. The direct-space and the reciprocal-space part were timed separately. The total time was measured with both parts active. It is shorter than the sum because the two parts can overlap on the GPU. All methods in a table row ran on the same GPU.
+- **Reference.** PME or LJPME in double precision with α = 5.6 nm⁻¹. The Coulomb mesh had 756³ points and the dispersion mesh had 378³ points.
+- **Force error.** The RMS over all configurations of the relative RMS force error of each configuration.
+- **Energy error.** The largest absolute potential-energy error over all configurations in kJ/mol per atom.
+- **Configurations.** The parameters of PME and LJPME were selected on 12 calibration configurations. The errors were verified on 8 confirmation configurations and 9 held-out configurations. The held-out configurations were not used for the selection.
+- **Selection of PME and LJPME parameters.** A parameter set was accepted if both calibration errors agreed with those of ESP within a factor of 1.05. The fastest accepted sets in short pilot runs were timed again in interleaved rounds. The selected set has the smallest geometric mean of the median time for forces and the median time for forces and energy.
+
+Two sections compare a previous and a revised version of the ESP pair kernel. The pair kernel evaluates the direct-space interaction of all atom pairs within the cutoff that are not excluded. Pairs of this type are called regular pairs below. FP32 denotes single-precision arithmetic. Compensated FP32 represents a value by the sum of two FP32 numbers.
+
+### Blackwell charge-only PME
+
+This benchmark contains only the Coulomb interaction. The LJ well depths of all particles and exceptions were zero. In total 108 PME parameter sets were tested for C² and 93 for C³. The six fastest accepted sets per profile were timed again in ten interleaved rounds. The selected parameters are α = 3.686514 nm⁻¹ with a mesh of 192³ points for C² and α = 3.6035 nm⁻¹ with 192³ points for C³.
+
+The following table compares PME with ESP. ESP used the revised pair kernel. The columns give the pair time and the direct-space, reciprocal-space and total times. The pair time is the GPU time of the kernel `computeNonbonded`. It was measured separately with NVIDIA Nsight Systems in six blocks of 120 calls.
+
+| Profile | Evaluation | PME, pair / direct / reciprocal / total (µs) | ESP, pair / direct / reciprocal / total (µs) | Speedup (total time) |
+|---|---|---:|---:|---:|
+| C² | Forces | 65.1 / 135.6 / 244.6 / 297.1 | 62.8 / 122.7 / 68.2 / 142.0 | 2.09× |
+| C² | Forces and energy | 103.2 / 187.1 / 292.3 / 362.0 | 104.6 / 178.1 / 88.4 / 197.7 | 1.83× |
+| C³ | Forces | 65.2 / 135.9 / 245.9 / 300.7 | 62.9 / 122.8 / 68.9 / 143.2 | 2.10× |
+| C³ | Forces and energy | 103.1 / 186.8 / 293.3 / 364.4 | 102.8 / 176.5 / 90.0 / 201.5 | 1.81× |
+
+The revised pair kernel reduced the direct-space time of ESP by 18–19% for C² and by 23–25% for C³. The kernel reuses the FP32 gradient of the interaction when the energy is requested. The Coulomb energy is obtained with one final multiply-add operation in energy units. An interaction mask then sets the contributions of excluded pairs and of pairs beyond the cutoff to zero. Excluded intramolecular pairs use compensated FP32 because their energy is a small difference between large contributions.
+
+The following table gives the force errors in units of 10⁻⁵ and the energy errors in units of 10⁻⁵ kJ/mol per atom.
+
+| Profile | Configurations | PME, force / energy | ESP with previous kernel, force / energy | ESP with revised kernel, force / energy |
+|---|---|---:|---:|---:|
+| C² | 12 calibration | 1.370 / 1.193 | 1.352 / 1.200 | 1.352 / 1.188 |
+| C² | 8 confirmation | 1.337 / 1.151 | 1.320 / 1.124 | 1.320 / 1.118 |
+| C² | 9 held out | 1.361 / 1.102 | 1.338 / 1.154 | 1.338 / 1.162 |
+| C³ | 12 calibration | 2.139 / 1.142 | 2.166 / 1.103 | 2.166 / 1.111 |
+| C³ | 8 confirmation | 2.115 / 1.067 | 2.146 / 1.010 | 2.146 / 1.002 |
+| C³ | 9 held out | 2.133 / 1.001 | 2.161 / 1.036 | 2.161 / 1.041 |
+
+On the nine held-out configurations, the ratios of the PME errors to the ESP errors with the revised kernel were 1.017 for the forces and 0.948 for the energy with C². With C³ they were 0.987 and 0.961.
+
+Additional tests used the charges of a solvated villin system. They also covered excluded pairs at zero and finite separation and regular pairs on both sides of the cutoff. The force between two sites was compared with a finite difference of the energy at cutoffs from 0.55 to 1.37 nm. In single and mixed precision, the largest difference was 2.64 × 10⁻⁵ of the peak force.
+
+The [source data](blackwell_coulomb_pair_measurements.json) contain the times of every round, all tested PME parameters and the errors of every configuration.
+
+### Blackwell LJPME pair profiles
+
+This benchmark contains the Coulomb interaction and the LJ interaction with long-range dispersion. It compares LJPME with the previous and the revised version of the ESP pair kernel. The LJPME parameters are those of the [measurements with an earlier build](#blackwell-timings-with-an-earlier-build).
+
+- **C².** LJPME used α = 3.84 nm⁻¹ with 144³ points for the Coulomb interaction and α = 3.8275 nm⁻¹ with 80³ points for the dispersion.
+- **C³.** LJPME used α = 3.78 nm⁻¹ with 128³ points for the Coulomb interaction and α = 3.7206 nm⁻¹ with 70³ points for the dispersion.
+
+The following table gives the direct-space, reciprocal-space and total times of the three methods.
+
+| Profile | Evaluation | LJPME, direct / reciprocal / total (ms) | ESP with previous kernel, direct / reciprocal / total (ms) | ESP with revised kernel, direct / reciprocal / total (ms) | Speedup with revised kernel (total time) |
+|---|---|---:|---:|---:|---:|
+| C² | Forces | 0.1423 / 0.2887 / 0.3545 | 0.1953 / 0.1079 / 0.2326 | 0.1333 / 0.1074 / 0.1720 | 2.06× |
+| C² | Forces and energy | 0.1910 / 0.3234 / 0.4368 | 0.2890 / 0.1288 / 0.3369 | 0.1843 / 0.1261 / 0.2371 | 1.84× |
+| C³ | Forces | 0.1393 / 0.2589 / 0.3263 | 0.2062 / 0.1137 / 0.2451 | 0.1359 / 0.1142 / 0.1781 | 1.83× |
+| C³ | Forces and energy | 0.1908 / 0.2904 / 0.4047 | 0.3206 / 0.1336 / 0.3654 | 0.1848 / 0.1336 / 0.2413 | 1.68× |
+
+The direct-space time of ESP with the revised kernel was shorter than that of LJPME in all 12 rounds for forces. For forces and energy it was shorter in 11 of 12 rounds. Both statements hold for C² and for C³.
+
+The GPU time of the pair kernel was measured with NVIDIA Nsight Systems on another GPU of the same model. The following table gives the medians of six blocks of 120 calls. It also gives the number of executed warp instructions, which was measured with NVIDIA Nsight Compute. The direct-space time in the preceding table includes the pair kernel, the exclusion corrections, buffer clearing and the neighbor list.
+
+| Profile | Evaluation | LJPME, pair (µs) | ESP with previous kernel, pair (µs) | ESP with revised kernel, pair (µs) | Warp instructions, LJPME / previous / revised (millions) |
+|---|---|---:|---:|---:|---:|
+| C² | Forces | 79.4 | 138.2 | 76.2 | 91.9 / 172.9 / 84.5 |
+| C² | Forces and energy | 109.7 | 222.5 | 112.5 | 110.6 / 290.2 / 125.6 |
+| C³ | Forces | 79.0 | 144.7 | 76.8 | 91.9 / 190.7 / 86.4 |
+| C³ | Forces and energy | 109.7 | 242.1 | 113.2 | 110.6 / 329.1 / 127.0 |
+
+The pair kernel evaluates the direct-space part of the Coulomb interaction (Coulomb split) and of the dispersion (dispersion split) together with the short-range LJ interaction. Four diagnostic variants per method were compiled to estimate the cost of each split. One variant contains neither split. The other three contain only the Coulomb split, only the dispersion split or both splits. All variants retain the pair traversal and the LJ interaction with its cutoff shift. The following table gives the time that each split adds to the kernel. Each value is the mean of the increase without the other split and the increase with it. Each profile was measured on one GPU in six interleaved blocks. The values are marginal costs because the two splits share work and instructions. The diagnostic variants were not used for the accuracy tests or for the wall times.
+
+| Profile | Evaluation | LJPME, Coulomb / dispersion (µs) | ESP with previous kernel, Coulomb / dispersion (µs) | ESP with revised kernel, Coulomb / dispersion (µs) |
+|---|---|---:|---:|---:|
+| C² | Forces | 9.1 / 8.6 | 43.0 / 28.5 | 8.3 / 6.5 |
+| C² | Forces and energy | 4.0 / 1.6 | 72.9 / 37.0 | 4.2 / 3.2 |
+| C³ | Forces | 10.0 / 7.5 | 52.4 / 33.8 | 11.1 / 5.7 |
+| C³ | Forces and energy | 5.8 / 2.9 | 99.7 / 46.9 | 5.6 / 2.8 |
+
+The previous kernel evaluated the gradient and the potential separately in compensated FP32. The Coulomb split caused most of the additional time, in particular when the energy was requested. The revised kernel evaluates a shorter FP32 polynomial for the gradient and reuses its higher-order terms for the energy. If only forces are requested, the interaction mask is applied to the result. If the energy is requested, the kernel skips excluded pairs and pairs beyond the cutoff. It also skips the dispersion split of pairs with a C₆ coefficient of zero. The separate exclusion kernel skips the dispersion of these pairs as well.
+
+When the energy was requested, the revised pair kernel took 2.8–3.5 µs longer than that of LJPME. Buffer clearing took 2.3–2.7 µs for ESP and 6.2–8.1 µs for LJPME. The bonded kernel contains the exclusion corrections. It took 7.9 µs for ESP and 4.5–4.6 µs for LJPME.
+
+The following table gives the force errors in units of 10⁻⁵ and the energy errors in units of 10⁻⁵ kJ/mol per atom.
+
+| Profile | Configurations | LJPME, force / energy | ESP with previous kernel, force / energy | ESP with revised kernel, force / energy |
+|---|---|---:|---:|---:|
+| C² | 12 calibration | 1.405 / 1.041 | 1.394 / 1.057 | 1.394 / 1.053 |
+| C² | 9 held out | 1.373 / 0.869 | 1.363 / 0.989 | 1.363 / 0.988 |
+| C³ | 12 calibration | 2.125 / 1.277 | 2.171 / 1.257 | 2.172 / 1.266 |
+| C³ | 9 held out | 2.109 / 1.273 | 2.155 / 1.221 | 2.155 / 1.230 |
+
+On the eight confirmation configurations, the revised kernel changed the energy error of ESP by +2.0% for C² and by −1.3% for C³ relative to the previous kernel. For C² on the nine held-out configurations, the energy error of LJPME was 12% smaller than that of ESP with the revised kernel.
+
+Additional tests covered isolated C₆ forces and energies, water with LJ sites on every atom, solvated villin and finite differences across the cutoff. They also included three simulations of 10 ps at constant volume and energy (NVE) per profile and kernel version. The energy and force of two sites were compared with the same ESP split in double precision at cutoffs of 0.55, 0.90, 1.37 and 2.0 nm. In single and mixed precision, the errors of the revised kernel were at most 6.9 × 10⁻⁷ of the peak energy and 1.04 × 10⁻⁶ of the peak force.
+
+For solvated villin with 8,867 atoms, the revised kernel reduced the direct-space time for forces from 0.0671 to 0.0487 ms with C². With C³ it was reduced from 0.0704 to 0.0493 ms. The total time for forces decreased by 2.4–2.7%. These values are medians of eight rounds.
+
+The [source data](blackwell_ljpme_pair_measurements.json) contain the times of every block, the kernel profiles, the errors of every configuration and the regression results.
+
+### Blackwell LJPME direct-space optimization
+
+This benchmark measures an optimization of the ESP pair kernel for the Coulomb interaction and dispersion that preceded the revised kernel. It compares C² and C³ ESP before and after the optimization in the same water box. Each ratio is the time before the optimization divided by the time after it. The optimized kernel evaluates the radial polynomials in compensated FP32. It skips excluded pairs and pairs beyond the cutoff. It also skips the dispersion split of pairs with a C₆ coefficient of zero.
+
+| ESP profile (mesh) | Direct-space time for forces, before → after (ms) | Ratio of direct-space times | Time per step, before → after (ms) | Ratio of times per step |
+|---|---:|---:|---:|---:|
+| C² (70³) | 1.1045 → 0.1954 | 5.65× | 1.2150 → 0.3094 | 3.93× |
+| C³ (80³) | 1.1861 → 0.2076 | 5.71× | 1.3002 → 0.3219 | 4.04× |
+
+The times are medians of six interleaved rounds. The direct-space time for forces was measured in blocks of 300 evaluations after 35 warm-up evaluations. The time per step was measured in blocks of 800 steps after 150 warm-up steps. These steps used constraints, a step size of 1 fs and a constant volume. The time per step includes changes of the reciprocal-space kernels in the same build. The [source data](performance_measurements.json) contain the times of every round.
+
+### Blackwell timings with an earlier build
+
+These measurements used an earlier build of the ESP kernels. They precede the revised pair kernels of the preceding sections. The candidate parameters of PME and LJPME were those of the H100 PCIe benchmarks in the user guide. The five fastest accepted sets per profile were timed again in eight interleaved rounds. For LJPME, the eight confirmation configurations were also checked during the selection.
+
+The following table gives the selected parameters. The error ratio is the error of PME or LJPME divided by the error of ESP. The errors of LJPME and of ESP with dispersion include both the Coulomb and the dispersion contribution.
+
+| Interaction and profile | ESP mesh | Coulomb α (nm⁻¹) / mesh of PME or LJPME | Dispersion α (nm⁻¹) / mesh of LJPME | Error ratio on calibration configurations, force / energy | Error ratio on held-out configurations, force / energy |
+|---|---:|---:|---:|---:|---:|
+| Coulomb C² | 70³ | 3.686514 / 192³ | — | 1.013 / 0.993 | 1.017 / 0.951 |
+| Coulomb C³ | 80³ | 3.6035 / 200³ | — | 0.986 / 1.006 | 0.986 / 0.947 |
+| Coulomb + LJ dispersion C² | 70³ | 3.84 / 144³ | 3.8275 / 80³ | 1.008 / 0.985 | 1.007 / 0.899 |
+| Coulomb + LJ dispersion C³ | 80³ | 3.78 / 128³ | 3.7206 / 70³ | 0.979 / 1.016 | 0.979 / 1.043 |
+
+For C² ESP with dispersion, the energy error of LJPME on the held-out configurations was about 10% smaller than that of ESP. The following table gives the direct-space, reciprocal-space and total times.
+
+| Interaction and profile | Evaluation | PME or LJPME, direct / reciprocal / total (ms) | ESP, direct / reciprocal / total (ms) |
+|---|---|---:|---:|
+| Coulomb C² | Forces | 0.1373 / 0.2426 / 0.2986 | 0.1589 / 0.0663 / 0.1753 |
+| Coulomb C² | Forces and energy | 0.1948 / 0.2874 / 0.3591 | 0.2274 / 0.0865 / 0.2656 |
+| Coulomb C³ | Forces | 0.1405 / 0.2924 / 0.3490 | 0.1629 / 0.0683 / 0.1850 |
+| Coulomb C³ | Forces and energy | 0.1949 / 0.3389 / 0.4168 | 0.2436 / 0.0883 / 0.2891 |
+| Coulomb + LJ dispersion C² | Forces | 0.1471 / 0.2879 / 0.3600 | 0.2085 / 0.1076 / 0.2366 |
+| Coulomb + LJ dispersion C² | Forces and energy | 0.1853 / 0.3211 / 0.4317 | 0.3059 / 0.1244 / 0.3386 |
+| Coulomb + LJ dispersion C³ | Forces | 0.1465 / 0.2588 / 0.3311 | 0.2201 / 0.1136 / 0.2525 |
+| Coulomb + LJ dispersion C³ | Forces and energy | 0.1839 / 0.2888 / 0.4002 | 0.3314 / 0.1338 / 0.3699 |
+
+In all eight comparisons, ESP required less time in reciprocal space and more time in direct space. The smallest speedup in total time was 1.08× for forces and energy with LJPME and C³. The [source data](performance_measurements.json) contain the times of every round and the errors of every configuration.

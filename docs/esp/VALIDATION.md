@@ -39,6 +39,16 @@ These checks were made on 23 December 2026 with the changes that resulted from t
 - `TestCudaHippoEspDispersion` compares the 1/r⁶ mesh with dispersion PME and with direct lattice sums.
 - The [C³ presets](HIPPO_P5_PRESETS.md) and the [explicit C³ coefficients](HIPPO_C3_S6.md) have their own accuracy checks.
 
+## HIPPO C5 ESP
+
+`HippoNonbondedForce.ESPC5Kernel` uses the splitting functions and the windows of the C⁵ results in the [paper on polarizable force fields](../../README.md#citation). These checks were made on 23 December 2026.
+
+- `tools/esp/test_hippo_c5_coefficients.py` compares these functions with the coefficient files of the paper. It also checks the self energies, the scaling with the cutoff, the smoothness of the windows and the automatic meshes.
+- For five configurations of 21,480 atoms, the largest relative RMS errors of the forces and the induced dipoles are 7.38 × 10⁻⁵ and 1.37 × 10⁻⁵ in mixed precision. These errors are the same on an H100 PCIe, an RTX PRO 6000 Blackwell and an L40S. The [builds of the paper](../../esp-pol-c5/patches/timed-build/README.md) gave 7.33 × 10⁻⁵ and 1.36 × 10⁻⁵.
+- `TestCudaHippoNonbondedForce` compares the forces and the induced dipoles with PME. The cases cover cutoffs of 0.6 and 0.9 nm, rectangular and triclinic cells and automatic and explicit meshes. The program also checks changes of the parameters and of the box, `DeterministicForces` and the rejection of unsupported settings.
+- `TestCudaHippoEspDispersion` compares the dispersion with PME and with direct lattice sums.
+- Both programs passed in single, mixed and double precision.
+
 ## Integration build of 4 November 2026
 
 The supporting information of the paper refers to this earlier build, which used a tapered window for HIPPO. The [validation record](validation.json) has its test results, timing samples, force errors and file hashes. [Provenance](provenance.json) gives the two source commits.

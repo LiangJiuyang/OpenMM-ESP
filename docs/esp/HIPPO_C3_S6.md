@@ -1,6 +1,6 @@
 # Explicit HIPPO Coulomb C3 / inverse-sixth C3 configuration
 
-This opt-in configuration loads the selected Coulomb P7 and dispersion P5 coefficients on two 42³ meshes. It requires periodic ESP on one CUDA device, mixed precision, a 0.7 nm cutoff and Ewald error tolerance 1e-5. Without it, HIPPO ESP uses its plain window.
+This opt-in configuration loads the selected Coulomb P7 and dispersion P5 coefficients on two 42³ meshes. It requires periodic ESP on one CUDA device, mixed precision, a 0.7 nm cutoff and Ewald error tolerance 1e-5. Without it, `ESPKernel` uses its plain window for HIPPO. `ESPC5Kernel` has built-in C5 functions and ignores the five environment controls below.
 
 ## Configuration before creating a Context
 
