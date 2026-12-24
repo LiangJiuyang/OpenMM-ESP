@@ -310,10 +310,10 @@ At 171,840 atoms on Blackwell, AMOEBA went from 17.98 to 10.99 ms/step. [Step ti
 
 `app.create_hippo_esp_context(system, integrator)` defaults to `accuracy="pme"` for periodic HIPPO on one mixed-precision CUDA device. It selects separate width-five Coulomb and dispersion meshes from the box, cutoff and tolerance. Each axis is rounded up for the FFT after selection. Pass `accuracy="high"` for the finer C3 profile. On Blackwell, C3 had lower maximum force, induced-dipole and potential-energy errors than official OpenMM 8.5.0 CUDA mixed PME over ten held-out configurations at 21,480 atoms and five at 171,840 atoms. [Automatic meshes and accuracy on rectangular, triclinic and ethene-water systems](HIPPO_P5_PRESETS.md#automatic-mesh-validation)
 
-| Water atoms | H100 PCIe, official PME → ESP (ms/step) | RTX PRO 6000 Blackwell, official PME → ESP (ms/step) |
-|---|---:|---:|
-| 21,480 | 2.385 → 0.876 (2.7×) | 1.089 → 0.568 (1.9×) |
-| 171,840 | 10.563 → 4.538 (2.3×) | 5.397 → 2.490 (2.2×) |
+| Water atoms | H100 PCIe, official PME → ESP (ms/step) | RTX PRO 6000 Blackwell, official PME → ESP (ms/step) | L40S, official PME → ESP (ms/step) |
+|---|---:|---:|---:|
+| 21,480 | 2.385 → 0.876 (2.7×) | 1.089 → 0.568 (1.9×) | 1.411 → 0.586 (2.4×) |
+| 171,840 | 10.563 → 4.538 (2.3×) | 5.397 → 2.490 (2.2×) | 7.095 → 3.251 (2.2×) |
 
 Times are means over five runs of complete 1 fs MD steps at a 0.7 nm cutoff, measured on 2026-12-23 with the present kernels. Both methods kept the relative RMS force error below 1e-3. ESP used a tolerance of 1e-5 and the PME of the official OpenMM 8.5.0 release used 2e-4. [All runs, errors and the PME of this build](PERFORMANCE_BENCHMARKS.md#hippo-at-equal-accuracy) · [Meshes, energy drift and earlier timings](HIPPO_P5_PRESETS.md#c3-at-official-pme-accuracy)
 

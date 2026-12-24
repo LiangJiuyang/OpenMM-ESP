@@ -17,7 +17,7 @@
 
 OpenMM-ESP is a fork of OpenMM 8.5 with CUDA solvers for periodic **AMOEBA**, **HIPPO** and **fixed-charge** systems. ESP stands for Ewald summation with prolates. It uses prolate spheroidal wave functions to split long-range interactions between real space and a Fourier mesh. At the same cutoff and accuracy its electrostatic mesh is much coarser than that of particle mesh Ewald (PME). For 171,840 atoms of AMOEBA water at a cutoff of 0.7&nbsp;nm it uses 160³ mesh points instead of 288³.
 
-- **Fast at equal or better accuracy.** A full MD step is 3.3–5.3× faster for AMOEBA and 1.9–2.7× faster for HIPPO than with the PME of OpenMM 8.5.0. The HIPPO forces are also more accurate.
+- **Fast at equal or better accuracy.** A full MD step is 3.3–7.2× faster for AMOEBA and 1.9–2.7× faster for HIPPO than with the PME of OpenMM 8.5.0. The HIPPO forces are also more accurate.
 - **Millions of atoms on one GPU.** We ran AMOEBA water with 11&nbsp;million atoms on a single H100&nbsp;PCIe.
 - **Beyond point charges.** ESP handles permanent multipoles, induced dipoles and the r⁻⁶ dispersion of HIPPO and LJPME. It supports triclinic cells.
 - **Easy to select.** ESP is an option of the standard OpenMM forces. PME remains the default.
@@ -40,16 +40,20 @@ The electrostatic cutoff is 0.7&nbsp;nm, the default Ewald cutoff of Tinker. ESP
     <tr><th align="right">PME<br>OpenMM<br>8.5.0</th><th align="right">PME<br>this<br>fork</th><th align="right">ESP<br>this<br>fork</th><th align="right">PME<br>OpenMM<br>8.5.0</th><th align="right">PME<br>this<br>fork</th></tr>
   </thead>
   <tbody>
-    <tr><td rowspan="4">AMOEBA</td><td rowspan="2">Solvated&nbsp;protein<br>34,255&nbsp;atoms</td><td>RTX&nbsp;PRO&nbsp;6000</td><td align="right">7.02</td><td align="right">5.43</td><td align="right">1.98</td><td align="right"><b>3.5×</b></td><td align="right">2.7×</td></tr>
+    <tr><td rowspan="6">AMOEBA</td><td rowspan="3">Solvated&nbsp;protein<br>34,255&nbsp;atoms</td><td>RTX&nbsp;PRO&nbsp;6000</td><td align="right">7.02</td><td align="right">5.43</td><td align="right">1.98</td><td align="right"><b>3.5×</b></td><td align="right">2.7×</td></tr>
     <tr><td>H100&nbsp;PCIe</td><td align="right">13.80</td><td align="right">10.75</td><td align="right">3.80</td><td align="right"><b>3.6×</b></td><td align="right">2.8×</td></tr>
-    <tr><td rowspan="2">Water<br>171,840&nbsp;atoms</td><td>RTX&nbsp;PRO&nbsp;6000</td><td align="right">52.12</td><td align="right">44.84</td><td align="right">9.83</td><td align="right"><b>5.3×</b></td><td align="right">4.6×</td></tr>
+    <tr><td>L40S</td><td align="right">9.90</td><td align="right">8.07</td><td align="right">2.54</td><td align="right"><b>3.9×</b></td><td align="right">3.2×</td></tr>
+    <tr><td rowspan="3">Water<br>171,840&nbsp;atoms</td><td>RTX&nbsp;PRO&nbsp;6000</td><td align="right">52.12</td><td align="right">44.84</td><td align="right">9.83</td><td align="right"><b>5.3×</b></td><td align="right">4.6×</td></tr>
     <tr><td>H100&nbsp;PCIe</td><td align="right">57.92</td><td align="right">47.33</td><td align="right">17.36</td><td align="right"><b>3.3×</b></td><td align="right">2.7×</td></tr>
+    <tr><td>L40S</td><td align="right">109.36</td><td align="right">101.93</td><td align="right">15.18</td><td align="right"><b>7.2×</b></td><td align="right">6.7×</td></tr>
   </tbody>
   <tbody>
-    <tr><td rowspan="4">HIPPO</td><td rowspan="2">Water<br>21,480&nbsp;atoms</td><td>RTX&nbsp;PRO&nbsp;6000</td><td align="right">1.09</td><td align="right">0.69</td><td align="right">0.57</td><td align="right"><b>1.9×</b></td><td align="right">1.2×</td></tr>
+    <tr><td rowspan="6">HIPPO</td><td rowspan="3">Water<br>21,480&nbsp;atoms</td><td>RTX&nbsp;PRO&nbsp;6000</td><td align="right">1.09</td><td align="right">0.69</td><td align="right">0.57</td><td align="right"><b>1.9×</b></td><td align="right">1.2×</td></tr>
     <tr><td>H100&nbsp;PCIe</td><td align="right">2.39</td><td align="right">1.14</td><td align="right">0.88</td><td align="right"><b>2.7×</b></td><td align="right">1.3×</td></tr>
-    <tr><td rowspan="2">Water<br>171,840&nbsp;atoms</td><td>RTX&nbsp;PRO&nbsp;6000</td><td align="right">5.40</td><td align="right">3.78</td><td align="right">2.49</td><td align="right"><b>2.2×</b></td><td align="right">1.5×</td></tr>
+    <tr><td>L40S</td><td align="right">1.41</td><td align="right">0.85</td><td align="right">0.59</td><td align="right"><b>2.4×</b></td><td align="right">1.5×</td></tr>
+    <tr><td rowspan="3">Water<br>171,840&nbsp;atoms</td><td>RTX&nbsp;PRO&nbsp;6000</td><td align="right">5.40</td><td align="right">3.78</td><td align="right">2.49</td><td align="right"><b>2.2×</b></td><td align="right">1.5×</td></tr>
     <tr><td>H100&nbsp;PCIe</td><td align="right">10.56</td><td align="right">6.42</td><td align="right">4.54</td><td align="right"><b>2.3×</b></td><td align="right">1.4×</td></tr>
+    <tr><td>L40S</td><td align="right">7.09</td><td align="right">5.23</td><td align="right">3.25</td><td align="right"><b>2.2×</b></td><td align="right">1.6×</td></tr>
   </tbody>
 </table>
 
@@ -78,7 +82,7 @@ The relative force error is about 4&nbsp;×&nbsp;10⁻⁵ for AMOEBA. For HIPPO 
 
 Both errors are relative RMS errors of the whole system against converged PME in double precision. The dipole error is that of the induced dipoles. For AMOEBA the force error is that of the multipole forces. Ranges span the two systems of each force field.
 
-- **Tolerance of PME.** AMOEBA used the largest tested tolerance that keeps both errors below 5&nbsp;×&nbsp;10⁻⁵. HIPPO in this fork used the fastest tested tolerance with a force error not above that of ESP. HIPPO in OpenMM 8.5.0 used the largest tested tolerance with a force error below 10⁻³.
+- **Tolerance of PME.** AMOEBA used the largest tested tolerance that keeps both errors below 5&nbsp;×&nbsp;10⁻⁵. HIPPO in this fork used the fastest tested tolerance with a force error not above that of ESP. HIPPO in OpenMM 8.5.0 used the largest tested tolerance with a force error below 10⁻³. The L40S used the tolerances found on the other two GPUs. The errors measured there agree with the table.
 - **Parameters.** OpenMM selected the PME parameters and the ESP meshes.
 - **Kernels.** The PME of this fork shares the near-field kernels of ESP with one exception. On the RTX PRO 6000 the default HIPPO preset has its own kernel for the field of the induced dipoles. ESP also has its own kernels for spreading, interpolation and FFT. The PME of this fork ran HIPPO with `HippoDamping=Standard`.
 - **Versions.** OpenMM 8.6.1 has the same AMOEBA and HIPPO kernels as 8.5.0.
@@ -87,7 +91,7 @@ Both errors are relative RMS errors of the whole system against converged PME in
 
 The benchmark page lists the individual runs. It also has [AMOEBA at longer cutoffs](docs/esp/PERFORMANCE_BENCHMARKS.md#amoeba-with-c5-esp) and [HIPPO at higher accuracy](docs/esp/PERFORMANCE_BENCHMARKS.md#hippo-at-equal-accuracy).
 
-### Equal tolerance: millions of atoms and the L40S
+### Equal tolerance: millions of atoms
 
 Each row compares PME and C⁵ ESP in the same build of this fork with the same Ewald error tolerance of 10⁻⁵. In these runs the forces of PME are more accurate than those of ESP.
 
@@ -101,13 +105,9 @@ Each row compares PME and C⁵ ESP in the same build of this fork with the same 
     <tr><td>Water,&nbsp;10,997,760&nbsp;atoms</td><td align="right">0.9&nbsp;nm</td><td align="right">4,265.5</td><td align="right">1,324.9</td><td align="right"><b>3.2×</b></td></tr>
     <tr><td>HIPPO</td><td>Water,&nbsp;1,374,720&nbsp;atoms</td><td align="right">0.7&nbsp;nm</td><td align="right">154.2</td><td align="right">55.2</td><td align="right"><b>2.8×</b></td></tr>
   </tbody>
-  <tbody>
-    <tr><td rowspan="2">L40S</td><td rowspan="2">AMOEBA</td><td>Solvated&nbsp;protein,&nbsp;34,255&nbsp;atoms</td><td align="right">0.7&nbsp;nm</td><td align="right">25.59</td><td align="right">2.59</td><td align="right"><b>9.9×</b></td></tr>
-    <tr><td>Water,&nbsp;171,840&nbsp;atoms</td><td align="right">0.9&nbsp;nm</td><td align="right">179.28</td><td align="right">12.87</td><td align="right"><b>13.9×</b></td></tr>
-  </tbody>
 </table>
 
-The boxes with millions of atoms were timed for the paper on polarizable models. These runs used a development version of this fork that also has C⁵ ESP for HIPPO ([settings and meshes](esp-pol-c5/patches/timed-build/README.md)). Their ESP meshes were set by hand for errors below 10⁻⁴ in the electrostatic forces and the induced dipoles. For HIPPO they are finer than those of the default preset. The benchmark page has [more AMOEBA timings on the L40S](docs/esp/PERFORMANCE_BENCHMARKS.md#amoeba-with-c5-esp) with other cutoffs.
+These boxes were timed for the paper on polarizable models. The runs used a development version of this fork that also has C⁵ ESP for HIPPO ([settings and meshes](esp-pol-c5/patches/timed-build/README.md)). Their ESP meshes were set by hand for errors below 10⁻⁴ in the electrostatic forces and the induced dipoles. For HIPPO they are finer than those of the default preset. The benchmark page has [AMOEBA timings at the tolerance of 10⁻⁵](docs/esp/PERFORMANCE_BENCHMARKS.md#amoeba-with-c5-esp) for the smaller systems on all three GPUs.
 
 ## Quick start
 

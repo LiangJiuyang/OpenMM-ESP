@@ -235,6 +235,14 @@
   {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "system": "protein_1EZG", "method": "PME", "cutoff_nm": 0.7, "mesh": [224, 224, 224], "timed_steps": 5000, "warmup_steps": 1000, "runs": [12.03, 11.897]},
   {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "system": "water", "method": "PME", "cutoff_nm": 0.7, "mesh": [378, 378, 378], "timed_steps": 1000, "warmup_steps": 300, "runs": [93.703, 93.7]}
  ],
+ "equal_accuracy_relative_rms_error_on_l40s": [
+  {"gpu": "NVIDIA L40S", "system": "protein_1EZG", "build": "official OpenMM 8.5.0", "method": "PME", "ewald_error_tolerance": 3e-05, "cutoff_nm": 0.7, "mesh": 175, "multipole_force": 3.85e-05, "induced_dipole": 4.97e-05},
+  {"gpu": "NVIDIA L40S", "system": "protein_1EZG", "build": "this build", "method": "PME", "ewald_error_tolerance": 3e-05, "cutoff_nm": 0.7, "mesh": 175, "multipole_force": 3.85e-05, "induced_dipole": 4.97e-05},
+  {"gpu": "NVIDIA L40S", "system": "protein_1EZG", "build": "this build", "method": "ESP", "ewald_error_tolerance": 1e-05, "cutoff_nm": 0.7, "mesh": 96, "multipole_force": 3.82e-05, "induced_dipole": 4.2e-05},
+  {"gpu": "NVIDIA L40S", "system": "water", "build": "official OpenMM 8.5.0", "method": "PME", "ewald_error_tolerance": 3e-05, "cutoff_nm": 0.7, "mesh": 288, "multipole_force": 4.12e-05, "induced_dipole": 4.91e-05},
+  {"gpu": "NVIDIA L40S", "system": "water", "build": "this build", "method": "PME", "ewald_error_tolerance": 3e-05, "cutoff_nm": 0.7, "mesh": 288, "multipole_force": 4.12e-05, "induced_dipole": 4.91e-05},
+  {"gpu": "NVIDIA L40S", "system": "water", "build": "this build", "method": "ESP", "ewald_error_tolerance": 1e-05, "cutoff_nm": 0.7, "mesh": 160, "multipole_force": 4.28e-05, "induced_dipole": 4.15e-05}
+ ],
  "equal_accuracy_ms_per_step": [
   {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "system": "protein_1EZG", "build": "official OpenMM 8.5.0", "method": "PME", "cutoff_nm": 0.7, "ewald_error_tolerance": 3e-05, "mesh": [175, 175, 175], "timed_steps": 5000, "warmup_steps": 1000, "runs": [7.075, 6.988, 7.083, 7.021, 6.953]},
   {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "system": "protein_1EZG", "build": "this build", "method": "PME", "cutoff_nm": 0.7, "ewald_error_tolerance": 3e-05, "mesh": [175, 175, 175], "timed_steps": 5000, "warmup_steps": 1000, "runs": [5.439, 5.462, 5.471, 5.433, 5.338]},
@@ -247,7 +255,13 @@
   {"gpu": "NVIDIA H100 PCIe", "system": "protein_1EZG", "build": "this build", "method": "ESP", "cutoff_nm": 0.7, "ewald_error_tolerance": 1e-05, "mesh": [96, 96, 96], "timed_steps": 5000, "warmup_steps": 1000, "runs": [3.871, 3.772, 3.781, 3.784, 3.81]},
   {"gpu": "NVIDIA H100 PCIe", "system": "water", "build": "official OpenMM 8.5.0", "method": "PME", "cutoff_nm": 0.7, "ewald_error_tolerance": 3e-05, "mesh": [288, 288, 288], "timed_steps": 1000, "warmup_steps": 300, "runs": [57.953, 57.904, 57.961, 57.997, 57.801]},
   {"gpu": "NVIDIA H100 PCIe", "system": "water", "build": "this build", "method": "PME", "cutoff_nm": 0.7, "ewald_error_tolerance": 3e-05, "mesh": [288, 288, 288], "timed_steps": 1000, "warmup_steps": 300, "runs": [47.365, 47.27, 47.372, 47.279, 47.377]},
-  {"gpu": "NVIDIA H100 PCIe", "system": "water", "build": "this build", "method": "ESP", "cutoff_nm": 0.7, "ewald_error_tolerance": 1e-05, "mesh": [160, 160, 160], "timed_steps": 1000, "warmup_steps": 300, "runs": [17.347, 17.347, 17.302, 17.439, 17.358]}
+  {"gpu": "NVIDIA H100 PCIe", "system": "water", "build": "this build", "method": "ESP", "cutoff_nm": 0.7, "ewald_error_tolerance": 1e-05, "mesh": [160, 160, 160], "timed_steps": 1000, "warmup_steps": 300, "runs": [17.347, 17.347, 17.302, 17.439, 17.358]},
+  {"gpu": "NVIDIA L40S", "system": "protein_1EZG", "build": "official OpenMM 8.5.0", "method": "PME", "cutoff_nm": 0.7, "ewald_error_tolerance": 3e-05, "mesh": [175, 175, 175], "timed_steps": 5000, "warmup_steps": 1000, "runs": [9.767, 9.909, 9.889, 9.907, 10.05]},
+  {"gpu": "NVIDIA L40S", "system": "protein_1EZG", "build": "this build", "method": "PME", "cutoff_nm": 0.7, "ewald_error_tolerance": 3e-05, "mesh": [175, 175, 175], "timed_steps": 5000, "warmup_steps": 1000, "runs": [8.036, 8.047, 8.046, 8.108, 8.13]},
+  {"gpu": "NVIDIA L40S", "system": "protein_1EZG", "build": "this build", "method": "ESP", "cutoff_nm": 0.7, "ewald_error_tolerance": 1e-05, "mesh": [96, 96, 96], "timed_steps": 5000, "warmup_steps": 1000, "runs": [2.538, 2.519, 2.54, 2.575, 2.549]},
+  {"gpu": "NVIDIA L40S", "system": "water", "build": "official OpenMM 8.5.0", "method": "PME", "cutoff_nm": 0.7, "ewald_error_tolerance": 3e-05, "mesh": [288, 288, 288], "timed_steps": 1000, "warmup_steps": 300, "runs": [109.32, 109.362, 109.398, 109.362, 109.365]},
+  {"gpu": "NVIDIA L40S", "system": "water", "build": "this build", "method": "PME", "cutoff_nm": 0.7, "ewald_error_tolerance": 3e-05, "mesh": [288, 288, 288], "timed_steps": 1000, "warmup_steps": 300, "runs": [101.91, 101.926, 101.941, 101.945, 101.94]},
+  {"gpu": "NVIDIA L40S", "system": "water", "build": "this build", "method": "ESP", "cutoff_nm": 0.7, "ewald_error_tolerance": 1e-05, "mesh": [160, 160, 160], "timed_steps": 1000, "warmup_steps": 300, "runs": [15.144, 15.183, 15.196, 15.184, 15.181]}
  ],
  "tolerance_scan_ms_per_step": [
   {"gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "system": "protein_1EZG", "build": "this build", "method": "PME", "cutoff_nm": 0.7, "ewald_error_tolerance": 1e-05, "mesh": [224, 224, 224], "timed_steps": 3000, "warmup_steps": 600, "runs": [10.043]},
