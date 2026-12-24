@@ -68,7 +68,7 @@ force.setEwaldErrorTolerance(1e-5)  # the HIPPO force of the system
 context = create_hippo_esp_context(system, integrator, properties={"DeviceIndex": "0"})
 ```
 
-By default the function selects the meshes from the box, the cutoff and the tolerance. The argument `accuracy="high"` selects finer meshes. At a cutoff of 0.7 nm and a tolerance of 10⁻⁵, the relative force error of two water boxes was 3.7 × 10⁻⁴ with the default and below 10⁻⁴ with `accuracy="high"`. The [preset guide](../docs/esp/HIPPO_P5_PRESETS.md) lists the parameters, the errors and the named presets. C⁵ ESP has a smaller force error than the default preset and requires more time per step.
+By default the function selects the meshes from the box, the cutoff and the tolerance. The argument `accuracy="high"` selects finer meshes. At a cutoff of 0.7 nm and a tolerance of 10⁻⁵, the relative force error of two water boxes was 3.7 × 10⁻⁴ with the default and below 10⁻⁴ with `accuracy="high"`. The [preset guide](../docs/esp/HIPPO_P5_PRESETS.md) lists the parameters, the errors and the named presets. With automatic meshes, C⁵ ESP has a smaller force error than the default preset and requires more time per step.
 
 ## Settings
 
@@ -82,7 +82,7 @@ By default the function selects the meshes from the box, the cutoff and the tole
 
 ## Performance
 
-The table gives the time per complete MD step in mixed precision. For AMOEBA the force error of C⁵ ESP equals that of PME. The force errors of `ESPKernel` for AMOEBA and of ESP for HIPPO are smaller than those of PME. The systems, the settings and the errors are the ones of the [integrated build](https://github.com/LiangJiuyang/OpenMM-ESP/tree/main#equal-accuracy). The electrostatic cutoff is 0.7 nm. PME uses a tolerance of 3 × 10⁻⁵ for AMOEBA and 2 × 10⁻⁴ for HIPPO. ESP uses a tolerance of 10⁻⁵. For AMOEBA the relative force error is about 4 × 10⁻⁵ with PME and C⁵ ESP. With `ESPKernel` it is 2.5–2.6 × 10⁻⁵. The HIPPO runs with C³ ESP used the default preset. For HIPPO the relative force error is 9.8 × 10⁻⁴ with PME, 3.7 × 10⁻⁴ with C³ ESP and 7.5 × 10⁻⁵ with C⁵ ESP.
+The table gives the time per complete MD step in mixed precision. For AMOEBA the force error of C⁵ ESP equals that of PME. The force errors of `ESPKernel` for AMOEBA and of ESP for HIPPO are smaller than those of PME. The systems, the settings and the errors are the ones of the [integrated build](https://github.com/LiangJiuyang/OpenMM-ESP/tree/main#equal-accuracy). The electrostatic cutoff is 0.7 nm except for ESP with HIPPO. These runs used a cutoff of 0.55 nm. PME uses a tolerance of 3 × 10⁻⁵ for AMOEBA and 2 × 10⁻⁴ for HIPPO. ESP uses a tolerance of 10⁻⁵. For AMOEBA the relative force error is about 4 × 10⁻⁵ with PME and C⁵ ESP. With `ESPKernel` it is 2.5–2.6 × 10⁻⁵. The HIPPO runs with C³ ESP used the default preset. For HIPPO the relative force error is 9.8 × 10⁻⁴ with PME, 7.2 × 10⁻⁴ with C³ ESP and 8.7 × 10⁻⁴ with C⁵ ESP.
 
 | Force field | System | GPU | PME, OpenMM 8.5.0 (ms) | ESP, plugin (ms) | Speedup |
 |---|---|---|---:|---:|---:|
@@ -98,22 +98,58 @@ The table gives the time per complete MD step in mixed precision. For AMOEBA the
 | AMOEBA, `ESPKernel` | Water, 171,840 atoms | RTX PRO 6000 | 52.88 | 6.76 | 7.8× |
 | AMOEBA, `ESPKernel` | Water, 171,840 atoms | H100 PCIe | 58.63 | 12.95 | 4.5× |
 | AMOEBA, `ESPKernel` | Water, 171,840 atoms | L40S | 110.36 | 9.25 | 11.9× |
-| HIPPO, C³ ESP | Water, 21,480 atoms | RTX PRO 6000 | 1.07 | 0.56 | 1.9× |
-| HIPPO, C³ ESP | Water, 21,480 atoms | H100 PCIe | 2.39 | 0.87 | 2.7× |
-| HIPPO, C³ ESP | Water, 21,480 atoms | L40S | 1.41 | 0.59 | 2.4× |
-| HIPPO, C³ ESP | Water, 171,840 atoms | RTX PRO 6000 | 5.42 | 2.53 | 2.1× |
-| HIPPO, C³ ESP | Water, 171,840 atoms | H100 PCIe | 10.55 | 4.65 | 2.3× |
-| HIPPO, C³ ESP | Water, 171,840 atoms | L40S | 7.18 | 3.34 | 2.2× |
-| HIPPO, C⁵ ESP | Water, 21,480 atoms | RTX PRO 6000 | 1.07 | 0.65 | 1.6× |
-| HIPPO, C⁵ ESP | Water, 21,480 atoms | H100 PCIe | 2.39 | 1.11 | 2.2× |
-| HIPPO, C⁵ ESP | Water, 21,480 atoms | L40S | 1.41 | 0.74 | 1.9× |
-| HIPPO, C⁵ ESP | Water, 171,840 atoms | RTX PRO 6000 | 5.42 | 3.45 | 1.6× |
-| HIPPO, C⁵ ESP | Water, 171,840 atoms | H100 PCIe | 10.55 | 6.34 | 1.7× |
-| HIPPO, C⁵ ESP | Water, 171,840 atoms | L40S | 7.18 | 4.46 | 1.6× |
+| HIPPO, C³ ESP | Water, 21,480 atoms | RTX PRO 6000 | 1.07 | 0.48 | 2.2× |
+| HIPPO, C³ ESP | Water, 21,480 atoms | H100 PCIe | 2.39 | 0.75 | 3.2× |
+| HIPPO, C³ ESP | Water, 21,480 atoms | L40S | 1.41 | 0.53 | 2.7× |
+| HIPPO, C³ ESP | Water, 171,840 atoms | RTX PRO 6000 | 5.42 | 2.13 | 2.5× |
+| HIPPO, C³ ESP | Water, 171,840 atoms | H100 PCIe | 10.55 | 3.64 | 2.9× |
+| HIPPO, C³ ESP | Water, 171,840 atoms | L40S | 7.18 | 2.79 | 2.6× |
+| HIPPO, C⁵ ESP | Water, 21,480 atoms | RTX PRO 6000 | 1.07 | 0.48 | 2.2× |
+| HIPPO, C⁵ ESP | Water, 21,480 atoms | H100 PCIe | 2.39 | 0.79 | 3.0× |
+| HIPPO, C⁵ ESP | Water, 21,480 atoms | L40S | 1.41 | 0.54 | 2.6× |
+| HIPPO, C⁵ ESP | Water, 171,840 atoms | RTX PRO 6000 | 5.42 | 2.24 | 2.4× |
+| HIPPO, C⁵ ESP | Water, 171,840 atoms | H100 PCIe | 10.55 | 4.01 | 2.6× |
+| HIPPO, C⁵ ESP | Water, 171,840 atoms | L40S | 7.18 | 2.89 | 2.5× |
 
 The PME times are means of three runs. The ESP times are means of four runs. RTX PRO 6000 denotes the RTX PRO 6000 Blackwell Server Edition. The step is 1 fs for water. For the protein it is the 2 fs outer step of a multiple time step integrator.
 
-For HIPPO the force error of C⁵ ESP is one thirteenth of that of the PME of OpenMM 8.5.0. In mixed precision, this PME evaluates the HIPPO damping functions in single precision. The resulting rounding errors keep its force error above 8.5 × 10⁻⁴ at every tested tolerance.
+For HIPPO, ESP used a cutoff of 0.55 nm, a switching distance of 0.45 nm and explicit meshes:
+
+| Kernel | Atoms | Coulomb mesh | Dispersion mesh |
+|---|---:|---:|---:|
+| C³ ESP | 21,480 | 56³ | 45³ |
+| C³ ESP | 171,840 | 112³ | 90³ |
+| C⁵ ESP | 21,480 | 70³ | 48³ |
+| C⁵ ESP | 171,840 | 140³ | 96³ |
+
+The following code selects the settings of C³ ESP for 171,840 atoms:
+
+```python
+from openmmesp import create_hippo_esp_context, replace_forces
+
+force, = replace_forces(system, tolerance=1e-5)  # the HIPPO force
+force.setCutoffDistance(0.55)
+force.setSwitchingDistance(0.45)
+force.setESPParameters(5, 112, 112, 112)
+force.setDispersionESPParameters(90, 90, 90)
+context = create_hippo_esp_context(system, integrator)
+```
+
+For C⁵ ESP, the last three lines are replaced by the following code:
+
+```python
+import openmm
+
+force.setReciprocalSpaceKernelType(force.ESPC5Kernel)
+force.setESPParameters(5, 140, 140, 140)
+force.setDispersionESPParameters(96, 96, 96)
+context = openmm.Context(
+    system, integrator, openmm.Platform.getPlatformByName("CUDA"),
+    {"Precision": "mixed"},
+)
+```
+
+Water boxes of other sizes require the same mesh spacing. The [benchmark page of the integrated build](https://github.com/LiangJiuyang/OpenMM-ESP/blob/main/docs/esp/PERFORMANCE_BENCHMARKS.md#hippo-at-a-cutoff-of-055-nm) gives the spacing and all errors.
 
 On average, an MD step with the plugin takes 1% longer than with the integrated build on the same GPU. The neighbor list of official OpenMM does not record which atom pairs are inside the cutoff. The kernels of the plugin determine these pairs.
 
@@ -139,7 +175,7 @@ The table gives the largest relative differences on the three GPUs. A relative d
 
 The dimers give the same numbers as the integrated build. In the water boxes the differences are rounding errors. They are as large as the differences between two GPUs. In single precision the damping functions of HIPPO are evaluated in single precision, which determines the error in the last row. Official OpenMM also evaluates them in single precision in the mixed precision mode. The forces of the HIPPO dimer with the PME of official OpenMM in mixed precision differ by 1.8e-3 from those in double precision.
 
-The forces of the timed systems were also compared with those of the integrated build. They differ by at most 4 × 10⁻⁷ except for the default HIPPO preset with 171,840 atoms, where the difference is 8 × 10⁻⁷. The neighbor list of official OpenMM 8.5.0 has a rounding error that increases with the size of the box. In this box it omits a few atom pairs whose distance is less than 3 × 10⁻⁵ nm below the cutoff. The PME of official OpenMM uses the same neighbor list.
+The forces of the timed systems were also compared with those of the integrated build. They differ by at most 4 × 10⁻⁷ except for C³ ESP for HIPPO with 171,840 atoms, where the difference is 1.6 × 10⁻⁶. The neighbor list of official OpenMM 8.5.0 has a rounding error that increases with the size of the box. In this box it omits a few atom pairs whose distance is less than 3 × 10⁻⁵ nm below the cutoff. The PME of official OpenMM uses the same neighbor list.
 
 To check a new installation, run the following commands from the root directory of the repository. The two CUDA runs use the same GPU.
 
