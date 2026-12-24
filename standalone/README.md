@@ -53,6 +53,8 @@ Both force classes provide two ESP kernels:
 
 The superscript in C³ and C⁵ is the number of continuous derivatives of the splitting function and the spreading window. C⁵ ESP is the method of the [paper on polarizable force fields](#citation). The user guide of the integrated build describes the [kernels for AMOEBA](https://github.com/LiangJiuyang/OpenMM-ESP/blob/main/docs/esp/INTEGRATED.md#amoeba) and [HIPPO](https://github.com/LiangJiuyang/OpenMM-ESP/blob/main/docs/esp/INTEGRATED.md#hippo) in detail. The descriptions also apply to the force classes of the plugin.
 
+The example selects C⁵ ESP. To use `ESPKernel`, replace `force.ESPC5Kernel` with `force.ESPKernel`. In the [benchmarks below](#performance) `ESPKernel` was faster for AMOEBA than C⁵ ESP and had smaller errors.
+
 `replace_forces()` copies force groups, names, particle parameters, covalent maps and HIPPO exceptions. It retains the cutoff, the switching distance, the polarization settings and the Ewald error tolerance. The argument `tolerance` replaces the Ewald error tolerance. The new forces are appended to the `System`, so force indices can change. The function `convert_force(force)` converts a single force without changing the `System`.
 
 ## HIPPO presets
@@ -80,7 +82,7 @@ By default the function selects the meshes from the box, the cutoff and the tole
 
 ## Performance
 
-The table gives the time per complete MD step in mixed precision. The force error of ESP equals that of PME for AMOEBA and is smaller for HIPPO. The systems, the settings and the errors are the ones of the [integrated build](https://github.com/LiangJiuyang/OpenMM-ESP/tree/main#equal-accuracy). The electrostatic cutoff is 0.7 nm. PME uses a tolerance of 3 × 10⁻⁵ for AMOEBA and 2 × 10⁻⁴ for HIPPO. ESP uses a tolerance of 10⁻⁵. The HIPPO runs with ESP used the default preset. Its relative force error is 3.7 × 10⁻⁴ and that of PME is 9.8 × 10⁻⁴.
+The table gives the time per complete MD step in mixed precision. For AMOEBA the force error of C⁵ ESP equals that of PME. The force errors of `ESPKernel` for AMOEBA and of ESP for HIPPO are smaller than those of PME. The systems, the settings and the errors are the ones of the [integrated build](https://github.com/LiangJiuyang/OpenMM-ESP/tree/main#equal-accuracy). The electrostatic cutoff is 0.7 nm. PME uses a tolerance of 3 × 10⁻⁵ for AMOEBA and 2 × 10⁻⁴ for HIPPO. ESP uses a tolerance of 10⁻⁵. For AMOEBA the relative force error is about 4 × 10⁻⁵ with PME and C⁵ ESP. With `ESPKernel` it is 2.5–2.6 × 10⁻⁵. The HIPPO runs with ESP used the default preset. Its relative force error is 3.7 × 10⁻⁴ and that of PME is 9.8 × 10⁻⁴.
 
 | Force field | System | GPU | PME, OpenMM 8.5.0 (ms) | ESP, plugin (ms) | Speedup |
 |---|---|---|---:|---:|---:|
@@ -90,6 +92,12 @@ The table gives the time per complete MD step in mixed precision. The force erro
 | AMOEBA, C⁵ ESP | Water, 171,840 atoms | RTX PRO 6000 | 52.88 | 9.82 | 5.4× |
 | AMOEBA, C⁵ ESP | Water, 171,840 atoms | H100 PCIe | 58.63 | 17.72 | 3.3× |
 | AMOEBA, C⁵ ESP | Water, 171,840 atoms | L40S | 110.36 | 13.42 | 8.2× |
+| AMOEBA, `ESPKernel` | Solvated protein, 34,255 atoms | RTX PRO 6000 | 7.04 | 1.83 | 3.8× |
+| AMOEBA, `ESPKernel` | Solvated protein, 34,255 atoms | H100 PCIe | 13.93 | 3.35 | 4.2× |
+| AMOEBA, `ESPKernel` | Solvated protein, 34,255 atoms | L40S | 9.86 | 2.12 | 4.7× |
+| AMOEBA, `ESPKernel` | Water, 171,840 atoms | RTX PRO 6000 | 52.88 | 6.76 | 7.8× |
+| AMOEBA, `ESPKernel` | Water, 171,840 atoms | H100 PCIe | 58.63 | 12.95 | 4.5× |
+| AMOEBA, `ESPKernel` | Water, 171,840 atoms | L40S | 110.36 | 9.25 | 11.9× |
 | HIPPO, C³ ESP | Water, 21,480 atoms | RTX PRO 6000 | 1.07 | 0.56 | 1.9× |
 | HIPPO, C³ ESP | Water, 21,480 atoms | H100 PCIe | 2.39 | 0.87 | 2.7× |
 | HIPPO, C³ ESP | Water, 21,480 atoms | L40S | 1.41 | 0.59 | 2.4× |
