@@ -15,10 +15,10 @@
   <a href="#citation">Citation</a>
 </p>
 
-OpenMM-ESP is a fork of OpenMM 8.5 with CUDA solvers for periodic **AMOEBA**, **HIPPO** and **fixed-charge** systems. ESP stands for Ewald summation with prolates. It splits long-range interactions between real space and a Fourier mesh with prolate spheroidal wave functions. At the same cutoff and accuracy its electrostatic mesh is much coarser than that of PME. For 171,840 atoms of AMOEBA water at a cutoff of 0.7&nbsp;nm it uses 160³ mesh points instead of 288³.
+OpenMM-ESP is a fork of OpenMM 8.5 with CUDA solvers for periodic **AMOEBA**, **HIPPO** and **fixed-charge** systems. ESP stands for Ewald summation with prolates. It uses prolate spheroidal wave functions to split long-range interactions between real space and a Fourier mesh. At the same cutoff and accuracy its electrostatic mesh is much coarser than that of particle mesh Ewald (PME). For 171,840 atoms of AMOEBA water at a cutoff of 0.7&nbsp;nm it uses 160³ mesh points instead of 288³.
 
-- **Fast at equal or better accuracy.** A full MD step is 3.3–5.3× faster for AMOEBA and 1.9–2.7× faster for HIPPO than with the PME of OpenMM 8.5.0.
-- **Millions of atoms on one GPU.** We ran AMOEBA water with 11 million atoms on a single H100.
+- **Fast at equal or better accuracy.** A full MD step is 3.3–5.3× faster for AMOEBA and 1.9–2.7× faster for HIPPO than with the PME of OpenMM 8.5.0. The HIPPO forces are also more accurate.
+- **Millions of atoms on one GPU.** We ran AMOEBA water with 11&nbsp;million atoms on a single H100&nbsp;PCIe.
 - **Beyond point charges.** ESP handles permanent multipoles, induced dipoles and the r⁻⁶ dispersion of HIPPO and LJPME. It supports triclinic cells.
 - **Easy to select.** ESP is an option of the standard OpenMM forces. PME remains the default.
 
@@ -32,7 +32,7 @@ All runs used one GPU (RTX PRO 6000 Blackwell, H100 PCIe or L40S) and mixed prec
 
 ### Equal accuracy
 
-The electrostatic cutoff is 0.7&nbsp;nm, the default Ewald cutoff of Tinker.
+The electrostatic cutoff is 0.7&nbsp;nm, the default Ewald cutoff of Tinker. ESP means C⁵ ESP for AMOEBA and the default preset of `create_hippo_esp_context` for HIPPO. The [quick start](#quick-start) shows both.
 
 <table>
   <thead>
@@ -53,7 +53,7 @@ The electrostatic cutoff is 0.7&nbsp;nm, the default Ewald cutoff of Tinker.
   </tbody>
 </table>
 
-In mixed precision the HIPPO damping functions of OpenMM 8.5.0 lose digits. Its HIPPO forces therefore do not reach the accuracy of ESP at any tested tolerance.
+The relative force error is about 4&nbsp;×&nbsp;10⁻⁵ for AMOEBA. For HIPPO it is 3.2–3.7&nbsp;×&nbsp;10⁻⁴ in this fork and 9.7–9.8&nbsp;×&nbsp;10⁻⁴ in OpenMM 8.5.0. Its HIPPO damping functions lose digits in mixed precision. Its HIPPO forces therefore do not reach the accuracy of ESP at any tested tolerance.
 
 <details>
 <summary><b>Tolerances, errors and settings</b></summary>
@@ -76,7 +76,7 @@ In mixed precision the HIPPO damping functions of OpenMM 8.5.0 lose digits. Its 
   </tbody>
 </table>
 
-Both errors are relative RMS errors of the whole system against converged PME in double precision. The dipole error is that of the induced dipoles. For AMOEBA the force error is that of the multipole forces. Ranges span the two systems.
+Both errors are relative RMS errors of the whole system against converged PME in double precision. The dipole error is that of the induced dipoles. For AMOEBA the force error is that of the multipole forces. Ranges span the two systems of each force field.
 
 - **Tolerance of PME.** AMOEBA used the largest tested tolerance that keeps both errors below 5&nbsp;×&nbsp;10⁻⁵. HIPPO in this fork used the fastest tested tolerance with a force error not above that of ESP. HIPPO in OpenMM 8.5.0 used the largest tested tolerance with a force error below 10⁻³.
 - **Parameters.** OpenMM selected the PME parameters and the ESP meshes.
@@ -85,11 +85,11 @@ Both errors are relative RMS errors of the whole system against converged PME in
 
 </details>
 
-Full results: [AMOEBA](docs/esp/PERFORMANCE_BENCHMARKS.md#amoeba-with-c5-esp) (also with longer cutoffs) · [HIPPO](docs/esp/PERFORMANCE_BENCHMARKS.md#hippo-at-equal-accuracy) (also at higher accuracy)
+The benchmark page lists the individual runs. It also has [AMOEBA at longer cutoffs](docs/esp/PERFORMANCE_BENCHMARKS.md#amoeba-with-c5-esp) and [HIPPO at higher accuracy](docs/esp/PERFORMANCE_BENCHMARKS.md#hippo-at-equal-accuracy).
 
-### Millions of atoms and the L40S
+### Equal tolerance: millions of atoms and the L40S
 
-Each row compares PME and C⁵ ESP in the same build with the same tolerance of 10⁻⁵. In these runs the forces of PME are more accurate than those of ESP.
+Each row compares PME and C⁵ ESP in the same build of this fork with the same Ewald error tolerance of 10⁻⁵. In these runs the forces of PME are more accurate than those of ESP.
 
 <table>
   <thead>
@@ -107,13 +107,13 @@ Each row compares PME and C⁵ ESP in the same build with the same tolerance of 
   </tbody>
 </table>
 
-The boxes with millions of atoms were timed for the paper on polarizable models with a development version of this fork ([settings and meshes](esp-pol-c5/patches/timed-build/README.md)). Their ESP meshes were set by hand for errors below 10⁻⁴ in the electrostatic forces and the induced dipoles. For HIPPO they are finer than those of the default preset. The benchmark page has [more AMOEBA timings on the L40S](docs/esp/PERFORMANCE_BENCHMARKS.md#amoeba-with-c5-esp) with other cutoffs.
+The boxes with millions of atoms were timed for the paper on polarizable models. These runs used a development version of this fork that also has C⁵ ESP for HIPPO ([settings and meshes](esp-pol-c5/patches/timed-build/README.md)). Their ESP meshes were set by hand for errors below 10⁻⁴ in the electrostatic forces and the induced dipoles. For HIPPO they are finer than those of the default preset. The benchmark page has [more AMOEBA timings on the L40S](docs/esp/PERFORMANCE_BENCHMARKS.md#amoeba-with-c5-esp) with other cutoffs.
 
 ## Quick start
 
 [Build the fork](docs/esp/INTEGRATED.md#build-and-test) and select ESP before you create the CUDA context.
 
-**AMOEBA**
+### AMOEBA
 
 ```python
 from openmm import AmoebaMultipoleForce
@@ -124,7 +124,7 @@ force.setReciprocalSpaceKernelType(force.ESPC5Kernel)
 force.setEwaldErrorTolerance(1e-5)
 ```
 
-**HIPPO**
+### HIPPO
 
 ```python
 from openmm import HippoNonbondedForce
@@ -136,17 +136,21 @@ force.setEwaldErrorTolerance(1e-5)
 context = create_hippo_esp_context(system, integrator)
 ```
 
-This function creates a mixed-precision context with ESP, automatic meshes and fast damping functions. The user guide explains [its presets](docs/esp/INTEGRATED.md#hippo-esp-presets) and how to use `Simulation`.
+This function applies the default preset. It creates a mixed-precision context with ESP, automatic meshes and fast damping functions. The user guide explains [the presets](docs/esp/INTEGRATED.md#hippo-esp-presets) and how to use `Simulation`.
 
-**Available kernels**
+### Fixed charges
+
+Follow the AMOEBA example with `NonbondedForce` and select `ESPKernel` or `ESPC2Kernel`. With the nonbonded method `PME`, ESP handles the charges. With `LJPME` it also handles the r⁻⁶ dispersion. The user guide lists the [fixed-charge options](docs/esp/INTEGRATED.md#fixed-charge-coulomb-and-lj-dispersion).
+
+### Available kernels
 
 | OpenMM force | ESP kernels | Precision |
 |:---|:---|:---|
 | `AmoebaMultipoleForce` | `ESPC5Kernel` (C⁵), `ESPKernel` | single, mixed |
-| `HippoNonbondedForce` | `ESPKernel` | single, mixed, double |
-| `NonbondedForce` with [PME or LJPME](docs/esp/INTEGRATED.md#fixed-charge-coulomb-and-lj-dispersion) | `ESPKernel` (C³), `ESPC2Kernel` (C²) | single, mixed, double |
+| `HippoNonbondedForce` | `ESPKernel` (C³ in the presets) | single, mixed, double |
+| `NonbondedForce` with PME or LJPME | `ESPKernel` (C³), `ESPC2Kernel` (C²) | single, mixed, double |
 
-C², C³ and C⁵ give the number of continuous derivatives of the splitting function and of the window. The solver selects the mesh. Check the accuracy of a new system against converged PME.
+The exponent in C², C³ and C⁵ is the number of continuous derivatives of the splitting function and the spreading window. The solver selects the mesh. Check the accuracy of a new system against converged PME.
 
 ## Documentation
 
