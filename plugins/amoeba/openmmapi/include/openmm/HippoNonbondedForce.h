@@ -85,7 +85,16 @@ public:
          * the PSWF assignment window's transform domain.  The Reference
          * platform does not implement this kernel.
          */
-        ESPKernel = 1
+        ESPKernel = 1,
+        /**
+         * Use an ESP kernel with splitting functions and window functions whose first five derivatives are continuous
+         * at the cutoff and at the ends of the windows.  The multipoles and the dispersion have separate functions.
+         * Each window covers five mesh points along each axis.  The automatic meshes have at least 10.2 points per
+         * cutoff distance for the multipoles and 4.8 for the dispersion.  Neither the functions nor the automatic
+         * meshes depend on the Ewald error tolerance, which must be between 1e-5 and 0.1.  Only the CUDA platform
+         * implements this kernel.
+         */
+        ESPC5Kernel = 2
     };
 
     enum ParticleAxisTypes { ZThenX = 0, Bisector = 1, ZBisect = 2, ThreeFold = 3, ZOnly = 4, NoAxisType = 5 };
@@ -127,12 +136,13 @@ public:
      * Set the interpolation order and electrostatic mesh for periodic ESP calculations.  The order must be
      * 0 (automatic), 5, 6, or 7.  For periodic ESP, automatic order selects 7 at Ewald error tolerances
      * of 1e-5 or larger; tighter tolerances retain a conservative tolerance-dependent order with a floor of 7.
+     * ESPC5Kernel always uses order 5 and accepts only 0 or 5.
      * Dimensions must be either all zero (automatic) or each at least twice the explicit order (14 when
      * the order is automatic).  Context creation also checks explicit dimensions against the actual
      * tolerance-dependent automatic order.  The platform may increase explicit dimensions to sizes
      * supported by its FFT implementation.
      *
-     * These settings apply only to PME with ESPKernel.  PMEKernel and NoCutoff ignore them.  A Context
+     * These settings apply only to PME with ESPKernel or ESPC5Kernel.  PMEKernel and NoCutoff ignore them.  A Context
      * must be reinitialized to apply changes.  Changing the order also changes the minimum allowed
      * dispersion ESP dimensions, which are checked again when a Context is created.
      *
@@ -156,7 +166,7 @@ public:
      * the actual tolerance-dependent automatic order.  The platform may increase explicit dimensions to
      * sizes supported by its FFT implementation.  The cutoff distance and tolerance remain unchanged.
      *
-     * These settings apply only to PME with ESPKernel.  PMEKernel and NoCutoff ignore them.  A Context
+     * These settings apply only to PME with ESPKernel or ESPC5Kernel.  PMEKernel and NoCutoff ignore them.  A Context
      * must be reinitialized to apply changes.
      *
      * @param nx     the number of dispersion grid points along the X axis, or 0 for automatic selection
@@ -224,7 +234,7 @@ public:
     /**
      * Set the parameters to use for PME calculations.  If alpha is 0 (the default), these parameters are
      * ignored and instead their values are chosen based on the Ewald error tolerance.  Explicit PME parameters
-     * cannot be used when the reciprocal-space kernel is ESPKernel.
+     * cannot be used when the reciprocal-space kernel is ESPKernel or ESPC5Kernel.
      *
      * @param alpha   the separation parameter
      * @param nx      the number of grid points along the X axis
@@ -249,7 +259,7 @@ public:
      * See the manual for details.
      *
      * @param context      the Context for which to get the parameters
-     * @param[out] alpha   the separation parameter, or 0 when the reciprocal-space kernel is ESPKernel
+     * @param[out] alpha   the separation parameter, or 0 when the reciprocal-space kernel is ESPKernel or ESPC5Kernel
      * @param[out] nx      the number of grid points along the X axis
      * @param[out] ny      the number of grid points along the Y axis
      * @param[out] nz      the number of grid points along the Z axis

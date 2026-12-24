@@ -123,6 +123,7 @@ CudaPlatform::CudaPlatform() {
     platformProperties.push_back(CudaHostCompiler());
     platformProperties.push_back(CudaDisablePmeStream());
     platformProperties.push_back(CudaDeterministicForces());
+    platformProperties.push_back(CudaHippoDamping());
     setPropertyDefaultValue(CudaDeviceIndex(), "");
     setPropertyDefaultValue(CudaDeviceName(), "");
     setPropertyDefaultValue(CudaUseBlockingSync(), "false");
@@ -130,6 +131,7 @@ CudaPlatform::CudaPlatform() {
     setPropertyDefaultValue(CudaUseCpuPme(), "false");
     setPropertyDefaultValue(CudaDisablePmeStream(), "false");
     setPropertyDefaultValue(CudaDeterministicForces(), "false");
+    setPropertyDefaultValue(CudaHippoDamping(), "Standard");
     setPropertyDefaultValue(CudaCompiler(), "");
     setPropertyDefaultValue(CudaHostCompiler(), "");
 #ifdef _MSC_VER
@@ -226,6 +228,13 @@ void CudaPlatform::contextCreated(ContextImpl& context, const map<string, string
     transform(cpuPmePropValue.begin(), cpuPmePropValue.end(), cpuPmePropValue.begin(), ::tolower);
     transform(pmeStreamPropValue.begin(), pmeStreamPropValue.end(), pmeStreamPropValue.begin(), ::tolower);
     transform(deterministicForcesValue.begin(), deterministicForcesValue.end(), deterministicForcesValue.begin(), ::tolower);
+    auto dampingProperty = properties.find(CudaHippoDamping());
+    string damping = (dampingProperty == properties.end() ? getPropertyDefaultValue(CudaHippoDamping()) : dampingProperty->second);
+    transform(damping.begin(), damping.end(), damping.begin(), ::tolower);
+    const map<string, string> dampingModes = {{"accurate", "Accurate"}, {"auto", "Auto"}, {"standard", "Standard"}};
+    auto dampingMode = dampingModes.find(damping);
+    if (dampingMode == dampingModes.end())
+        throw OpenMMException("Illegal HippoDamping value: "+damping+" (expected Accurate, Auto or Standard)");
     vector<string> pmeKernelName;
     pmeKernelName.push_back(CalcPmeReciprocalForceKernel::Name());
     if (!supportsKernels(pmeKernelName))
@@ -236,6 +245,8 @@ void CudaPlatform::contextCreated(ContextImpl& context, const map<string, string
         stringstream(threadsEnv) >> threads;
     context.setPlatformData(new PlatformData(&context, context.getSystem(), devicePropValue, blockingPropValue, precisionPropValue, cpuPmePropValue, tempPropValue,
             pmeStreamPropValue, deterministicForcesValue, threads, NULL));
+    static_cast<PlatformData*>(context.getPlatformData())->propertyValues[CudaHippoDamping()] =
+            dampingMode->second;
 }
 
 void CudaPlatform::linkedContextCreated(ContextImpl& context, ContextImpl& originalContext) const {
@@ -250,6 +261,8 @@ void CudaPlatform::linkedContextCreated(ContextImpl& context, ContextImpl& origi
     int threads = reinterpret_cast<PlatformData*>(originalContext.getPlatformData())->threads.getNumThreads();
     context.setPlatformData(new PlatformData(&context, context.getSystem(), devicePropValue, blockingPropValue, precisionPropValue, cpuPmePropValue, tempPropValue,
             pmeStreamPropValue, deterministicForcesValue, threads, &originalContext));
+    static_cast<PlatformData*>(context.getPlatformData())->propertyValues[CudaHippoDamping()] =
+            platform.getPropertyValue(originalContext.getOwner(), CudaHippoDamping());
 }
 
 void CudaPlatform::contextDestroyed(ContextImpl& context) const {

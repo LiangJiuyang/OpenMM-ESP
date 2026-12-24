@@ -346,24 +346,40 @@ void AmoebaReferenceHippoNonbondedForce::computeDirectFieldDampingFactors(const 
     fdamp7 = 1 - (1 + ar + ar2*(1.0/2) + ar3*(1.0/6) + ar4*(1.0/30))*expAR;
 }
 
+/**
+ * The damping functions for a pair of densities divide by powers of the difference between the exponents.  If its ratio to their
+ * mean is tiny, use the limit for equal exponents, evaluated at the mean.  Its error is of second order.
+ *
+ * @return true if the functions for equal exponents must be used.  In this case both exponents are set to the mean.
+ */
+static bool useEqualExponents(double& alphaI, double& alphaJ) {
+    const double mean = 0.5*(alphaI+alphaJ);
+    if (fabs(alphaI-alphaJ) > 5e-4*mean)
+        return false;
+    alphaI = alphaJ = mean;
+    return true;
+}
+
 void AmoebaReferenceHippoNonbondedForce::computeMutualFieldDampingFactors(const MultipoleParticleData& particleI, const MultipoleParticleData& particleJ, double r, double& fdamp3, double& fdamp5) const {
-    double arI = particleI.alpha*r;
+    double alphaI = particleI.alpha, alphaJ = particleJ.alpha;
+    const bool equal = useEqualExponents(alphaI, alphaJ);
+    double arI = alphaI*r;
     double arI2 = arI*arI;
     double arI3 = arI2*arI;
     double expARI = exp(-arI);
-    if (particleI.alpha == particleJ.alpha) {
+    if (equal) {
         double arI4 = arI3*arI;
         double arI5 = arI4*arI;
         fdamp3 = 1 - (1 + arI + arI2*(1.0/2) + arI3*(7.0/48) + arI4*(1.0/48))*expARI;
         fdamp5 = 1 - (1 + arI + arI2*(1.0/2) + arI3*(1.0/6) + arI4*(1.0/24) + arI5*(1.0/144))*expARI;
     }
     else {
-        double arJ = particleJ.alpha*r;
+        double arJ = alphaJ*r;
         double arJ2 = arJ*arJ;
         double arJ3 = arJ2*arJ;
         double expARJ = exp(-arJ);
-        double aI2 = particleI.alpha*particleI.alpha;
-        double aJ2 = particleJ.alpha*particleJ.alpha;
+        double aI2 = alphaI*alphaI;
+        double aJ2 = alphaJ*alphaJ;
         double A = aJ2/(aJ2-aI2);
         double B = aI2/(aI2-aJ2);
         double A2 = A*A;
@@ -383,7 +399,8 @@ void AmoebaReferenceHippoNonbondedForce::computeOverlapDampingFactors(const Mult
                                 double& fdampI1, double& fdampI3, double& fdampI5, double& fdampI7, double& fdampI9,
                                 double& fdampJ1, double& fdampJ3, double& fdampJ5, double& fdampJ7, double& fdampJ9,
                                 double& fdampIJ1, double& fdampIJ3, double& fdampIJ5, double& fdampIJ7, double& fdampIJ9, double& fdampIJ11) const {
-    double arI = particleI.alpha*r;
+    double alphaI = particleI.alpha, alphaJ = particleJ.alpha;
+    double arI = alphaI*r;
     double arI2 = arI*arI;
     double arI3 = arI2*arI;
     double arI4 = arI2*arI2;
@@ -395,12 +412,26 @@ void AmoebaReferenceHippoNonbondedForce::computeOverlapDampingFactors(const Mult
     fdampI5 = 1 - (1 + arI + arI2*(1.0/2) + arI3*(1.0/6))*expARI;
     fdampI7 = 1 - (1 + arI + arI2*(1.0/2) + arI3*(1.0/6) + arI4*(1.0/30))*expARI;
     fdampI9 = 1 - (1 + arI + arI2*(1.0/2) + arI3*(1.0/6) + arI4*(4.0/105) + arI5*(1.0/210))*expARI;
-    if (particleI.alpha == particleJ.alpha) {
-        fdampJ1 = fdampI1;
-        fdampJ3 = fdampI3;
-        fdampJ5 = fdampI5;
-        fdampJ7 = fdampI7;
-        fdampJ9 = fdampI9;
+    double arJ = alphaJ*r;
+    double arJ2 = arJ*arJ;
+    double arJ3 = arJ2*arJ;
+    double arJ4 = arJ2*arJ2;
+    double arJ5 = arJ3*arJ2;
+    double arJ6 = arJ3*arJ3;
+    double expARJ = exp(-arJ);
+    fdampJ1 = 1 - (1 + arJ*(1.0/2))*expARJ;
+    fdampJ3 = 1 - (1 + arJ + arJ2*(1.0/2))*expARJ;
+    fdampJ5 = 1 - (1 + arJ + arJ2*(1.0/2) + arJ3*(1.0/6))*expARJ;
+    fdampJ7 = 1 - (1 + arJ + arJ2*(1.0/2) + arJ3*(1.0/6) + arJ4*(1.0/30))*expARJ;
+    fdampJ9 = 1 - (1 + arJ + arJ2*(1.0/2) + arJ3*(1.0/6) + 4*arJ4*(1.0/105) + arJ5*(1.0/210))*expARJ;
+    if (useEqualExponents(alphaI, alphaJ)) {
+        arI = alphaI*r;
+        arI2 = arI*arI;
+        arI3 = arI2*arI;
+        arI4 = arI2*arI2;
+        arI5 = arI3*arI2;
+        arI6 = arI3*arI3;
+        expARI = exp(-arI);
         double arI7 = arI4*arI3;
         double arI8 = arI4*arI4;
         fdampIJ1 = 1 - (1 + arI*(11.0/16) + arI2*(3.0/16) + arI3*(1.0/48))*expARI;
@@ -411,24 +442,12 @@ void AmoebaReferenceHippoNonbondedForce::computeOverlapDampingFactors(const Mult
         fdampIJ11 = 1 - (1 + arI + arI2*(1.0/2) + arI3*(1.0/6) + arI4*(1.0/24) + arI5*(1.0/120) + arI6*(1.0/720) + arI7*(1.0/5040) + arI8*(1.0/45360))*expARI;
     }
     else {
-        double arJ = particleJ.alpha*r;
-        double arJ2 = arJ*arJ;
-        double arJ3 = arJ2*arJ;
-        double arJ4 = arJ2*arJ2;
-        double arJ5 = arJ3*arJ2;
-        double arJ6 = arJ3*arJ3;
-        double expARJ = exp(-arJ);
-        double aI2 = particleI.alpha*particleI.alpha;
-        double aJ2 = particleJ.alpha*particleJ.alpha;
+        double aI2 = alphaI*alphaI;
+        double aJ2 = alphaJ*alphaJ;
         double A = aJ2/(aJ2-aI2);
         double B = aI2/(aI2-aJ2);
         double A2 = A*A;
         double B2 = B*B;
-        fdampJ1 = 1 - (1 + arJ*(1.0/2))*expARJ;
-        fdampJ3 = 1 - (1 + arJ + arJ2*(1.0/2))*expARJ;
-        fdampJ5 = 1 - (1 + arJ + arJ2*(1.0/2) + arJ3*(1.0/6))*expARJ;
-        fdampJ7 = 1 - (1 + arJ + arJ2*(1.0/2) + arJ3*(1.0/6) + arJ4*(1.0/30))*expARJ;
-        fdampJ9 = 1 - (1 + arJ + arJ2*(1.0/2) + arJ3*(1.0/6) + 4*arJ4*(1.0/105) + arJ5*(1.0/210))*expARJ;
         fdampIJ1 = 1 - A2*(1 + 2*B + arI*(1.0/2))*expARI -
                        B2*(1 + 2*A + arJ*(1.0/2))*expARJ;
         fdampIJ3 = 1 - A2*(1 + arI + arI2*(1.0/2))*expARI -
@@ -455,25 +474,27 @@ void AmoebaReferenceHippoNonbondedForce::computeOverlapDampingFactors(const Mult
 }
 
 void AmoebaReferenceHippoNonbondedForce::computeDispersionDampingFactors(const MultipoleParticleData& particleI, const MultipoleParticleData& particleJ, double r, double& fdamp, double& ddamp) const {
-    double arI = particleI.alpha*r;
+    double alphaI = particleI.alpha, alphaJ = particleJ.alpha;
+    const bool equal = useEqualExponents(alphaI, alphaJ);
+    double arI = alphaI*r;
     double arI2 = arI*arI;
     double arI3 = arI2*arI;
     double expARI = exp(-arI);
     double fdamp3, fdamp5;
-    if (particleI.alpha == particleJ.alpha) {
+    if (equal) {
         double arI4 = arI3*arI;
         double arI5 = arI4*arI;
         fdamp3 = 1 - (1 + arI + arI2*(1.0/2) + arI3*(7.0/48) + arI4*(1.0/48))*expARI;
         fdamp5 = 1 - (1 + arI + arI2*(1.0/2) + arI3*(1.0/6) + arI4*(1.0/24) + arI5*(1.0/144))*expARI;
-        ddamp = particleI.alpha*(arI5 - 3*arI3 - 3*arI2)*expARI*(1.0/96);
+        ddamp = alphaI*(arI5 - 3*arI3 - 3*arI2)*expARI*(1.0/96);
     }
     else {
-        double arJ = particleJ.alpha*r;
+        double arJ = alphaJ*r;
         double arJ2 = arJ*arJ;
         double arJ3 = arJ2*arJ;
         double expARJ = exp(-arJ);
-        double aI2 = particleI.alpha*particleI.alpha;
-        double aJ2 = particleJ.alpha*particleJ.alpha;
+        double aI2 = alphaI*alphaI;
+        double aJ2 = alphaJ*alphaJ;
         double A = aJ2/(aJ2-aI2);
         double B = aI2/(aI2-aJ2);
         double A2 = A*A;
@@ -486,8 +507,8 @@ void AmoebaReferenceHippoNonbondedForce::computeDispersionDampingFactors(const M
                      B2*(1 + arJ + arJ2*(1.0/2) + arJ3*(1.0/6))*expARJ -
                      2*A2*B*(1 + arI + arI2*(1.0/3))*expARI -
                      2*B2*A*(1 + arJ + arJ2*(1.0/3))*expARJ;
-        ddamp = (A2*arI2*particleI.alpha*expARI*(r*particleI.alpha + 4*B - 1) +
-                (B2*arJ2*particleJ.alpha*expARJ*(r*particleJ.alpha + 4*A - 1)))*(1.0/4);
+        ddamp = (A2*arI2*alphaI*expARI*(r*alphaI + 4*B - 1) +
+                (B2*arJ2*alphaJ*expARJ*(r*alphaJ + 4*A - 1)))*(1.0/4);
     }
     fdamp = 1.5*fdamp5 - 0.5*fdamp3;
 }
@@ -499,7 +520,9 @@ void AmoebaReferenceHippoNonbondedForce::computeRepulsionDampingFactors(const Mu
     double r4 = r2*r2;
     double r5 = r3*r2;
     double r6 = r3*r3;
-    double aI2 = 0.5*particleI.pauliAlpha;
+    double alphaI = particleI.pauliAlpha, alphaJ = particleJ.pauliAlpha;
+    const bool equal = useEqualExponents(alphaI, alphaJ);
+    double aI2 = 0.5*alphaI;
     double arI2 = aI2*r;
     double expI = exp(-arI2);
     double aI2_2 = aI2*aI2;
@@ -508,7 +531,7 @@ void AmoebaReferenceHippoNonbondedForce::computeRepulsionDampingFactors(const Mu
     double aI2_5 = aI2_3*aI2_2;
     double aI2_6 = aI2_3*aI2_3;
     double fexp, fexp1, fexp2, fexp3, fexp4, fexp5, pre;
-    if (particleI.pauliAlpha == particleJ.pauliAlpha) {
+    if (equal) {
         double r7 = r4*r3;
         double r8 = r4*r4;
         double aI2_7 = aI2_4*aI2_3;
@@ -521,7 +544,7 @@ void AmoebaReferenceHippoNonbondedForce::computeRepulsionDampingFactors(const Mu
         fexp5 = (aI2_5*r6 + aI2_6*r7 + aI2_7*r8*(1.0/3))*expI*(1.0/945);
     }
     else {
-        double aJ2 = 0.5*particleJ.pauliAlpha;
+        double aJ2 = 0.5*alphaJ;
         double arJ2 = aJ2*r;
         double expJ = exp(-arJ2);
         double aJ2_2 = aJ2*aJ2;
@@ -1077,7 +1100,7 @@ double AmoebaReferenceHippoNonbondedForce::calculateRepulsionPairIxn(const Multi
         double switchValue = 1+t*t*t*(-10+t*(15-t*6));
         double switchDeriv = t*t*(-30+t*(60-t*30))/(_cutoffDistance-_switchingDistance);
         f *= switchValue;
-        f[2] += energy*switchDeriv;
+        f[2] -= energy*switchDeriv;
         energy *= switchValue;
         tI *= switchValue;
         tK *= switchValue;
@@ -1095,12 +1118,12 @@ double AmoebaReferenceHippoNonbondedForce::calculateChargeTransferPairIxn(const 
     double term1 = particleI.epsilon*exp(-particleK.damping*r);
     double term2 = particleK.epsilon*exp(-particleI.damping*r);
     double energy = -(term1+term2);
-    double dEnergydR = -(term1*particleK.damping + term2*particleI.damping);
+    double dEnergydR = -(term1*particleK.damping + term2*particleI.damping); // This has the opposite sign of the derivative.
     if (_nonbondedMethod == HippoNonbondedForce::PME && r > _switchingDistance) {
         double t = (r-_switchingDistance)/(_cutoffDistance-_switchingDistance);
         double switchValue = 1+t*t*t*(-10+t*(15-t*6));
         double switchDeriv = t*t*(-30+t*(60-t*30))/(_cutoffDistance-_switchingDistance);
-        dEnergydR = dEnergydR*switchValue + energy*switchDeriv;
+        dEnergydR = dEnergydR*switchValue - energy*switchDeriv;
         energy *= switchValue;
     }
     auto exception = exceptions.find(make_pair(particleI.index, particleK.index));
@@ -1346,7 +1369,8 @@ double AmoebaReferenceHippoNonbondedForce::calculateInteractions(vector<Vec3>& t
         }
     }
     for (int i = 0; i < _numParticles; i++)
-        energy -= (0.5*_electric/particleData[i].polarizability)*_ptDipoleD[0][i].dot(_inducedDipole[i]);
+        if (particleData[i].polarizability != 0)
+            energy -= (0.5*_electric/particleData[i].polarizability)*_ptDipoleD[0][i].dot(_inducedDipole[i]);
     
     return energy;
 }

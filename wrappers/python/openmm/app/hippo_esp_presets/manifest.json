@@ -211,5 +211,49 @@
   "default_presets": {
     "21480": "H-21k-P5",
     "171840": "H-171k-P5"
+  },
+  "pme_accuracy": {
+    "H-21k-P5": {
+      "coulomb_mesh": 48,
+      "dispersion_mesh": 30,
+      "coulomb_c_s": 12.021,
+      "coulomb_c_w": 12.432,
+      "reciprocal_q_cut": 16.0,
+      "dispersion_c_s": 13.0,
+      "dispersion_c_w": 8.0,
+      "dispersion_window_degree": 10,
+      "coulomb": {
+        "file": "coulomb-P5-pme.txt",
+        "sha256": "274b487ea5d88ab38bf84e7a97b664ec7187ca95c90ddbdbaf4f8a7c2b1c2233"
+      },
+      "dispersion": {
+        "file": "dispersion-P5-pme.txt",
+        "sha256": "21028792e33b35161a7a58e630ced931cfc12dfd87c5357cf23a0ab6c810915a"
+      },
+      "particles": 21480,
+      "coulomb_order": 5,
+      "dispersion_order": 5
+    },
+    "H-171k-P5": {
+      "coulomb_mesh": 96,
+      "dispersion_mesh": 60,
+      "coulomb_c_s": 12.021,
+      "coulomb_c_w": 12.432,
+      "reciprocal_q_cut": 16.0,
+      "dispersion_c_s": 13.0,
+      "dispersion_c_w": 8.0,
+      "dispersion_window_degree": 10,
+      "coulomb": {
+        "file": "coulomb-P5-pme.txt",
+        "sha256": "274b487ea5d88ab38bf84e7a97b664ec7187ca95c90ddbdbaf4f8a7c2b1c2233"
+      },
+      "dispersion": {
+        "file": "dispersion-P5-pme.txt",
+        "sha256": "21028792e33b35161a7a58e630ced931cfc12dfd87c5357cf23a0ab6c810915a"
+      },
+      "particles": 171840,
+      "coulomb_order": 5,
+      "dispersion_order": 5
+    }
   }
 }

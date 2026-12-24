@@ -287,17 +287,19 @@ void testSerialization() {
 
     {
         // Periodic ESP with automatic settings still needs the current version, which carries the kernel selector.
-        HippoNonbondedForce periodicEsp;
-        periodicEsp.setNonbondedMethod(HippoNonbondedForce::PME);
-        periodicEsp.setReciprocalSpaceKernelType(HippoNonbondedForce::ESPKernel);
-        stringstream espBuffer;
-        XmlSerializer::serialize<HippoNonbondedForce>(&periodicEsp, "Force", espBuffer);
-        ASSERT(espBuffer.str().find("version=\"4\"") != string::npos);
-        HippoNonbondedForce* espCopy = XmlSerializer::deserialize<HippoNonbondedForce>(espBuffer);
-        ASSERT_EQUAL(HippoNonbondedForce::ESPKernel, espCopy->getReciprocalSpaceKernelType());
-        ASSERT_EQUAL(HippoNonbondedForce::PME, espCopy->getNonbondedMethod());
-        assertESPParameters(*espCopy, 0, 0, 0, 0, 0, 0, 0);
-        delete espCopy;
+        for (auto kernelType : {HippoNonbondedForce::ESPKernel, HippoNonbondedForce::ESPC5Kernel}) {
+            HippoNonbondedForce periodicEsp;
+            periodicEsp.setNonbondedMethod(HippoNonbondedForce::PME);
+            periodicEsp.setReciprocalSpaceKernelType(kernelType);
+            stringstream espBuffer;
+            XmlSerializer::serialize<HippoNonbondedForce>(&periodicEsp, "Force", espBuffer);
+            ASSERT(espBuffer.str().find("version=\"4\"") != string::npos);
+            HippoNonbondedForce* espCopy = XmlSerializer::deserialize<HippoNonbondedForce>(espBuffer);
+            ASSERT_EQUAL(kernelType, espCopy->getReciprocalSpaceKernelType());
+            ASSERT_EQUAL(HippoNonbondedForce::PME, espCopy->getNonbondedMethod());
+            assertESPParameters(*espCopy, 0, 0, 0, 0, 0, 0, 0);
+            delete espCopy;
+        }
     }
 
     {

@@ -31,8 +31,12 @@
 #include "openmm/common/ComputeContext.h"
 #include "openmm/common/ComputeArray.h"
 #include "openmm/common/FFT3D.h"
+#include "openmm/common/GridBricks.h"
+#include "openmm/common/GridConvolution.h"
 #include "openmm/common/NonbondedUtilities.h"
 
+#include "CubicTables.h"
+#include "StoredPairs.h"
 #include <memory>
 
 namespace hippopswf { struct EspCoefficients; }
@@ -167,11 +171,62 @@ public:
     virtual bool supportsEsp() const {
         return false;
     }
+    /**
+     * Get the source code for direct space kernels that only evaluate the atom pairs inside the cutoff.
+     *
+     * @param source    on exit, the source code
+     * @return false if this platform (or the precision mode) does not support them
+     */
+    virtual bool getCompactKernelSource(std::string& source) const {
+        return false;
+    }
+    /**
+     * Get the source code for spreading multipoles and interpolating potentials one brick of the reciprocal space grid at a time.
+     *
+     * @param source       on exit, the source code
+     * @param convolution  on exit, the source code for GridConvolution
+     * @return false if this platform (or the precision mode) does not support it
+     */
+    virtual bool getGridBrickKernelSource(std::string& source, std::string& convolution) const {
+        return false;
+    }
+    /**
+     * Get the source code for iterating mutually polarized dipoles to convergence.
+     *
+     * @param source    on exit, the source code
+     * @return false if the kernels in multipoleInducedField.cc should be used instead
+     */
+    virtual bool getMutualSolverKernelSource(std::string& source) const {
+        return false;
+    }
 protected:
     class ForceInfo;
     void initializeScaleFactors();
+    /**
+     * Create the direct space kernels that only evaluate the atom pairs inside the cutoff.
+     */
+    void createCompactKernels(const std::string& source, std::map<std::string, std::string> defines, double cutoff);
+    /**
+     * Execute one of those kernels.
+     */
+    void executeCompactKernel(int index);
+    /**
+     * Create the kernels that process the reciprocal space grid in bricks.
+     */
+    void createGridBrickKernels(const std::string& source, const std::string& convolutionSource, const GridBricks::Window& window);
+    /**
+     * Create the kernels for iterating mutually polarized dipoles to convergence.
+     */
+    void createMutualSolverKernels(const std::string& source, std::map<std::string, std::string> defines);
     void computeInducedField();
     bool iterateDipolesByDIIS(int iteration);
+    /**
+     * Iterate mutually polarized dipoles to convergence.  This has the same effect as calling computeInducedField() and
+     * iterateDipolesByDIIS() in a loop.
+     *
+     * @return whether this also computed the final reciprocal space potential of the induced dipoles
+     */
+    bool computeMutualDipoles();
     void computeExtrapolatedDipoles();
     void ensureMultipolesValid(ContextImpl& context);
     bool usePrimaryContextMultiGpuPolarization() const;
@@ -277,7 +332,6 @@ protected:
     ComputeArray polarizationGroupFlags;
     ComputeArray pmeGrid1;
     ComputeArray pmeGrid2;
-    ComputeArray pmeGrid3;
     ComputeArray pmeGridLong;
     ComputeArray pmeBsplineModuliX;
     ComputeArray pmeBsplineModuliY;
@@ -346,6 +400,26 @@ protected:
     ComputeKernel espClearGridKernel, espAddGridKernel, espAddImagGridKernel, espSpreadFixedComponentKernel, espSpreadLabDipoleComponentKernel, espSpreadInducedComponentKernel, espSpreadLabQuadrupoleComponentKernel, espSpreadFractionalQuadrupolesKernel;
     ComputeKernel amoebaMultiGpuAddLongKernel, amoebaMultiGpuGatherRealComponentsKernel;
     ComputeKernel applyAmoebaEspSelfKernel;
+    // The direct space kernels that only evaluate pairs inside the cutoff.
+    enum CompactKernelIndex {CompactFixedField, CompactInducedField, CompactElectrostatics, CompactElectrostaticsEnergy, NumCompactKernels};
+    bool useCompactPairs = false;
+    int nextTileCounter = 0;
+    CubicTables compactTables;
+    StoredPairs storedPairs;
+    int compactTileArgIndex[NumCompactKernels];
+    ComputeArray compactPosDamp, compactMoments, compactTileCounters;
+    ComputeKernel packAtomsKernel, compactKernels[NumCompactKernels];
+    // The kernels that process the reciprocal space grid in bricks.  This is NULL if they are not used.
+    std::unique_ptr<GridBricks> gridBricks;
+    std::unique_ptr<GridConvolution> gridConvolution;
+    ComputeKernel brickSpreadFixedKernel, brickSpreadInducedKernel, brickFixedPotentialKernel, brickInducedFieldKernel, brickInducedPotentialKernel;
+    // The kernels for iterating mutually polarized dipoles to convergence.
+    bool useMutualSolver = false, inducedFieldIsClear = false;
+    int mutualIterations[2] = {0, 0};
+    static const int MutualSolverBlockSize = 256;
+    static const int CompactBlockSize = 128;
+    ComputeArray mutualPartialSums, mutualErrors, mutualFinishedBlocks;
+    ComputeKernel recordMutualDipolesKernel;
     ComputeKernel binnedIterSpreadKernel;
     ComputeEvent syncEvent;
     FFT3D fft;
@@ -601,6 +675,29 @@ public:
         return false;
     }
     /**
+     * Get the source code for the kernels that only evaluate pairs inside the cutoff.
+     *
+     * @param infrastructure   on exit, the functions shared by all these kernels
+     * @param field            on exit, the kernels that compute the field
+     * @param nonbonded        on exit, the kernels that compute the pair interactions
+     * @param pairInteraction  on exit, the code to evaluate one interaction
+     * @return false if this platform (or the precision mode) does not support them
+     */
+    virtual bool getCompactKernelSource(std::string& infrastructure, std::string& field, std::string& nonbonded, std::string& pairInteraction) const {
+        return false;
+    }
+    /**
+     * Get the source code for spreading and interpolation one brick of the reciprocal space grid at a time.
+     *
+     * @param multipole    on exit, the source code for the grid used for electrostatics
+     * @param dispersion   on exit, the source code for the grid used for dispersion
+     * @param convolution  on exit, the source code for GridConvolution
+     * @return false if this platform (or the precision mode) does not support it
+     */
+    virtual bool getGridBrickKernelSource(std::string& multipole, std::string& dispersion, std::string& convolution) const {
+        return false;
+    }
+    /**
      * Execute the kernel to calculate the forces and/or energy.
      *
      * @param context        the context in which to execute this kernel
@@ -667,9 +764,47 @@ protected:
     void createFieldKernel(const std::string& interactionSrc, std::vector<ComputeArray*> params, ComputeArray& fieldBuffer,
         ComputeKernel& kernel, ComputeKernel& exceptionKernel, ComputeArray& exceptionScale);
     /**
+     * Create the kernels that only evaluate pairs inside the cutoff.
+     */
+    void createCompactKernels();
+    /**
+     * Create one of the kernels that compute the field for pairs inside the cutoff.
+     *
+     * @param helpers        the functions called by the interaction
+     * @param interaction    the code to compute the field for one pair
+     * @param tables         the lookup tables used by the interaction, and how to declare them
+     * @param mutual         whether the field is produced by induced dipoles or by permanent multipoles
+     */
+    void createCompactFieldKernel(const std::string& helpers, const std::string& interaction, const std::string& mutualInteraction,
+            const std::vector<std::pair<ComputeArray*, std::string> >& tables, bool mutual);
+    /**
+     * Get the preprocessor definitions used by all kernels that only evaluate pairs inside the cutoff.
+     */
+    std::map<std::string, std::string> getCompactKernelDefines();
+    /**
+     * Compute the field with those kernels.
+     */
+    void computeCompactField(bool mutual);
+    /**
+     * Compute the pair interactions with those kernels.
+     */
+    void computeCompactNonbonded(bool includeEnergy);
+    /**
      * Create the reciprocal-space arrays and kernels for electrostatics and dispersion.
      */
     void initializeReciprocalSpace();
+    /**
+     * Create the kernels that spread multipoles and interpolate potentials one brick of the grid at a time.
+     */
+    void createGridBrickKernels(const std::string& source, const GridBricks::Window& window);
+    /**
+     * Spread multipoles onto the grid, and compute the potential.
+     */
+    void computeGridPotential(ComputeKernel& spreadKernel);
+    /**
+     * Create the kernels that spread dispersion coefficients and interpolate the potential one brick of the grid at a time.
+     */
+    void createDispersionBrickKernels(const std::string& source, const GridBricks::Window& window, double selfEnergyScale, double dispersionBandLimit);
     /**
      * Create the 1/r^6 ESP dispersion mesh (grids, FFT, kernels, multiplier table); part of
      * initializeReciprocalSpace().
@@ -690,6 +825,24 @@ protected:
     // useEspDispersion: 1/r^6 ESP mesh; useDispersionPme: dispersion PME.
     bool usePeriodic, hasNonzeroC6, useESPKernel, useHippoEspPackedRecovery, useHippoEspGeometryCache, useHippoEspCachedSpread, useHippoEspWindowGather;
     bool useHippoEspPackedDirectTable, useEspDispersion, useDispersionPme;
+    bool useWaterDamping = false;
+    bool useStandardDamping = false;
+    bool useBlackwellStandardEsp = false;
+    bool useCompactPairs = false;
+    static const int CompactBlockSize = 128;
+    int hippoRecordSize = 0, nextTileCounter = 0;
+    int maxStoredPairsArgIndex = 0;
+    CubicTables compactTables;
+    StoredPairs storedPairs;
+    std::string compactInfrastructure, compactFieldSource, compactNonbondedSource;
+    ComputeArray compactAtomData, compactPosAlpha, compactMoments, compactTileCounters;
+    ComputeKernel packAtomsKernel, packFieldAtomsKernel, compactForceKernel, compactForceEnergyKernel, compactFieldKernel[2];
+    std::unique_ptr<GridBricks> gridBricks, dispersionBricks;
+    std::unique_ptr<GridConvolution> gridConvolution, dispersionConvolution;
+    std::string dispersionBrickSource, gridConvolutionSource;
+    ComputeKernel brickSpreadFixedKernel, brickSpreadInducedKernel, brickFixedPotentialKernel, brickInducedFieldKernel, brickInducedPotentialKernel;
+    ComputeKernel brickSpreadDispersionKernel, brickDispersionForceKernel;
+    std::string prepareDampingSource(const std::string& source) const;
     bool hasInitializedKernels, multipolesAreValid;
     std::vector<double> extrapolationCoefficients;
     std::string extrapolationCoefficientsSum;
@@ -714,7 +867,7 @@ protected:
     ComputeArray dpmeBsplineModuliX, dpmeBsplineModuliY, dpmeBsplineModuliZ;
     ComputeArray hippoEspBn0EnergyTable, hippoEspBn1ScaleTable, hippoEspBn2ScaleTable;
     ComputeArray hippoEspBn3ScaleTable, hippoEspBn4ScaleTable, hippoEspBn5ScaleTable;
-    ComputeArray hippoEspBn0123ScaleTable;
+    ComputeArray hippoEspBn0123ScaleTable, waterMutualFieldTable;
     ComputeArray hippoEspBn1CorrTable, hippoEspBn2CorrTable, hippoEspBn3CorrTable;
     ComputeArray hippoEspInvModuliX, hippoEspInvModuliY, hippoEspInvModuliZ;
     ComputeArray hippoEspSpreadCoeffs, hippoEspSpreadDerCoeffs, hippoEspSpreadDer2Coeffs;

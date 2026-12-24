@@ -29,6 +29,7 @@
 
 #include "openmm/common/CommonMinimizeKernel.h"
 #include "openmm/common/ContextSelector.h"
+#include "openmm/internal/EspFallback.h"
 #include "CommonKernelSources.h"
 #include <map>
 
@@ -584,6 +585,7 @@ double CommonMinimizeKernel::evaluateCpu(ContextImpl& context) {
         catch (...) {
             cpuPlatform = &Platform::getPlatformByName("Reference");
         }
+        EspFallback fallback; // Only the GPU supports ESP.  PME gives nearly the same forces.
         cpuContext = new Context(system, cpuIntegrator, *cpuPlatform);
     }
 

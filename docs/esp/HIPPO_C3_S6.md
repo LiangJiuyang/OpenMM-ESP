@@ -1,6 +1,6 @@
 # Explicit HIPPO Coulomb C3 / inverse-sixth C3 configuration
 
-This opt-in configuration loads the selected Coulomb P7 and dispersion P5 coefficients on two 42³ meshes. It requires periodic ESP on one CUDA device, mixed precision, a 0.7 nm cutoff and Ewald error tolerance 1e-5. Without it, HIPPO ESP uses its plain window.
+This opt-in configuration loads the selected Coulomb P7 and dispersion P5 coefficients on two 42³ meshes. It requires periodic ESP on one CUDA device, mixed precision, a 0.7 nm cutoff and Ewald error tolerance 1e-5. Without it, `ESPKernel` uses its plain window for HIPPO. `ESPC5Kernel` has built-in C5 functions and ignores the five environment controls below.
 
 ## Configuration before creating a Context
 
@@ -65,6 +65,8 @@ The Coulomb near evaluator uses the existing 4096-point native linear lookups fo
 
 The inverse-sixth far scalar is M6(r) = H6(z)/rc⁶, z = (r/rc)², inside rc and r⁻⁶ outside. The retained polynomial satisfies H6(1), H6′(1), H6″(1), H6‴(1) = 1, -3, 12, -60. A bank of 4096 degree-seven Hermite intervals shares one stored scalar between near energy and force. The emitted helper evaluates its coefficients and chain rule in FP64, then casts outputs to the kernel real type. The centered dispersion window and inverse moduli use FP32.
 
+In single and mixed precision without `DeterministicForces`, the pair kernels use FP32 cubic polynomials on 128 segments instead of these two evaluators. The polynomials are fitted separately to bn0–bn5, to the inverse-sixth energy and to its derivative at the 4096 points. The evaluators above still compute the exceptions.
+
 The dispersion Fourier table contains the true transform of this retained compact split, including the exterior inverse-sixth tail. FP64 table interpolation covers every represented FFT mode. The nonzero Fourier zero mode is retained. The attractive reciprocal energy restores the positive self correction +½ sum_i c6_i² M6(0). It does not substitute the legacy band-limited dispersion multiplier or introduce a neutralizing background.
 
 No multiplicative taper is used in this configuration.
@@ -122,4 +124,4 @@ Other compilers report their own fingerprints.
 
 On an H100 PCIe, the integrated build and the standalone plugin of 12 November 2026 evaluated ten configurations of 21,480 water atoms with these coefficients. Forces and induced dipoles agreed with the research build of the method to 9e-8 (relative RMS). Each build then ran 100 constrained steps of 1 fs. The largest relative constraint error was 3.3e-9.
 
-In the standalone plugin, `HippoEspForce` requires `ESPKernel` with the `PME` nonbonded method.
+In the standalone plugin, `HippoEspForce` requires the nonbonded method `PME` and one of the kernels `ESPKernel` and `ESPC5Kernel`. The explicit configuration on this page requires `ESPKernel`.

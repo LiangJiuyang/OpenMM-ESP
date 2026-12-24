@@ -29,6 +29,7 @@
 #include "CudaKernelSources.h"
 #include "CudaExpressionUtilities.h"
 #include <algorithm>
+#include <climits>
 #include <map>
 #include <set>
 #include <utility>
@@ -65,7 +66,7 @@ CudaNonbondedUtilities::CudaNonbondedUtilities(CudaContext& context) : context(c
     int multiprocessors;
     CHECK_RESULT(cuDeviceGetAttribute(&multiprocessors, CU_DEVICE_ATTRIBUTE_MULTIPROCESSOR_COUNT, context.getDevice()));
     CHECK_RESULT(cuEventCreate(&downloadCountEvent, context.getEventFlags()));
-    CHECK_RESULT(cuMemHostAlloc((void**) &pinnedCountBuffer, 2*sizeof(unsigned int), CU_MEMHOSTALLOC_PORTABLE));
+    CHECK_RESULT(cuMemHostAlloc((void**) &pinnedCountBuffer, 3*sizeof(unsigned int), CU_MEMHOSTALLOC_PORTABLE));
     numForceThreadBlocks = 4*multiprocessors;
     forceThreadBlockSize = (context.getComputeCapability() < 2.0 ? 128 : 256);
     
@@ -245,6 +246,11 @@ void CudaNonbondedUtilities::initialize(const System& system) {
     // Create data structures for the neighbor list.
 
     maxCutoff = getMaxCutoffDistance();
+    useMaskedLoop = (useCutoff && useNeighborList && (roundedForceGroups&groupFlags) != 0 && !context.getUseDoublePrecision() &&
+            !context.getPlatformData().deterministicForces && kernelSource == CudaKernelSources::nonbonded);
+    if (useMaskedLoop)
+        useInteractionMasks = true;
+    useExclusionMasks = (useMaskedLoop && canUsePairList);
     if (useCutoff) {
         // Select a size for the arrays that hold the neighbor list.  We have to make a fairly
         // arbitrary guess, but if this turns out to be too small we'll increase it later.
@@ -257,6 +263,10 @@ void CudaNonbondedUtilities::initialize(const System& system) {
         maxSinglePairs = 5*numAtoms;
         interactingTiles.initialize<int>(context, maxTiles, "interactingTiles");
         interactingAtoms.initialize<int>(context, CudaContext::TileSize*maxTiles, "interactingAtoms");
+        if (useInteractionMasks)
+            interactionMasks.initialize<int>(context, CudaContext::TileSize*maxTiles, "interactionMasks");
+        exclusionMasks.initialize<int>(context, useExclusionMasks ? exclusions.getSize() : 1, "exclusionMasks");
+        tileCounter.initialize<int>(context, 1, "tileCounter");
         interactionCount.initialize<unsigned int>(context, 2, "interactionCount");
         singlePairs.initialize<int2>(context, maxSinglePairs, "singlePairs");
         int elementSize = (context.getUseDoublePrecision() ? sizeof(double) : sizeof(float));
@@ -300,6 +310,11 @@ void CudaNonbondedUtilities::initialize(const System& system) {
         forceArgs.push_back(&interactingAtoms.getDevicePointer());
         forceArgs.push_back(&maxSinglePairs);
         forceArgs.push_back(&singlePairs.getDevicePointer());
+        if (useMaskedLoop) {
+            forceArgs.push_back(&interactionMasks.getDevicePointer());
+            forceArgs.push_back(&exclusionMasks.getDevicePointer());
+            forceArgs.push_back(&tileCounter.getDevicePointer());
+        }
     }
     hasInitializedParams = false;
     paramStartIndex = forceArgs.size();
@@ -308,6 +323,11 @@ void CudaNonbondedUtilities::initialize(const System& system) {
     if (energyParameterDerivatives.size() > 0)
         forceArgs.push_back(&context.getEnergyParamDerivBuffer().getDevicePointer());
     if (useCutoff) {
+        checkArgs.push_back(&context.getPosq().getDevicePointer());
+        checkArgs.push_back(&oldPositions.getDevicePointer());
+        checkArgs.push_back(&rebuildNeighborList.getDevicePointer());
+        checkArgs.push_back(&checkIndex);
+        checkArgs.push_back(&tileCounter.getDevicePointer());
         findBlockBoundsArgs.push_back(&numAtoms);
         findBlockBoundsArgs.push_back(context.getPeriodicBoxSizePointer());
         findBlockBoundsArgs.push_back(context.getInvPeriodicBoxSizePointer());
@@ -319,6 +339,7 @@ void CudaNonbondedUtilities::initialize(const System& system) {
         findBlockBoundsArgs.push_back(&blockBoundingBox.getDevicePointer());
         findBlockBoundsArgs.push_back(&rebuildNeighborList.getDevicePointer());
         findBlockBoundsArgs.push_back(&blockSizeRange.getDevicePointer());
+        findBlockBoundsArgs.push_back(&tileCounter.getDevicePointer());
         computeSortKeysArgs.push_back(&blockBoundingBox.getDevicePointer());
         computeSortKeysArgs.push_back(&sortedBlocks.getDevicePointer());
         computeSortKeysArgs.push_back(&blockSizeRange.getDevicePointer());
@@ -367,6 +388,15 @@ void CudaNonbondedUtilities::initialize(const System& system) {
         findInteractingBlocksArgs.push_back(&exclusionRowIndices.getDevicePointer());
         findInteractingBlocksArgs.push_back(&oldPositions.getDevicePointer());
         findInteractingBlocksArgs.push_back(&rebuildNeighborList.getDevicePointer());
+        if (useInteractionMasks) {
+            interactionMasksArg = findInteractingBlocksArgs.size();
+            findInteractingBlocksArgs.push_back(&interactionMasks.getDevicePointer());
+        }
+        if (useExclusionMasks) {
+            findInteractingBlocksArgs.push_back(&exclusions.getDevicePointer());
+            findInteractingBlocksArgs.push_back(&exclusionTiles.getDevicePointer());
+            findInteractingBlocksArgs.push_back(&exclusionMasks.getDevicePointer());
+        }
     }
 }
 
@@ -393,14 +423,42 @@ void CudaNonbondedUtilities::prepareInteractions(int forceGroups) {
         double minAllowedSize = 1.999999*maxCutoff;
         if (box.x < minAllowedSize || box.y < minAllowedSize || box.z < minAllowedSize)
             throw OpenMMException("The periodic box size has decreased to less than twice the nonbonded cutoff.");
+
+        // Changing the box changes the distances between atoms even if none of them moves.
+
+        Vec3 vectors[3];
+        context.getPeriodicBoxVectors(vectors[0], vectors[1], vectors[2]);
+        for (int i = 0; i < 3; i++)
+            if (vectors[i] != neighborListBox[i]) {
+                neighborListBox[i] = vectors[i];
+                forceRebuildNeighborList = true;
+            }
     }
     if (!useNeighborList)
         return;
-    if (numTiles == 0)
+
+    // If there are several devices, the load balancing can leave no blocks for this one.  It still needs an empty neighbor
+    // list.  The masked loop also computes the tiles with exclusions, so it needs all of the following in every evaluation.
+
+    if (numBlocks == 0 && !useMaskedLoop && !forceRebuildNeighborList)
         return;
 
-    // Compute the neighbor list.
+    if (usePadding && !forceRebuildNeighborList && !neighborListIsShared) {
+        // Usually the neighbor list from an earlier step can still be used.  Only start a check for that now.  Its result is
+        // needed when computeInteractions() is called.  In the meantime, other kernels can be launched.
 
+        checkIndex = (checkIndex == INT_MAX ? 2 : checkIndex+1);
+        context.executeKernel(kernels.checkNeighborListKernel, &checkArgs[0], context.getNumAtoms());
+        rebuildNeighborList.download(&pinnedCountBuffer[2], false);
+        cuEventRecord(downloadCountEvent, context.getCurrentStream());
+        checkIsPending = true;
+        checkGroups = forceGroups;
+    }
+    else
+        buildNeighborList(kernels);
+}
+
+void CudaNonbondedUtilities::buildNeighborList(KernelSet& kernels) {
     context.executeKernel(kernels.findBlockBoundsKernel, &findBlockBoundsArgs[0], context.getNumAtomBlocks());
     context.executeKernel(kernels.computeSortKeysKernel, &computeSortKeysArgs[0], context.getNumAtomBlocks());
     blockSorter->sort(sortedBlocks);
@@ -409,6 +467,17 @@ void CudaNonbondedUtilities::prepareInteractions(int forceGroups) {
     forceRebuildNeighborList = false;
     interactionCount.download(pinnedCountBuffer, false);
     cuEventRecord(downloadCountEvent, context.getCurrentStream());
+    checkIsPending = false;
+    neighborListWasRebuilt = true;
+}
+
+void CudaNonbondedUtilities::finishCheck() {
+    checkIsPending = false;
+    cuEventSynchronize(downloadCountEvent);
+    if (pinnedCountBuffer[2] == checkIndex || forceRebuildNeighborList) {
+        forceRebuildNeighborList = true;
+        buildNeighborList(groupKernels[checkGroups]);
+    }
 }
 
 void CudaNonbondedUtilities::initParamArgs() {
@@ -423,6 +492,8 @@ void CudaNonbondedUtilities::initParamArgs() {
 void CudaNonbondedUtilities::computeInteractions(int forceGroups, bool includeForces, bool includeEnergy) {
     if ((forceGroups&groupFlags) == 0)
         return;
+    if (checkIsPending)
+        finishCheck();
     KernelSet& kernels = groupKernels[forceGroups];
     if (kernels.hasForces && (includeForces || includeEnergy)) {
         CUfunction& kernel = (includeForces ? (includeEnergy ? kernels.forceEnergyKernel : kernels.forceKernel) : kernels.energyKernel);
@@ -430,10 +501,11 @@ void CudaNonbondedUtilities::computeInteractions(int forceGroups, bool includeFo
             kernel = createInteractionKernel(kernels.source, parameters, arguments, true, true, forceGroups, includeForces, includeEnergy);
         if (!hasInitializedParams)
             initParamArgs();
-        context.executeKernel(kernel, &forceArgs[0], numForceThreadBlocks*forceThreadBlockSize, forceThreadBlockSize);
+        context.executeKernel(kernel, &forceArgs[0], numForceThreadBlocks*interactionKernelBlockSize, interactionKernelBlockSize);
     }
-    if (useNeighborList && numTiles > 0) {
+    if (neighborListWasRebuilt) {
         cuEventSynchronize(downloadCountEvent);
+        neighborListWasRebuilt = false;
         updateNeighborListSize();
     }
 }
@@ -454,7 +526,7 @@ bool CudaNonbondedUtilities::updateNeighborListSize() {
     if (pinnedCountBuffer[0] > maxTiles) {
         maxTiles = (unsigned int) (1.2*pinnedCountBuffer[0]);
         unsigned int numBlocks = context.getNumAtomBlocks();
-        int totalTiles = numBlocks*(numBlocks+1)/2;
+        long long totalTiles = numBlocks*(numBlocks+1LL)/2;
         if (maxTiles > totalTiles)
             maxTiles = totalTiles;
         interactingTiles.resize(maxTiles);
@@ -465,6 +537,12 @@ bool CudaNonbondedUtilities::updateNeighborListSize() {
         if (forceArgs.size() > 0)
             forceArgs[17] = &interactingAtoms.getDevicePointer();
         findInteractingBlocksArgs[7] = &interactingAtoms.getDevicePointer();
+        if (useInteractionMasks) {
+            interactionMasks.resize(CudaContext::TileSize*(size_t) maxTiles);
+            findInteractingBlocksArgs[interactionMasksArg] = &interactionMasks.getDevicePointer();
+            if (useMaskedLoop)
+                forceArgs[20] = &interactionMasks.getDevicePointer();
+        }
     }
     if (pinnedCountBuffer[1] > maxSinglePairs) {
         maxSinglePairs = (unsigned int) (1.2*pinnedCountBuffer[1]);
@@ -511,7 +589,15 @@ void CudaNonbondedUtilities::createKernelsForGroups(int groups) {
         defines["NUM_ATOMS"] = context.intToString(context.getNumAtoms());
         defines["PADDING"] = context.doubleToString(paddedCutoff-maxCutoff);
         defines["PADDED_CUTOFF"] = context.doubleToString(paddedCutoff);
-        defines["PADDED_CUTOFF_SQUARED"] = context.doubleToString(paddedCutoff*paddedCutoff);
+        // Kernels that use the interaction masks still compare each distance to the exact cutoff.  A slightly larger
+        // radius ensures that round-off in this test cannot remove a pair they would include.
+        defines["PADDED_CUTOFF_SQUARED"] = context.doubleToString(paddedCutoff*paddedCutoff*(useInteractionMasks ? 1+1e-5 : 1.0));
+        if (useInteractionMasks)
+            defines["STORE_INTERACTION_MASKS"] = "1";
+        if (useMaskedLoop)
+            defines["SORT_INTERACTIONS"] = "1";
+        if (useExclusionMasks)
+            defines["STORE_EXCLUSION_MASKS"] = "1";
         defines["NUM_TILES_WITH_EXCLUSIONS"] = context.intToString(exclusionTiles.getSize());
         if (usePeriodic)
             defines["USE_PERIODIC"] = "1";
@@ -520,13 +606,19 @@ void CudaNonbondedUtilities::createKernelsForGroups(int groups) {
         if (useLargeBlocks)
             defines["USE_LARGE_BLOCKS"] = "1";
         defines["MAX_EXCLUSIONS"] = context.intToString(maxExclusions);
-        defines["MAX_BITS_FOR_PAIRS"] = (canUsePairList ? (context.getComputeCapability() < 8.0 ? "2" : "3") : "0");
+        // For Hopper ESP dispersion, five individual partners are cheaper than evaluating
+        // an entire tile. Kernels that need the tiled neighbor list still disable single pairs.
+        int maxSinglePartners = (context.getComputeCapability() < 8.0 ? 2 : 3);
+        if ((groups & singlePairGroups) != 0)
+            maxSinglePartners = 5;
+        defines["MAX_BITS_FOR_PAIRS"] = context.intToString(canUsePairList && !useMaskedLoop ? maxSinglePartners : 0);
         int binShift = 1;
         while (1<<binShift <= context.getNumAtomBlocks())
             binShift++;
         defines["BIN_SHIFT"] = context.intToString(binShift);
         defines["BLOCK_INDEX_MASK"] = context.intToString((1<<binShift)-1);
         CUmodule interactingBlocksProgram = context.createModule(CudaKernelSources::vectorOps+CudaKernelSources::findInteractingBlocks, defines);
+        kernels.checkNeighborListKernel = context.getKernel(interactingBlocksProgram, "checkNeighborList");
         kernels.findBlockBoundsKernel = context.getKernel(interactingBlocksProgram, "findBlockBounds");
         kernels.computeSortKeysKernel = context.getKernel(interactingBlocksProgram, "computeSortKeys");
         kernels.sortBoxDataKernel = context.getKernel(interactingBlocksProgram, "sortBoxData");
@@ -622,6 +714,24 @@ CUfunction CudaNonbondedUtilities::createInteractionKernel(const string& source,
         load2g<<param.getType()<<" "<<param.getName()<<"2 = global_"<<param.getName()<<"[atom2];\n";
     replacements["LOAD_ATOM2_PARAMETERS_FROM_GLOBAL"] = load2g.str();
     
+    // Defines for neighborlist tiles when using interaction masks.
+
+    const bool useMasks = (useMaskedLoop && isSymmetric && (groups&roundedForceGroups) != 0);
+
+    stringstream declareColumn, storeColumn, load2c;
+    for (const ComputeParameterInfo& param : params) {
+        declareColumn<<param.getType()<<" column_"<<param.getName()<<";\n";
+        storeColumn<<"column_"<<param.getName()<<" = "<<param.getName()<<"1;\n";
+        load2c<<param.getType()<<" "<<param.getName()<<"2;\n";
+        for (int j = 0; j < param.getNumComponents(); j++) {
+            const string component = (param.getNumComponents() == 1 ? "" : "."+suffixes[j]);
+            load2c<<param.getName()<<"2"<<component<<" = real_shfl(column_"<<param.getName()<<component<<", column);\n";
+        }
+    }
+    replacements["DECLARE_COLUMN_PARAMETERS"] = declareColumn.str();
+    replacements["STORE_COLUMN_PARAMETERS"] = storeColumn.str();
+    replacements["LOAD_ATOM2_PARAMETERS_FROM_COLUMN"] = load2c.str();
+
     stringstream clearLocal;
     for (const ComputeParameterInfo& param : params) {
         clearLocal<<"shfl"<<param.getName()<<" = ";
@@ -679,12 +789,19 @@ CUfunction CudaNonbondedUtilities::createInteractionKernel(const string& source,
         defines["USE_SYMMETRIC"] = "1";
     if (useNeighborList)
         defines["USE_NEIGHBOR_LIST"] = "1";
+    if (useMaskedLoop)
+        defines["HAS_INTERACTION_MASKS"] = "1";
+    if (useMasks)
+        defines["USE_INTERACTION_MASKS"] = "1";
+    defines["SEPARATE_SMALL_FORCES"] = ((groups&largeForceGroups) == 0 ? "1" : "0");
+    if (useMasks && useExclusionMasks)
+        defines["USE_EXCLUSION_MASKS"] = "1";
     defines["ENABLE_SHUFFLE"] = "1";
     if (includeForces)
         defines["INCLUDE_FORCES"] = "1";
     if (includeEnergy)
         defines["INCLUDE_ENERGY"] = "1";
-    defines["THREAD_BLOCK_SIZE"] = context.intToString(forceThreadBlockSize);
+    defines["THREAD_BLOCK_SIZE"] = context.intToString(interactionKernelBlockSize);
     double maxCutoff = 0.0;
     for (int i = 0; i < 32; i++) {
         if ((groups&(1<<i)) != 0) {
@@ -695,6 +812,8 @@ CUfunction CudaNonbondedUtilities::createInteractionKernel(const string& source,
         }
     }
     defines["MAX_CUTOFF"] = context.doubleToString(maxCutoff);
+    defines["MAX_CUTOFF_SQUARED"] = context.doubleToString(maxCutoff*maxCutoff);
+    defines["PADDED_CUTOFF"] = context.doubleToString(padCutoff(this->maxCutoff));
     defines["NUM_ATOMS"] = context.intToString(context.getNumAtoms());
     defines["PADDED_NUM_ATOMS"] = context.intToString(context.getPaddedNumAtoms());
     defines["NUM_BLOCKS"] = context.intToString(context.getNumAtomBlocks());
@@ -715,4 +834,11 @@ CUfunction CudaNonbondedUtilities::createInteractionKernel(const string& source,
 
 void CudaNonbondedUtilities::setKernelSource(const string& source) {
     kernelSource = source;
+    interactionKernelBlockSize = forceThreadBlockSize;
+}
+
+void CudaNonbondedUtilities::setInteractionKernelBlockSize(int blockSize) {
+    if (blockSize < 32 || blockSize%32 != 0 || blockSize > forceThreadBlockSize)
+        throw OpenMMException("Invalid CUDA nonbonded interaction kernel block size");
+    interactionKernelBlockSize = blockSize;
 }

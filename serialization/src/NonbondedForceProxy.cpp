@@ -40,8 +40,23 @@ NonbondedForceProxy::NonbondedForceProxy() : SerializationProxy("NonbondedForce"
 }
 
 void NonbondedForceProxy::serialize(const void* object, SerializationNode& node) const {
-    node.setIntProperty("version", 4);
     const NonbondedForce& force = *reinterpret_cast<const NonbondedForce*>(object);
+    int order, ex, ey, ez;
+    force.getESPParameters(order, ex, ey, ez);
+    if (order != 7 || ex != 0 || ey != 0 || ez != 0) {
+        node.setIntProperty("version", 6);
+        node.setIntProperty("reciprocalSpaceKernelType", force.getReciprocalSpaceKernelType());
+        node.setIntProperty("espOrder", order);
+        node.setIntProperty("espNx", ex);
+        node.setIntProperty("espNy", ey);
+        node.setIntProperty("espNz", ez);
+    }
+    else if (force.getReciprocalSpaceKernelType() == NonbondedForce::PMEKernel)
+        node.setIntProperty("version", 4);
+    else {
+        node.setIntProperty("version", 5);
+        node.setIntProperty("reciprocalSpaceKernelType", force.getReciprocalSpaceKernelType());
+    }
     node.setIntProperty("forceGroup", force.getForceGroup());
     node.setStringProperty("name", force.getName());
     node.setIntProperty("method", (int) force.getNonbondedMethod());
@@ -102,7 +117,7 @@ void NonbondedForceProxy::serialize(const void* object, SerializationNode& node)
 
 void* NonbondedForceProxy::deserialize(const SerializationNode& node) const {
     int version = node.getIntProperty("version");
-    if (version < 1 || version > 4)
+    if (version < 1 || version > 6)
         throw OpenMMException("Unsupported version number");
     NonbondedForce* force = new NonbondedForce();
     try {
@@ -112,6 +127,11 @@ void* NonbondedForceProxy::deserialize(const SerializationNode& node) const {
         force->setCutoffDistance(node.getDoubleProperty("cutoff"));
         force->setUseSwitchingFunction(node.getBoolProperty("useSwitchingFunction", false));
         force->setSwitchingDistance(node.getDoubleProperty("switchingDistance", -1.0));
+        if (version >= 5)
+            force->setReciprocalSpaceKernelType((NonbondedForce::ReciprocalSpaceKernelType) node.getIntProperty("reciprocalSpaceKernelType"));
+        if (version >= 6)
+            force->setESPParameters(node.getIntProperty("espOrder"), node.getIntProperty("espNx"),
+                                    node.getIntProperty("espNy"), node.getIntProperty("espNz"));
         force->setEwaldErrorTolerance(node.getDoubleProperty("ewaldTolerance"));
         force->setReactionFieldDielectric(node.getDoubleProperty("rfDielectric"));
         force->setUseDispersionCorrection(node.getIntProperty("dispersionCorrection"));

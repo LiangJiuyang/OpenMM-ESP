@@ -176,7 +176,6 @@ int main() {
             test = temporary / "test.cpp"
             test.write_text(textwrap.dedent(cpp))
             executable = temporary / "test"
-            embedded_header = temporary
             shader_names = ("hippoComputeField", "hippoFixedField", "hippoMutualField")
             (temporary / "CommonAmoebaKernelSources.h").write_text(
                 "#include <string>\nnamespace OpenMM { struct CommonAmoebaKernelSources {\n"+

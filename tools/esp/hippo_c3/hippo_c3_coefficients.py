@@ -110,18 +110,18 @@ def _scalar_reference(z, split, derivative=0):
     return np.asarray(Q.polyval(np.asarray(z, np.longdouble), Q.polyder(_scalar_power(split), derivative)), float)
 
 
-def design_split(c=14.471, count=8):
-    """C3 scalar: integrand jets0..2 vanish, psi(0)=1, Phi(1)=1."""
-    if count < 4:
-        raise ValueError("C3 scalar requires at least four even PSWFs")
+def design_split(c=14.471, count=8, smoothness=3):
+    """Order-p scalar: the first p integrand jets vanish at the cutoff."""
+    if smoothness not in (2, 3) or count < smoothness+1:
+        raise ValueError("insufficient basis or unsupported scalar smoothness")
     basis = pswf_basis(c, count)
-    A = np.vstack([2*basis[:, 0]]+[L.legval(1., L.legder(basis.T, d)) for d in range(3)])
-    a, lambdas, objective = _concentration_solution(c, basis, A, [1., 0., 0., 0.])
+    A = np.vstack([2*basis[:, 0]]+[L.legval(1., L.legder(basis.T, d)) for d in range(smoothness)])
+    a, lambdas, objective = _concentration_solution(c, basis, A, [1.]+[0.]*smoothness)
     psi = a@basis
     gauge = L.legval(0., psi)
     psi, a = psi/gauge, a/gauge
     c0 = psi[0]
-    split = dict(c_s=float(c), scalar_smoothness=3, basis_count=count,
+    split = dict(c_s=float(c), scalar_smoothness=smoothness, basis_count=count,
         pswf_coefficients=a.tolist(), lambdas=lambdas.tolist(),
         legendre_coefficients=psi.tolist(), psi0=float(L.legval(0., psi)),
         c0=float(c0), phi_at_one=1., concentration=objective,
@@ -133,21 +133,21 @@ def design_split(c=14.471, count=8):
         if d: bare *= 2*d-1
         cutoff.append(float(bare-(-2.)**d*_scalar_reference(1., split, d)))
     split["near_cutoff_radial_jets"] = cutoff
-    split["cutoff_statement"] = "C3 only; radial orders4/5 can jump to zero beyond cutoff"
+    split["cutoff_statement"] = f"C{smoothness} only; radial orders{smoothness+1}/{smoothness+2} can jump to zero beyond cutoff"
     return split
 
 
-def design_window(P, c=14.471, count=5):
-    """Integral-one compact C3 window; basis_count is separate from stencil P."""
+def design_window(P, c=14.471, count=5, smoothness=3):
+    """Integral-one compact window; basis_count is separate from stencil P."""
     if P not in (5, 6, 7):
         raise ValueError("fixed diagnostic stencils are P5/P6/P7")
-    if count < 5:
-        raise ValueError("C3 window requires at least five even PSWFs, independently of stencil P")
+    if smoothness not in (2, 3) or count < smoothness+2:
+        raise ValueError("insufficient basis or unsupported window smoothness")
     basis = pswf_basis(c, count)
-    A = np.vstack([P*basis[:, 0]]+[(2/P)**d*L.legval(1., L.legder(basis.T, d)) for d in range(4)])
-    a, lambdas, objective = _concentration_solution(c, basis, A, [1., 0., 0., 0., 0.])
+    A = np.vstack([P*basis[:, 0]]+[(2/P)**d*L.legval(1., L.legder(basis.T, d)) for d in range(smoothness+1)])
+    a, lambdas, objective = _concentration_solution(c, basis, A, [1.]+[0.]*(smoothness+1))
     psi = a@basis
-    return dict(P=P, c_w=float(c), basis_count=count, window_endpoint_order=3,
+    return dict(P=P, c_w=float(c), basis_count=count, window_endpoint_order=smoothness,
         pswf_coefficients=a.tolist(), legendre_coefficients=psi.tolist(),
         lambdas=lambdas.tolist(), concentration=objective, integral=float(P*psi[0]),
         endpoint_jets=[float((2/P)**d*L.legval(1., L.legder(psi, d))) for d in range(4)],
@@ -194,6 +194,7 @@ def fit_window(window, max_degree=20, tolerance=1e-7, check_points=1001):
     """Search degrees7 upward; constrain both endpoint jets0..3 per lane."""
     P, c = window["P"], window["c_w"]
     source = np.asarray(window["legendre_coefficients"])
+    endpoint_order = window.get("window_endpoint_order", 3)
     xt = np.cos(np.pi*(np.arange(192)+.5)/192)
     xx = np.linspace(-.5, .5, check_points)
     y = np.array([(2*xx+P-1-2*lane)/P for lane in range(P)])
@@ -204,7 +205,7 @@ def fit_window(window, max_degree=20, tolerance=1e-7, check_points=1001):
         lanes = []
         for lane in range(P):
             ends = (np.array([-1., 1.])+P-1-2*lane)/P
-            targets = [0. if abs(yend) >= 1 else float(L.legval(yend, L.legder(source, d)))/P**d
+            targets = [0. if abs(yend) >= 1 and d <= endpoint_order else float(L.legval(yend, L.legder(source, d)))/P**d
                        for yend in ends for d in range(4)]
             values = L.legval((xt+P-1-2*lane)/P, source)
             co = _constrained_cheb_fit(xt, values, degree, [-1.]*4+[1.]*4,

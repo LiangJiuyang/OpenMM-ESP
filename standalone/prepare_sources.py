@@ -15,6 +15,8 @@ def prepare(root, output):
     serialization = amoeba / "serialization"
     common = amoeba / "platforms" / "common" / "src"
     cuda = amoeba / "platforms" / "cuda" / "src"
+    core = root / "platforms" / "common"
+    core_cuda = root / "platforms" / "cuda" / "src"
     include = output / "include"
     src = output / "src"
     models = {
@@ -28,21 +30,31 @@ def prepare(root, output):
         text = text.replace("OPENMM_EXPORT_AMOEBA ", "")
         text = text.replace("openmm/amoebaKernels.h", "EspKernels.h")
         text = text.replace("CommonAmoebaKernelSources", "EspKernelSources")
+        text = text.replace("CudaAmoebaKernelSources", "EspKernelSources")
+        text = re.sub(r"\bCudaKernelSources::", "EspKernelSources::", text)
         text = re.sub(r'^#include "(?:openmm/)?internal/windowsExportAmoeba.h"\n', "", text, flags=re.M)
         if text.startswith("#ifndef "):
             guard = text.splitlines()[0].split()[1]
             text = text.replace(guard, "OPENMM_ESP_GENERATED_" + guard)
         return text
 
+    written = set()
+
     def write(path, text):
+        written.add(path)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
 
-    # Stage the candidate's loaders and mathematical dependency explicitly.
+    # Stage the coefficients, their loaders and the other helper classes.
     # Wheels also carry the selected editable records and runtime text payloads.
-    for name in ("HippoEspPswf.h", "HippoC3Coefficients.h", "HippoD6C3Coefficients.h",
-                 "HippoNearCache.h", "HippoNearPack.h", "HippoNearRuntime.h"):
-        write(include / name, rename((common / name).read_text()))
+    for path in sorted(common.glob("*.h")) + sorted(common.glob("*.inc")):
+        if path.name != "AmoebaCommonKernels.h":
+            write(include / path.name, rename(path.read_text()))
+
+    # The mesh classes are part of the OpenMM library in the integrated build.  Official OpenMM does not have them.
+    for name in ("GridBricks", "GridConvolution"):
+        write(include / "openmm" / "common" / (name + ".h"), (core / "include/openmm/common" / (name + ".h")).read_text())
+        write(src / (name + ".cpp"), (core / "src" / (name + ".cpp")).read_text())
     coefficients = root / "tools" / "esp" / "hippo_c3" / "coefficients"
     for name in ("coulomb-P7.txt", "coulomb-P7.json", "dispersion-P5.txt", "dispersion-P5.json", "manifest.json"):
         write(output / "hippo_c3_coefficients" / name, (coefficients / name).read_text())
@@ -98,7 +110,14 @@ namespace OpenMM {
 """ + "\n\n".join(declarations) + "\n\n} // namespace OpenMM\n\n#endif\n"
     write(include / "EspKernels.h", rename(kernel_header))
 
-    shader_names = set()
+    # The directory and the file name extension of the kernels in each class of OpenMM
+    shader_directories = {
+        "CommonAmoebaKernelSources": (common / "kernels", ".cc"),
+        "CudaAmoebaKernelSources": (cuda / "kernels", ".cu"),
+        "CommonKernelSources": (core / "src" / "kernels", ".cc"),
+        "CudaKernelSources": (core_cuda / "kernels", ".cu"),
+    }
+    shaders = {}
     for path in [
         common / "AmoebaCommonKernels.h",
         common / "AmoebaCommonKernels.cpp",
@@ -106,23 +125,38 @@ namespace OpenMM {
         cuda / "AmoebaCudaKernels.h",
         cuda / "AmoebaCudaKernels.cpp",
     ]:
-        text = rename(path.read_text())
-        text = re.sub(r'^#include "(?:CommonKernelSources|CudaAmoebaKernelSources|CudaKernelSources).h"\n', "", text, flags=re.M)
+        text = path.read_text()
+        for old, name in re.findall(r"\b(\w+KernelSources)::(\w+)", text):
+            directory, extension = shader_directories[old]
+            shader = directory / (name + extension)
+            if shaders.setdefault("corePme" if shader == core / "src/kernels/pme.cc" else name, shader) != shader:
+                raise ValueError(f"Two kernels have the name {name}")
+        text = rename(text)
+        text = re.sub(r'^#include "(?:CommonKernelSources|CudaKernelSources).h"\n', "", text, flags=re.M)
         text = text.replace("CommonKernelSources::pme", "EspKernelSources::corePme")
         if path.name in ("AmoebaCommonKernels.cpp", "HippoCommonKernels.cpp"):
             text = text.replace('#include "AmoebaCommonKernels.h"', '#include "AmoebaCommonKernels.h"\n#include "EspCudaBuffers.h"')
             text = text.replace("cc.clearBuffer(", "clearEspBuffer(cc, ")
             text = text.replace("cc.addAutoclearBuffer(", "addEspAutoclearBuffer(cc, ")
             text = text.replace("ContextDeselector deselector(", "EspContextDeselector deselector(")
-        shader_names.update(re.findall(r"EspKernelSources::(\w+)", text))
+            # These functions do not exist in official OpenMM.
+            text = text.replace("cc.findFastGridDimension(", "GridConvolution::findFastSize(cc, ")
+            text = text.replace("cc.getCacheBlockSize()", "getEspCacheBlockSize(cc)")
+            text = text.replace(" && nb.requestInteractionMasks()", "")
+            text = re.sub(r" &&\n +nb.requestInteractionMasks\(\)", "", text)
+            # The kernels do not use this argument if FIND_PAIRS_IN_ALL_TILES is defined.
+            text = text.replace("nb.getInteractionMasks()", "nb.getInteractingAtoms()")
+            for name in ("findFastGridDimension", "getCacheBlockSize", "InteractionMasks"):
+                if name in text:
+                    raise ValueError(f"{path.name} uses {name}, which official OpenMM does not have")
         write((include if path.suffix == ".h" else src) / path.name, text)
 
     shader_declarations = []
     shader_definitions = []
-    for name in sorted(shader_names):
-        shader = (root / "platforms/common/src/kernels/pme.cc" if name == "corePme"
-                  else common / "kernels" / (name + ".cc"))
+    for name, shader in sorted(shaders.items()):
         code = shader.read_text()
+        if name == "compactTiles":
+            code = "#define FIND_PAIRS_IN_ALL_TILES\n" + code
         delimiter = "OPENMMESP_KERNEL"
         if f'){delimiter}"' in code:
             raise ValueError(f"Unexpected raw string delimiter in {shader}")
@@ -134,6 +168,12 @@ namespace OpenMM {
           "#pragma once\n#include <string>\n\nnamespace OpenMM {\nstruct EspKernelSources {\n"
           + "".join(shader_declarations) + "};\n}\n")
     write(src / "EspKernelSources.cpp", '#include "EspKernelSources.h"\n\n' + "".join(shader_definitions))
+
+    # Remove the files that an earlier version of the sources staged in this directory.
+    for directory in (include, src, output / "hippo_c3_coefficients"):
+        for path in directory.rglob("*"):
+            if path.is_file() and path not in written:
+                path.unlink()
 
 
 if __name__ == "__main__":

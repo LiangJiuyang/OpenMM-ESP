@@ -27,6 +27,7 @@
  * USE OR OTHER DEALINGS IN THE SOFTWARE.                                     *
  * -------------------------------------------------------------------------- */
 
+#include <memory>
 #include "openmm/internal/AssertionUtilities.h"
 #include "openmm/NonbondedForce.h"
 #include "openmm/serialization/XmlSerializer.h"
@@ -160,9 +161,44 @@ void testSerialization() {
     }
 }
 
+static void testESPParameters() {
+    for (auto kernel : {NonbondedForce::PMEKernel, NonbondedForce::ESPKernel, NonbondedForce::ESPC2Kernel}) {
+        NonbondedForce force;
+        force.setReciprocalSpaceKernelType(kernel);
+        for (const auto& params : vector<vector<int>>{{7, 0, 0, 0}, {5, 0, 0, 0}, {5, 23, 25, 27}, {7, 32, 40, 48}}) {
+            force.setESPParameters(params[0], params[1], params[2], params[3]);
+            stringstream xml;
+            XmlSerializer::serialize(&force, "Force", xml);
+            bool custom = (params[0] != 7 || params[1] != 0);
+            ASSERT((xml.str().find("espOrder=") != string::npos) == custom);
+            ASSERT((xml.str().find("reciprocalSpaceKernelType") != string::npos) == (custom || kernel != NonbondedForce::PMEKernel));
+            std::unique_ptr<NonbondedForce> copy(XmlSerializer::deserialize<NonbondedForce>(xml));
+            ASSERT_EQUAL(kernel, copy->getReciprocalSpaceKernelType());
+            int order, nx, ny, nz;
+            copy->getESPParameters(order, nx, ny, nz);
+            ASSERT_EQUAL(params[0], order);
+            ASSERT_EQUAL(params[1], nx);
+            ASSERT_EQUAL(params[2], ny);
+            ASSERT_EQUAL(params[3], nz);
+        }
+    }
+    for (const auto& params : vector<vector<int>>{{6, 0, 0, 0}, {5, 0, 16, 16}, {5, 4, 16, 16}, {7, -1, 16, 16}}) {
+        NonbondedForce force;
+        bool threw = false;
+        try {
+            force.setESPParameters(params[0], params[1], params[2], params[3]);
+        }
+        catch (const OpenMMException&) {
+            threw = true;
+        }
+        ASSERT(threw);
+    }
+}
+
 int main() {
     try {
         testSerialization();
+        testESPParameters();
     }
     catch(const exception& e) {
         cout << "exception: " << e.what() << endl;

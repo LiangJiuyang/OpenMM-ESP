@@ -12,11 +12,15 @@ from openmm import app, unit as u
 from fixtures import GROUP, POSITIONS, amoeba_dimer, hippo_dimer
 
 
-def large_mutual():
+def water_box():
     sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools" / "esp"))
-    from amoeba_large_mutual import water_box
+    import amoeba_large_mutual
 
-    topology, positions = water_box(2)
+    return amoeba_large_mutual.water_box(2)
+
+
+def large_amoeba():
+    topology, positions = water_box()
     system = app.ForceField("amoeba2018.xml").createSystem(
         topology, nonbondedMethod=app.PME, nonbondedCutoff=0.9,
         polarization="mutual", rigidWater=False, mutualInducedTargetEpsilon=1e-8,
@@ -31,19 +35,35 @@ def large_mutual():
     return system, force, positions
 
 
+def large_hippo():
+    topology, positions = water_box()
+    system, force = hippo_dimer(molecules=len(positions)//3)
+    system.setDefaultPeriodicBoxVectors(*topology.getPeriodicBoxVectors())
+    force.setEwaldErrorTolerance(1e-5)
+    return system, force, positions
+
+
+# The precision and the kernel type of every case
 CASES = {
-    "amoeba-direct": "mixed",
-    "amoeba-mutual-single": "single",
-    "amoeba-extrapolated": "mixed",
-    "amoeba-large-mutual": "mixed",
-    "hippo-periodic": "mixed",
-    "hippo-periodic-double": "double",
+    "amoeba-direct": ("mixed", "ESPKernel"),
+    "amoeba-mutual-single": ("single", "ESPKernel"),
+    "amoeba-extrapolated": ("mixed", "ESPKernel"),
+    "amoeba-direct-c5": ("single", "ESPC5Kernel"),
+    "amoeba-large-mutual": ("mixed", "ESPKernel"),
+    "amoeba-large-mutual-c5": ("mixed", "ESPC5Kernel"),
+    "hippo-periodic": ("mixed", "ESPKernel"),
+    "hippo-periodic-double": ("double", "ESPKernel"),
+    "hippo-large": ("mixed", "ESPKernel"),
+    "hippo-large-c5": ("mixed", "ESPC5Kernel"),
+    "hippo-large-c5-single": ("single", "ESPC5Kernel"),
 }
 
 
 def make_case(name):
-    if name == "amoeba-large-mutual":
-        return large_mutual()
+    if name.startswith("amoeba-large"):
+        return large_amoeba()
+    if name.startswith("hippo-large"):
+        return large_hippo()
     if name.startswith("amoeba-"):
         polarization = name.split("-")[1]
         system, force = amoeba_dimer(polarization)
@@ -144,24 +164,24 @@ def main():
     arrays, rows = {}, []
     try:
         for name in selected:
-            precision = CASES[name]
+            precision, kernel = CASES[name]
             system, force, positions = make_case(name)
-            if args.save_integrated:
-                force.setReciprocalSpaceKernelType(force.ESPKernel)
-            else:
+            if args.compare_to:
                 force, = replace_forces(system)
+            force.setReciprocalSpaceKernelType(getattr(force, kernel))
             actual = sample(system, force, positions, precision, esp=True)
             if reference is None:
                 arrays.update({f"{name}__{key}": value for key, value in actual.items()})
                 print(f"Integrated ESP recorded for {name}", flush=True)
                 continue
             row = {
-                "case": name, "particles": len(positions), "precision": precision,
+                "case": name, "particles": len(positions), "precision": precision, "kernel": kernel,
                 "relative_to_integrated": errors(actual, {key: reference[f"{name}__{key}"] for key in actual}),
             }
-            if name == "amoeba-large-mutual" or name.startswith("hippo-"):
+            if name.startswith(("amoeba-large", "hippo-")):
                 stock_system, stock_force, stock_positions = make_case(name)
-                stock_force.setEwaldErrorTolerance(1e-7)
+                # A mesh of the large HIPPO system for 1e-7 exceeds the 2 GiB that official OpenMM can clear.
+                stock_force.setEwaldErrorTolerance(1e-6 if name.startswith("hippo-large") else 1e-7)
                 # The reference is double-precision stock PME.  Stock HIPPO in mixed precision differs from its own
                 # double-precision result by about 1.8e-3 in force on this fixture (cancellation in the damping
                 # terms).  The ESP forces promote those terms and no longer share that error, so a comparison in
@@ -173,10 +193,7 @@ def main():
                     stock_same = sample(stock_system, stock_force, stock_positions, precision, esp=False)
                     row["stock_" + precision + "_relative_to_double"] = errors(stock_same, stock)
             print(json.dumps(row), flush=True)
-            # The AMOEBA pair kernels of the plugin come from OpenMM.  In single and mixed precision their rounding error
-            # on the dimer is about 2e-5 in the forces.  The integrated build on main has more accurate kernels for
-            # direct and mutual polarization.
-            assert max(row["relative_to_integrated"].values()) < 5e-5, row
+            assert max(row["relative_to_integrated"].values()) < 5e-6, row
             if "relative_to_stock" in row:
                 assert row["relative_to_stock"]["forces"] < 1e-3, row
             rows.append(row)

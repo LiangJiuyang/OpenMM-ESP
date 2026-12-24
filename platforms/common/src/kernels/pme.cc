@@ -35,12 +35,17 @@ KERNEL void gridSpreadCharge(GLOBAL const real4* RESTRICT posq,
 #endif
         ) {
     // Process the atoms in spatially sorted order.  This improves efficiency when writing
-    // the grid values.  PME_ORDER threads process one atom.
+    // the grid values. Each group of threads processes one atom.
 
     real3 data[PME_ORDER];
     const real scale = RECIP((real) (PME_ORDER-1));
-    for (int i = GLOBAL_ID; i < NUM_ATOMS*PME_ORDER; i += GLOBAL_SIZE) {
-        int atom = pmeAtomGridIndex[i/PME_ORDER].x;
+#ifdef USE_ESP_COULOMB_SPREAD
+    const int threadsPerAtom = 8;
+#else
+    const int threadsPerAtom = PME_ORDER;
+#endif
+    for (int i = GLOBAL_ID; i < NUM_ATOMS*threadsPerAtom; i += GLOBAL_SIZE) {
+        int atom = pmeAtomGridIndex[i/threadsPerAtom].x;
         real4 pos = posq[atom];
 #ifdef CHARGE_FROM_SIGEPS
         const float2 sigEps = sigmaEpsilon[atom];
@@ -65,6 +70,34 @@ KERNEL void gridSpreadCharge(GLOBAL const real4* RESTRICT posq,
         // from global memory.
 
         real3 dr = make_real3(t.x-(int) t.x, t.y-(int) t.y, t.z-(int) t.z);
+#ifdef USE_ESP_COULOMB_SPREAD
+        // One lane evaluates each window polynomial. The remaining lanes
+        // participate in subgroup shuffles without making grid deposits.
+        const int lane = LOCAL_ID & 7;
+        const unsigned int mask = 255u << (LOCAL_ID & 24);
+        const real3 value = espWindowLane(dr, min(lane, PME_ORDER-1));
+        int gz = gridIndex.z+lane;
+        gz -= (gz >= GRID_SIZE_Z ? GRID_SIZE_Z : 0);
+        const real dz = charge*value.z;
+        #pragma unroll
+        for (int iy = 0; iy < PME_ORDER; ++iy) {
+            const real dy = __shfl_sync(mask, value.y, iy, 8);
+            int gy = gridIndex.y+iy;
+            gy -= (gy >= GRID_SIZE_Y ? GRID_SIZE_Y : 0);
+            const real yz = dz*dy;
+            #pragma unroll
+            for (int ix = 0; ix < PME_ORDER; ++ix) {
+                const real add = yz*__shfl_sync(mask, value.x, ix, 8);
+                int gx = gridIndex.x+ix;
+                gx -= (gx >= GRID_SIZE_X ? GRID_SIZE_X : 0);
+                if (lane < PME_ORDER && fabs(add) > 2.3e-10f)
+                    ATOMIC_ADD(&pmeGrid[(gx*GRID_SIZE_Y+gy)*GRID_SIZE_Z+gz], add);
+            }
+        }
+#else
+#ifdef USE_FIXED_CHARGE_ESP
+        espWindow(dr, data, 0);
+#else
         data[PME_ORDER-1] = make_real3(0);
         data[1] = dr;
         data[0] = make_real3(1)-dr;
@@ -79,6 +112,7 @@ KERNEL void gridSpreadCharge(GLOBAL const real4* RESTRICT posq,
         for (int j = 1; j < (PME_ORDER-1); j++)
             data[PME_ORDER-j-1] = scale*((dr+make_real3(j))*data[PME_ORDER-j-2] + (make_real3(PME_ORDER-j)-dr)*data[PME_ORDER-j-1]);
         data[0] = scale*(make_real3(1)-dr)*data[0];
+#endif
 
         // Spread the charge from this atom onto each grid point.  PME_ORDER threads access
         // consecutive addresses.
@@ -117,6 +151,7 @@ KERNEL void gridSpreadCharge(GLOBAL const real4* RESTRICT posq,
                 }
             }
         }
+#endif
     }
 }
 
@@ -134,6 +169,7 @@ KERNEL void finishSpreadCharge(
 
 #endif
 
+#ifndef USE_FIXED_CHARGE_ESP
 KERNEL void reciprocalConvolution(GLOBAL real2* RESTRICT pmeGrid, GLOBAL const real* RESTRICT pmeBsplineModuliX,
         GLOBAL const real* RESTRICT pmeBsplineModuliY, GLOBAL const real* RESTRICT pmeBsplineModuliZ,
         real4 recipBoxVecX, real4 recipBoxVecY, real4 recipBoxVecZ) {
@@ -252,6 +288,8 @@ KERNEL void gridEvaluateEnergy(GLOBAL real2* RESTRICT pmeGrid, GLOBAL mixed* RES
 #endif
 }
 
+#endif // USE_FIXED_CHARGE_ESP
+
 KERNEL void gridInterpolateForce(GLOBAL const real4* RESTRICT posq, GLOBAL mm_ulong* RESTRICT forceBuffers, GLOBAL const real* RESTRICT pmeGrid,
         real4 periodicBoxSize, real4 invPeriodicBoxSize, real4 periodicBoxVecX, real4 periodicBoxVecY, real4 periodicBoxVecZ,
         real4 recipBoxVecX, real4 recipBoxVecY, real4 recipBoxVecZ, GLOBAL const int2* RESTRICT pmeAtomGridIndex,
@@ -295,6 +333,9 @@ KERNEL void gridInterpolateForce(GLOBAL const real4* RESTRICT posq, GLOBAL mm_ul
         // from global memory.
 
         real3 dr = make_real3(t.x-(int) t.x, t.y-(int) t.y, t.z-(int) t.z);
+#ifdef USE_FIXED_CHARGE_ESP
+        espWindow(dr, data, ddata);
+#else
         data[PME_ORDER-1] = make_real3(0);
         data[1] = dr;
         data[0] = make_real3(1)-dr;
@@ -312,9 +353,37 @@ KERNEL void gridInterpolateForce(GLOBAL const real4* RESTRICT posq, GLOBAL mm_ul
         for (int j = 1; j < (PME_ORDER-1); j++)
             data[PME_ORDER-j-1] = scale*((dr+make_real3(j))*data[PME_ORDER-j-2] + (make_real3(PME_ORDER-j)-dr)*data[PME_ORDER-j-1]);
         data[0] = scale*(make_real3(1)-dr)*data[0];
+#endif
 
         // Compute the force on this atom.
 
+#ifdef USE_FIXED_CHARGE_ESP
+        // Contract each z row once for the potential and its derivative.
+        for (int ix = 0; ix < PME_ORDER; ++ix) {
+            int gx = gridIndex.x+ix;
+            gx -= (gx >= GRID_SIZE_X ? GRID_SIZE_X : 0);
+            real valY = 0, gradY = 0, gradZ = 0;
+            for (int iy = 0; iy < PME_ORDER; ++iy) {
+                int gy = gridIndex.y+iy;
+                gy -= (gy >= GRID_SIZE_Y ? GRID_SIZE_Y : 0);
+                int base = (gx*GRID_SIZE_Y+gy)*GRID_SIZE_Z;
+                real valZ = 0, derivZ = 0;
+                for (int iz = 0; iz < PME_ORDER; ++iz) {
+                    int gz = gridIndex.z+iz;
+                    gz -= (gz >= GRID_SIZE_Z ? GRID_SIZE_Z : 0);
+                    real v = pmeGrid[base+gz];
+                    valZ += data[iz].z*v;
+                    derivZ += ddata[iz].z*v;
+                }
+                valY += data[iy].y*valZ;
+                gradY += ddata[iy].y*valZ;
+                gradZ += data[iy].y*derivZ;
+            }
+            force.x += ddata[ix].x*valY;
+            force.y += data[ix].x*gradY;
+            force.z += data[ix].x*gradZ;
+        }
+#else
         for (int ix = 0; ix < PME_ORDER; ix++) {
             int xbase = gridIndex.x+ix;
             xbase -= (xbase >= GRID_SIZE_X ? GRID_SIZE_X : 0);
@@ -340,6 +409,7 @@ KERNEL void gridInterpolateForce(GLOBAL const real4* RESTRICT posq, GLOBAL mm_ul
                 }
             }
         }
+#endif
         real forceX = -q*(force.x*GRID_SIZE_X*recipBoxVecX.x);
         real forceY = -q*(force.x*GRID_SIZE_X*recipBoxVecY.x+force.y*GRID_SIZE_Y*recipBoxVecY.y);
         real forceZ = -q*(force.x*GRID_SIZE_X*recipBoxVecZ.x+force.y*GRID_SIZE_Y*recipBoxVecZ.y+force.z*GRID_SIZE_Z*recipBoxVecZ.z);

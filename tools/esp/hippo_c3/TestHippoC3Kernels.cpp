@@ -21,8 +21,36 @@ namespace fp64 {
 using real=double;
 #include "emitted_helpers.h"
 }
+namespace standard {
+using real=float;
+#include "standard_hermite.h"
+}
+
+// Sample both neighboring float coordinates at every Hermite interval boundary,
+// plus interior coordinates. The independent FP64 Chebyshev polynomial is in z=x*x.
+static void checkStandardDispersion(const hippoD6C3::Coefficients& d) {
+    const float2* payload = reinterpret_cast<const float2*>(d.hermite.data());
+    auto check = [&](float x) {
+        const auto truth = hippoD6C3::globalAt(d.h, (double) x*x);
+        const double derivative = 2*x*truth.second;
+        float value, slope;
+        standard::lookupEspDispersionS6(x, payload, &value, &slope);
+        assert(abs(value-truth.first) <= 5e-7*max(1.0, abs(truth.first)));
+        assert(abs(slope-derivative) <= 5e-7*max(1.0, abs(derivative)));
+    };
+    for (int i = 0; i <= d.intervals; i++) {
+        float x = (float) sqrt((double) i/d.intervals);
+        check(x);
+        check(nextafter(x, 0.0f));
+        check(nextafter(x, 1.0f));
+        if (i < d.intervals)
+            check((float) sqrt((i+0.5)/d.intervals));
+    }
+}
+
 int main(int argc,char** argv) {
-    assert(argc==3);
+    assert(argc==4);
+    checkStandardDispersion(*hippoD6C3::load(argv[3]));
     auto c=hippoC3::load(argv[1]);auto d=hippoD6C3::load(argv[2]);
     c->nearMode="table";d->evaluator="hermite";
     vector<float> direct[6],correction[6];hippoC3::buildNativeTables(*c,4096,direct,correction);

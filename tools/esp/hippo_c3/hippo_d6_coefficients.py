@@ -75,18 +75,18 @@ def _compact_basis(q, basis, quadrature=320):
 
 
 def design_split(c=14.471, count=8, tail_start=None, tail_max=128.,
-                 regularization_relative=1e-14):
-    """Five physical constraints and force-weighted true compact tail fit."""
-    if count < 5:
-        raise ValueError("inverse-sixth C3 split requires at least five even PSWFs")
+                 regularization_relative=1e-14, smoothness=3):
+    """Constrain origin and cutoff jets, then minimize the force-weighted compact tail."""
+    if smoothness not in (2, 3) or count < smoothness+2:
+        raise ValueError("insufficient basis or unsupported dispersion smoothness")
     if not 0 < regularization_relative <= 1e-10:
         raise ValueError("declared positive conditioning regularization <=1e-10 required")
     basis = pswf_basis(c, count)
     rows = [L.legval(0., basis.T)]
-    for j in range(4):
+    for j in range(smoothness+1):
         derivs = [L.legval(1., L.legder(basis.T, j+d)) for d in range(3)]
         rows.append(((j-2)*(j-4)*derivs[0]+(2*j-5)*derivs[1]+derivs[2])/8)
-    A, rhs = np.array(rows), np.array([1., 0., 0., 0., 0.])
+    A, rhs = np.array(rows), np.array([1.]+[0.]*(smoothness+1))
     point, Z, B, d = _affine(A, rhs)
     feasible = point.copy()
     start = c if tail_start is None else float(tail_start)
@@ -110,8 +110,8 @@ def design_split(c=14.471, count=8, tail_start=None, tail_max=128.,
     polynomial = point@basis
     physical = A@point-rhs
     singular = np.linalg.svd(B, compute_uv=False)
-    result = dict(c_s=float(c), scalar_smoothness=3, basis_count=count,
-        constraint_rank=5, free_dimension=int(Z.shape[1]),
+    result = dict(c_s=float(c), scalar_smoothness=smoothness, basis_count=count,
+        constraint_rank=len(rows), free_dimension=int(Z.shape[1]),
         pswf_coefficients=point.tolist(), legendre_coefficients=polynomial.tolist(),
         w_origin=float(L.legval(0., polynomial)),
         g_cutoff_jets=physical[1:].tolist(),

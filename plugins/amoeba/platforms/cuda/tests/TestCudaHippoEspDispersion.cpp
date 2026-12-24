@@ -5,6 +5,7 @@
 
 #include "CudaAmoebaTests.h"
 #include "EspDispersionSplit.h"
+#include "HippoC5Coefficients.h"
 #include "openmm/Context.h"
 #include "openmm/HippoNonbondedForce.h"
 #include "openmm/OpenMMException.h"
@@ -13,6 +14,7 @@
 #include "openmm/internal/AssertionUtilities.h"
 #include <cmath>
 #include <iostream>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -21,7 +23,7 @@ using namespace std;
 
 struct Evaluation {
     double energy;
-    vector<Vec3> forces;
+    vector<Vec3> forces, dipoles;
 };
 
 struct Options {
@@ -33,6 +35,7 @@ struct Options {
     bool dispersionOnly = false;
     double dispersionExceptionScale = 0.0;  // the dispersion scale of the intramolecular exceptions
     vector<int> dispersionMesh = {0, 0, 0};
+    string damping;  // the platform property HippoDamping, or empty for the default (Standard)
 };
 
 /**
@@ -90,7 +93,7 @@ static HippoNonbondedForce* buildSystem(System& system, int numWaters, const Vec
 }
 
 /**
- * Compute the energy and forces.
+ * Compute the energy, forces and induced dipoles.
  *
  * @param newBox   if this is not NULL, the forces are first computed in box, which is then changed to newBox
  * @param mesh     if this is not NULL, the dimensions of the dispersion mesh are stored into it
@@ -99,7 +102,10 @@ static Evaluation evaluate(const vector<Vec3>& positions, const Vec3* box, const
     System system;
     HippoNonbondedForce* force = buildSystem(system, positions.size()/3, box, opt);
     VerletIntegrator integrator(0.001);
-    Context context(system, integrator, platform);
+    map<string, string> properties;
+    if (!opt.damping.empty())
+        properties["HippoDamping"] = opt.damping;
+    Context context(system, integrator, platform, properties);
     context.setPositions(positions);
     if (newBox != NULL) {
         context.getState(State::Forces | State::Energy);
@@ -108,6 +114,7 @@ static Evaluation evaluate(const vector<Vec3>& positions, const Vec3* box, const
     }
     State state = context.getState(State::Forces | State::Energy);
     Evaluation result = {state.getPotentialEnergy(), state.getForces()};
+    force->getInducedDipoles(context, result.dipoles);
     if (mesh != NULL) {
         double alpha;
         mesh->resize(3);
@@ -195,6 +202,31 @@ static void testAgainstDispersionPme() {
 }
 
 /**
+ * Compare the dispersion of ESPC5Kernel to the one computed with dispersion PME, for an automatic mesh and for one that is so fine
+ * that the table of the Fourier transform must be extended.
+ */
+static void testC5() {
+    const vector<Vec3> pos = makeCluster(4, 0.31);
+    const Vec3 box[3] = {Vec3(1.6, 0, 0), Vec3(0.2, 1.5, 0), Vec3(0.1, 0.3, 1.45)};
+    Options options;
+    options.kernel = HippoNonbondedForce::ESPC5Kernel;
+    options.dispersionOnly = true;
+    Options pmeOptions = options;
+    pmeOptions.kernel = HippoNonbondedForce::PMEKernel;
+    pmeOptions.tolerance = 1e-6;
+    const Evaluation reference = evaluate(pos, box, pmeOptions);
+    compare("C5 against PME", evaluate(pos, box, options), reference, 1e-3, 1e-3);
+    Options fine = options;
+    fine.dispersionMesh = {48, 45, 42};
+    vector<int> mesh;
+    compare("C5 with a fine mesh against PME", evaluate(pos, box, fine, NULL, &mesh), reference, 1e-4, 2e-4);
+    ASSERT_EQUAL_CONTAINERS(fine.dispersionMesh, mesh);
+    Options shorter = fine;
+    shorter.cutoff = 0.6;
+    compare("C5 with cutoff 0.6 against PME", evaluate(pos, box, shorter), reference, 1e-4, 2e-4);
+}
+
+/**
  * Dispersion PME parameters cannot be specified when dispersion uses the ESP mesh.
  */
 static void testRejectsDispersionPmeParameters() {
@@ -237,19 +269,26 @@ static double computeLatticeSum(const Vec3* box) {
 /**
  * A single particle interacts only with its periodic copies.  The mesh also contains its interaction with itself, which is
  * subtracted.  It is about 1000 times larger, and the error is a fraction of it that depends on the tolerance.  The exact
- * force is 0.  The force error is largest for a particle on a mesh point, where the stencil has a point at the end of the
- * window.  The limits are more than twice the errors at these positions, which are the same in all precisions.
+ * force is 0.  With ESPKernel, the force error is largest for a particle on a mesh point, where the stencil has a point at the
+ * end of the window.  The limits are more than twice the errors at these positions, which are the same in all precisions.
  */
 static void testLatticeSum() {
     const double cutoff = 0.7, c6 = 0.04;
     const Vec3 cubic[3] = {Vec3(1.5, 0, 0), Vec3(0, 1.5, 0), Vec3(0, 0, 1.5)};
     const Vec3 triclinic[3] = {Vec3(1.6, 0, 0), Vec3(0.3, 1.5, 0), Vec3(-0.4, 0.5, 1.45)};
     ASSERT_EQUAL_TOL(8.40192397482754, computeLatticeSum(cubic)*pow(1.5, 6), 1e-7);
-    for (double tolerance : {1e-5, 5e-7}) {
-        const int order = hippopswf::select_periodic_hippo_esp_order(tolerance);
-        const EspDispersion::PswfWindow window(hippopswf::build_periodic_hippo_dispersion_coefficients(tolerance, order).c_w);
-        const double selfEnergy = 0.5*c6*c6*EspDispersion::S6(window, 0.0)/pow(cutoff, 6);
-        const double energyLimit = (tolerance == 1e-5 ? 3e-5 : 2e-6), forceLimit = (tolerance == 1e-5 ? 2e-3 : 5e-5);
+    for (int i = 0; i < 3; i++) {
+        const bool useC5 = (i == 2);
+        const double tolerance = (i == 1 ? 5e-7 : 1e-5);
+        double selfEnergy;
+        if (useC5)
+            selfEnergy = 0.5*c6*c6*hippoC5::createDispersion(cutoff)->self;
+        else {
+            const int order = hippopswf::select_periodic_hippo_esp_order(tolerance);
+            const EspDispersion::PswfWindow window(hippopswf::build_periodic_hippo_dispersion_coefficients(tolerance, order).c_w);
+            selfEnergy = 0.5*c6*c6*EspDispersion::S6(window, 0.0)/pow(cutoff, 6);
+        }
+        const double energyLimit = (useC5 ? 2e-4 : i == 0 ? 3e-5 : 2e-6), forceLimit = (useC5 ? 6e-3 : i == 1 ? 5e-5 : 2e-3);
         for (const Vec3* box : {cubic, triclinic}) {
             System system;
             system.setDefaultPeriodicBoxVectors(box[0], box[1], box[2]);
@@ -257,7 +296,7 @@ static void testLatticeSum() {
             HippoNonbondedForce* force = new HippoNonbondedForce();
             system.addForce(force);
             force->setNonbondedMethod(HippoNonbondedForce::PME);
-            force->setReciprocalSpaceKernelType(HippoNonbondedForce::ESPKernel);
+            force->setReciprocalSpaceKernelType(useC5 ? HippoNonbondedForce::ESPC5Kernel : HippoNonbondedForce::ESPKernel);
             force->setCutoffDistance(cutoff);
             force->setSwitchingDistance(cutoff-0.1);
             force->setEwaldErrorTolerance(tolerance);
@@ -272,7 +311,7 @@ static void testLatticeSum() {
                 const Vec3 f = state.getForces()[0];
                 const double energyError = fabs(state.getPotentialEnergy()-expected)/selfEnergy;
                 const double forceError = sqrt(f.dot(f))*cutoff/selfEnergy;
-                cout << (box == cubic ? "cubic" : "triclinic") << " lattice sum, tolerance " << tolerance << ": energy " << state.getPotentialEnergy()
+                cout << (box == cubic ? "cubic" : "triclinic") << " lattice sum, tolerance " << tolerance << (useC5 ? ", C5" : "") << ": energy " << state.getPotentialEnergy()
                      << ", expected " << expected << ", error/self energy " << energyError << ", force " << forceError << endl;
                 ASSERT(energyError < energyLimit);
                 ASSERT(forceError < forceLimit);
@@ -312,11 +351,31 @@ static void testUpdateParameters() {
     compare("updated parameters", {state.getPotentialEnergy(), state.getForces()}, expected, 1e-5, 1e-5);
 }
 
+/**
+ * The single precision damping functions selected with HippoDamping (used in mixed precision) must reproduce the analytic ones.
+ */
+static void testDampingPolicy() {
+    const vector<Vec3> pos = makeCluster(6, 0.31);
+    const Vec3 box[3] = {Vec3(1.9, 0, 0), Vec3(0, 1.9, 0), Vec3(0, 0, 1.9)};
+    Options accurate;
+    accurate.damping = "Accurate";
+    const Evaluation ref = evaluate(pos, box, accurate);
+    for (const char* damping : {"Standard", "Auto"}) {
+        Options opt;
+        opt.damping = damping;
+        const Evaluation test = evaluate(pos, box, opt);
+        compare(string("HippoDamping ")+damping, test, ref, 5e-5, 1e-5);
+        ASSERT(relativeError(test.dipoles, ref.dipoles) < 1e-5);
+    }
+}
+
 void runPlatformTests() {
     testAgainstDispersionPme();
+    testC5();
     testRejectsDispersionPmeParameters();
     testLatticeSum();
     testUpdateParameters();
+    testDampingPolicy();
 }
 
 int main(int argc, char* argv[]) {

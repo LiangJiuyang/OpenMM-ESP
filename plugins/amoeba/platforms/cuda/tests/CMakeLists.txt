@@ -12,10 +12,10 @@ INCLUDE_DIRECTORIES(${OPENMM_DIR}/plugins/amoeba/platforms/common/src)
 # Automatically create tests using files named "Test*.cpp"
 FILE(GLOB TEST_PROGS "*Test*.cpp")
 # Host-only tests (no Context) are registered once below, not per precision.
-SET(HOST_ONLY_TEST_PROGS
-    ${CMAKE_CURRENT_SOURCE_DIR}/TestCudaEspPswfTables.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/TestCudaEspDispersionSplit.cpp)
-LIST(REMOVE_ITEM TEST_PROGS ${HOST_ONLY_TEST_PROGS})
+FILE(GLOB HOST_ONLY_TEST_PROGS "TestCudaEspPswfTables.cpp" "TestCudaEspDispersionSplit.cpp")
+IF (HOST_ONLY_TEST_PROGS)
+    LIST(REMOVE_ITEM TEST_PROGS ${HOST_ONLY_TEST_PROGS})
+ENDIF (HOST_ONLY_TEST_PROGS)
 FOREACH(TEST_PROG ${TEST_PROGS})
     GET_FILENAME_COMPONENT(TEST_ROOT ${TEST_PROG} NAME_WE)
 

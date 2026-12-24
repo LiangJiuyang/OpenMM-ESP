@@ -79,6 +79,7 @@ def main():
     for name, evidence in manifest["math_header_provenance"]["headers"].items():
         assert hashlib.sha256((root/COMMON/name).read_bytes()).hexdigest() == evidence["release_sha256"], "Release math header changed: " + name
     # The original release hashes describe the frozen validation snapshot.
+    # New damping policies change the integrated source text, including inactive branches.
     integrated_sources = manifest.get("integrated_sources", {})
     for name, expected in integrated_sources.get("raw_kernel_sha256", manifest["validated_raw_kernel_sha256"]).items():
         assert hashlib.sha256((root/COMMON/"kernels"/name).read_bytes()).hexdigest() == expected, "Validated source changed: "+name
@@ -150,10 +151,13 @@ def main():
             reference, reference_hashes, unused = probe(args.reference_source_dir.resolve(), "reference", True)
             assert actual == reference, "Public/snapshot buffer parity failed under the same compiler profile"
             assert source_hashes == reference_hashes, "Assembled source parity failed"
+        standard_profile = root/"wrappers/python/openmm/app/hippo_esp_presets/dispersion-P5-pme.txt"
+        (emitted/"standard_hermite.h").write_text(run(
+            [str(temporary/"public_probe"), "--emit-standard-dispersion", str(standard_profile)], env=env))
         executable = temporary/"kernel_probe"
         run(compiler+flags+["-I"+str(include), "-I"+str(emitted),
             str(root/"tools/esp/hippo_c3/TestHippoC3Kernels.cpp"), "-o", str(executable)], env=env)
-        output = run([str(executable), str(data/"coulomb-P7.txt"), str(data/"dispersion-P5.txt")], env=env)
+        output = run([str(executable), str(data/"coulomb-P7.txt"), str(data/"dispersion-P5.txt"), str(standard_profile)], env=env)
         assert "PASS" in output
     print("PASS: profile "+args.compiler_profile+"; strict controls, disabled source restoration, loaded coefficient/source parity, emitted helpers; no GPU execution")
     print("Compiler context: "+json.dumps(dict(command=compiler, identity=identity, flags=flags), sort_keys=True))

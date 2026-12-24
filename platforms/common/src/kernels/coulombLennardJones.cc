@@ -1,6 +1,18 @@
 {
 #if USE_EWALD
     unsigned int includeInteraction = (!isExcluded && r2 < CUTOFF_SQUARED);
+#if USE_ESP_LJ_PAIR
+    if (includeInteraction) {
+#endif
+#if USE_FIXED_CHARGE_ESP
+    #if HAS_COULOMB
+    CHARGE_SCALAR
+    const real chargeEnergy = ONE_4PI_EPS0*CHARGE1*CHARGE2*(invR-chargeFar);
+    const real chargeForce = ONE_4PI_EPS0*CHARGE1*CHARGE2*(invR-chargeFarForce);
+    #else
+    const real chargeEnergy = 0, chargeForce = 0;
+    #endif
+#else
     const real alphaR = EWALD_ALPHA*r;
     const real expAlphaRSqr = EXP(-alphaR*alphaR);
 #if HAS_COULOMB
@@ -18,6 +30,9 @@
 
     const real t = RECIP(1.0f+0.3275911f*alphaR);
     const real erfcAlphaR = (0.254829592f+(-0.284496736f+(1.421413741f+(-1.453152027f+1.061405429f*t)*t)*t)*t)*t*expAlphaRSqr;
+#endif
+    const real chargeEnergy = prefactor*erfcAlphaR;
+    const real chargeForce = prefactor*(erfcAlphaR+alphaR*expAlphaRSqr*TWO_OVER_SQRT_PI);
 #endif
     real tempForce = 0.0f;
 #if HAS_LENNARD_JONES
@@ -41,20 +56,32 @@
 #if DO_LJPME
     // The multiplicative term to correct for the multiplicative terms that are always
     // present in reciprocal space.
+    const float2 sigExpProd = SIGMA_EPSILON1*SIGMA_EPSILON2;
+    const real c6 = 64*sigExpProd.x*sigExpProd.x*sigExpProd.x*sigExpProd.y;
+#if USE_FIXED_CHARGE_ESP
+    #if USE_ESP_LJ_PAIR
+    if (c6 != 0) {
+    #endif
+        DISPERSION_SCALAR
+        ljEnergy += c6*dispersionFar;
+        tempForce += c6*dispersionFarForce;
+    #if USE_ESP_LJ_PAIR
+    }
+    #endif
+#else
     const real dispersionAlphaR = EWALD_DISPERSION_ALPHA*r;
     const real dar2 = dispersionAlphaR*dispersionAlphaR;
     const real dar4 = dar2*dar2;
     const real dar6 = dar4*dar2;
     const real invR2 = invR*invR;
     const real expDar2 = EXP(-dar2);
-    const float2 sigExpProd = SIGMA_EPSILON1*SIGMA_EPSILON2;
-    const real c6 = 64*sigExpProd.x*sigExpProd.x*sigExpProd.x*sigExpProd.y;
     const real coef = invR2*invR2*invR2*c6;
     const real eprefac = 1.0f + dar2 + 0.5f*dar4;
     const real dprefac = eprefac + dar6/6.0f;
     // The multiplicative grid term
     ljEnergy += coef*(1.0f - expDar2*eprefac);
     tempForce += 6.0f*coef*(1.0f - expDar2*dprefac);
+#endif
     // The potential shift accounts for the step at the cutoff introduced by the
     // transition from additive to multiplicative combintion rules and is only
     // needed for the real (not excluded) terms.  By addin these terms to ljEnergy
@@ -67,13 +94,16 @@
     // The multiplicative part of the potential shift
     ljEnergy += MULTSHIFT6*c6;
 #endif
-    tempForce += prefactor*(erfcAlphaR+alphaR*expAlphaRSqr*TWO_OVER_SQRT_PI);
-    tempEnergy += includeInteraction ? ljEnergy + prefactor*erfcAlphaR : 0;
+    tempForce += chargeForce;
+    tempEnergy += includeInteraction ? ljEnergy + chargeEnergy : 0;
 #else
-    tempForce = prefactor*(erfcAlphaR+alphaR*expAlphaRSqr*TWO_OVER_SQRT_PI);
-    tempEnergy += includeInteraction ? prefactor*erfcAlphaR : 0;
+    tempForce = chargeForce;
+    tempEnergy += includeInteraction ? chargeEnergy : 0;
 #endif
     dEdR += includeInteraction ? tempForce*invR*invR : 0;
+#if USE_ESP_LJ_PAIR
+    }
+#endif
 #else
 #ifdef USE_CUTOFF
     unsigned int includeInteraction = (!isExcluded && r2 < CUTOFF_SQUARED);

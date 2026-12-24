@@ -32,6 +32,7 @@
 #include "EspDispersionSplit.h"
 #include "HippoEspPswf.h"
 #include "HippoC3Coefficients.h"
+#include "HippoC5Coefficients.h"
 #include "HippoD6C3Coefficients.h"
 #include "HippoNearCache.h"
 #include "HippoNearRuntime.h"
@@ -40,6 +41,7 @@
 #include "openmm/internal/HippoNonbondedForceImpl.h"
 #include "openmm/internal/NonbondedForceImpl.h"
 #include "SimTKOpenMMRealType.h"
+#include <locale>
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -55,6 +57,10 @@ using namespace std;
 
 namespace {
 
+static const char* getPrecisionName(ComputeContext& cc) {
+    return (cc.getUseDoublePrecision() ? "double" : cc.getUseMixedPrecision() ? "mixed" : "single");
+}
+
 static array<int, 3> selectPeriodicEspGrid(ComputeContext& cc, const System& system,
         const hippopswf::EspCoefficients& coefficients, double cutoff, array<int, 3> grid) {
     const double spacing = M_PI*cutoff/coefficients.c_s;
@@ -68,12 +74,17 @@ static array<int, 3> selectPeriodicEspGrid(ComputeContext& cc, const System& sys
     Vec3 box[3];
     system.getDefaultPeriodicBoxVectors(box[0], box[1], box[2]);
     for (int axis = 0; axis < 3; ++axis) {
-        // A retained reciprocal mode projects onto the full direct box vector.
-        const double size = (grid[axis] == 0 ? max((double) minAuto,
-                ceil(sqrt(box[axis].dot(box[axis]))/spacing)) : grid[axis]);
+        double size = grid[axis];
+        if (grid[axis] == 0) {
+            // A retained reciprocal mode projects onto the full direct box vector.  At loose tolerances the order is
+            // larger than the bandwidth requires, and the window transform (see below) needs a finer grid than the spacing.
+            const double length = sqrt(box[axis].dot(box[axis]));
+            size = max((double) minAuto, ceil(length/spacing));
+            size = max(size, ceil(M_PI*coefficients.P*floor(length/(2*spacing))/coefficients.c_w));
+        }
         if (!isfinite(size) || size > maxAxis)
             throw OpenMMException("HippoNonbondedForce: periodic ESP grid dimension exceeds the supported size");
-        grid[axis] = cc.findLegalFFTDimension((int) size);
+        grid[axis] = (grid[axis] == 0 ? cc.findFastGridDimension((int) size) : cc.findLegalFFTDimension((int) size));
     }
     if ((int64_t) grid[0]*grid[1] > maxElements/grid[2])
         throw OpenMMException("HippoNonbondedForce: periodic ESP grid volume exceeds the supported size");
@@ -239,6 +250,30 @@ CommonCalcHippoNonbondedForceKernel::CommonCalcHippoNonbondedForceKernel(const s
         hasInitializedKernels(false), multipolesAreValid(false), cc(cc), system(system) {
 }
 
+// Embed the validated FP32 coefficients as individual integer literals for the host
+// compiler. Only an eligible CUDA Context needs the corresponding device source.
+static const string& getHippoWaterDampingSource() {
+    static const string source = [] {
+        static const unsigned int bits[] = {
+#include "HippoWaterDampingCoefficients.inc"
+        };
+        ostringstream text;
+        text.imbue(locale::classic());
+        text << "static __device__ const unsigned int hippoWaterBits[] = {\n";
+        for (unsigned int value : bits)
+            text << value << "u,";
+        text << "\n};\n" << CommonAmoebaKernelSources::hippoWaterDamping;
+        return text.str();
+    }();
+    return source;
+}
+
+string CommonCalcHippoNonbondedForceKernel::prepareDampingSource(const string& source) const {
+    if (useStandardDamping)
+        return CommonAmoebaKernelSources::hippoPmeDamping+source;
+    return useWaterDamping ? getHippoWaterDampingSource()+source : source;
+}
+
 CommonCalcHippoNonbondedForceKernel::~CommonCalcHippoNonbondedForceKernel() {
     hippoNearRuntime::release(this);
     hippoC3::release(this);
@@ -255,15 +290,19 @@ void CommonCalcHippoNonbondedForceKernel::initialize(const System& system, const
     if (extrapolationCoefficients.empty())
         throw OpenMMException("HippoNonbondedForce: at least one extrapolation coefficient is required");
     usePeriodic = (force.getNonbondedMethod() == HippoNonbondedForce::PME);
-    useESPKernel = (usePeriodic && force.getReciprocalSpaceKernelType() == HippoNonbondedForce::ESPKernel);
+    useESPKernel = (usePeriodic && force.getReciprocalSpaceKernelType() != HippoNonbondedForce::PMEKernel);
+    const bool useC5 = (useESPKernel && force.getReciprocalSpaceKernelType() == HippoNonbondedForce::ESPC5Kernel);
     ewaldErrorTolerance = force.getEwaldErrorTolerance();
     int requestedEspOrder, espNx, espNy, espNz, dispersionEspNx, dispersionEspNy, dispersionEspNz;
     force.getESPParameters(requestedEspOrder, espNx, espNy, espNz);
     force.getDispersionESPParameters(dispersionEspNx, dispersionEspNy, dispersionEspNz);
-    if (useESPKernel && (!isfinite(ewaldErrorTolerance) || ewaldErrorTolerance < 5e-7 || ewaldErrorTolerance > 0.1))
-        throw OpenMMException("HippoNonbondedForce: ESP requires an Ewald error tolerance between 5e-7 and 0.1");
-    const int periodicEspOrder = (useESPKernel ? (requestedEspOrder == 0 ?
-            hippopswf::select_periodic_hippo_esp_order(ewaldErrorTolerance) : requestedEspOrder) : 0);
+    if (useESPKernel && (!isfinite(ewaldErrorTolerance) || ewaldErrorTolerance < (useC5 ? 1e-5 : 5e-7) || ewaldErrorTolerance > 0.1))
+        throw OpenMMException(useC5 ? "HippoNonbondedForce: C5 ESP requires an Ewald error tolerance between 1e-5 and 0.1" :
+                "HippoNonbondedForce: ESP requires an Ewald error tolerance between 5e-7 and 0.1");
+    if (useC5 && requestedEspOrder != 0 && requestedEspOrder != hippoC5::Order)
+        throw OpenMMException("HippoNonbondedForce: C5 ESP requires an interpolation order of 0 or 5");
+    const int periodicEspOrder = (!useESPKernel ? 0 : useC5 ? hippoC5::Order : requestedEspOrder == 0 ?
+            hippopswf::select_periodic_hippo_esp_order(ewaldErrorTolerance) : requestedEspOrder);
     if (useESPKernel) {
         const int minGrid = 2*periodicEspOrder;
         if ((espNx != 0 && (espNx < minGrid || espNy < minGrid || espNz < minGrid)) ||
@@ -275,14 +314,50 @@ void CommonCalcHippoNonbondedForceKernel::initialize(const System& system, const
     useDispersionPme = (usePeriodic && !useEspDispersion);
     if (useESPKernel && dispersionEspNx != 0 && !useEspDispersion)
         throw OpenMMException("HippoNonbondedForce: explicit dispersion ESP grids require single-device CUDA periodic ESP");
-    // Portable explicit C3/S6 configuration. Unset controls preserve all existing paths.
-    const auto hippoC3Coeffs = hippoC3::configure(this, periodicEspOrder, force.getCutoffDistance(),
-            usePeriodic, useESPKernel, cc.getUseMixedPrecision(), useEspDispersion,
-            force.getEwaldErrorTolerance());
-    const auto hippoD6Coeffs = hippoD6C3::configure(this, hippoC3Coeffs);
-    if (hippoC3Coeffs) {
+    if (useC5) {
+        // The functions are built in.  The environment variables for the C3 profiles are ignored.
+        if (!useEspDispersion)
+            throw OpenMMException("HippoNonbondedForce: C5 ESP is only supported on the CUDA platform");
+        if (!isfinite(force.getCutoffDistance()) || force.getCutoffDistance() <= 0)
+            throw OpenMMException("HippoNonbondedForce: C5 ESP requires a finite, positive cutoff");
+        hippoC5::configure(this, force.getCutoffDistance());
+    }
+    else {
+        // Portable explicit C3/S6 configuration. Unset controls preserve all existing paths.
+        hippoD6C3::configure(this, hippoC3::configure(this, periodicEspOrder, force.getCutoffDistance(),
+                usePeriodic, useESPKernel, cc.getUseMixedPrecision(), useEspDispersion, force.getEwaldErrorTolerance()));
+    }
+    const auto hippoC3Coeffs = hippoC3::get(this);
+    const auto hippoD6Coeffs = hippoD6C3::get(this);
+    Vec3 box[3];
+    system.getDefaultPeriodicBoxVectors(box[0], box[1], box[2]);
+    const array<double, 3> lengths{{sqrt(box[0].dot(box[0])), sqrt(box[1].dot(box[1])), sqrt(box[2].dot(box[2]))}};
+    const bool high = (hippoC3Coeffs && !hippoC3Coeffs->tighterSplit && hippoC3Coeffs->id != "HIPPO-C3-PME-Coulomb-v1");
+    if (hippoC3Coeffs && hippoC3Coeffs->automatic) {
+        const array<int, 3> chargeGrid{{espNx, espNy, espNz}}, dispersionGrid{{dispersionEspNx, dispersionEspNy, dispersionEspNz}};
+        const auto chargeTargets = (useC5 ?
+                hippoC5::meshTargets(lengths, force.getCutoffDistance(), hippoC5::PointsPerCutoff, chargeGrid) :
+                hippoC3::meshTargets(lengths, force.getCutoffDistance(), ewaldErrorTolerance, high, false, chargeGrid, hippoC3Coeffs->reciprocalCut));
+        const auto dispersionTargets = (useC5 ?
+                hippoC5::meshTargets(lengths, force.getCutoffDistance(), hippoC5::DispersionPointsPerCutoff, dispersionGrid) :
+                hippoC3::meshTargets(lengths, force.getCutoffDistance(), ewaldErrorTolerance, high, true, dispersionGrid));
+        const function<int(int)> legalSize = [&](int n) { return cc.findLegalFFTDimension(n); };
+        const function<int(int)> fastSize = [&](int n) { return cc.findFastGridDimension(n); };
+        try {
+            hippoC3::setMesh(*hippoC3Coeffs, hippoC3::fftMesh(chargeTargets, espNx != 0, espNx != 0 ? legalSize : fastSize));
+            hippoD6C3::setMesh(*hippoD6Coeffs, hippoC3::fftMesh(dispersionTargets, dispersionEspNx != 0, dispersionEspNx != 0 ? legalSize : fastSize),
+                    hippoC3Coeffs->mesh);
+        }
+        catch (const std::exception&) {
+            if (!useC5)
+                throw;
+            throw OpenMMException("HippoNonbondedForce: C5 ESP does not support the size of the mesh");
+        }
+    }
+    else if (hippoC3Coeffs) {
         hippoC3::validateMeshes(*hippoC3Coeffs, {espNx, espNy, espNz},
                 {dispersionEspNx, dispersionEspNy, dispersionEspNz}, hippoD6Coeffs->grid);
+        hippoC3::validateFixedMeshes(*hippoC3Coeffs, hippoD6Coeffs->grid, lengths, ewaldErrorTolerance, high);
         if (cc.findLegalFFTDimension(hippoC3Coeffs->grid) != hippoC3Coeffs->grid ||
                 cc.findLegalFFTDimension(hippoD6Coeffs->grid) != hippoD6Coeffs->grid)
             throw OpenMMException("HIPPO C3 requires exact supported Coulomb and dispersion FFT meshes");
@@ -295,9 +370,9 @@ void CommonCalcHippoNonbondedForceKernel::initialize(const System& system, const
         useHippoEspPackedDirectTable = !cc.getUseDoublePrecision();
         useHippoEspWindowGather = true;
     }
-    const bool hippoNearEnabled = hippoNearRuntime::narrowFromEnvironment(useESPKernel,
+    const bool hippoNearEnabled = (useC5 ? cc.getUseMixedPrecision() : hippoNearRuntime::narrowFromEnvironment(useESPKernel,
             bool(hippoC3Coeffs && hippoC3Coeffs->nearMode == "table"),
-            cc.getUseMixedPrecision(), useHippoEspPackedDirectTable, hippopswf::HIPPO_DIRECT_TABLE_POINTS);
+            cc.getUseMixedPrecision(), useHippoEspPackedDirectTable, hippopswf::HIPPO_DIRECT_TABLE_POINTS));
     std::shared_ptr<hippoNearRuntime::State> hippoNearStaged;
     hippopswf::EspCoefficients hippoEspCoeffs;
     bool haveHippoEspCoeffs = false;
@@ -515,6 +590,8 @@ void CommonCalcHippoNonbondedForceKernel::initialize(const System& system, const
         }
         hippoEspBn4ScaleTable.upload(directTables[4]);
         hippoEspBn5ScaleTable.upload(directTables[5]);
+        for (const vector<float>& table : directTables)
+            compactTables.addFunction(hippoDirectTablePoints, [&](int i) { return table[i]; });
         hippoEspBn1CorrTable.upload(correctionTables[1]);
         hippoEspBn2CorrTable.upload(correctionTables[2]);
         hippoEspBn3CorrTable.upload(correctionTables[3]);
@@ -540,6 +617,16 @@ void CommonCalcHippoNonbondedForceKernel::initialize(const System& system, const
             const vector<double>& payload = hippoD6C3::nearPayload(*hippoD6Coeffs);
             espDispS6Table.initialize<double>(cc, payload.size(), "espDispS6Table");
             espDispS6Table.upload(payload);
+            if (hippoD6Coeffs->evaluator == "hermite") {
+                compactTables.addFunction(tablePoints, [&](int i) {
+                    const double s = i/(double) tablePoints;
+                    return hippoD6C3::hermiteAt(*hippoD6Coeffs, s*s).first;
+                });
+                compactTables.addFunction(tablePoints, [&](int i) {
+                    const double s = i/(double) tablePoints;
+                    return 2*s*hippoD6C3::hermiteAt(*hippoD6Coeffs, s*s).second;
+                });
+            }
         }
         else {
             vector<mm_float2> s6Table(tablePoints+2);
@@ -549,6 +636,8 @@ void CommonCalcHippoNonbondedForceKernel::initialize(const System& system, const
             }
             espDispS6Table.initialize<mm_float2>(cc, s6Table.size(), "espDispS6Table");
             espDispS6Table.upload(s6Table);
+            compactTables.addFunction(tablePoints, [&](int i) { return EspDispersion::S6(*espDispWindow, i/(double) tablePoints); });
+            compactTables.addFunction(tablePoints, [&](int i) { return EspDispersion::dS6(*espDispWindow, i/(double) tablePoints); });
         }
     }
     if (usePeriodic) {
@@ -558,7 +647,7 @@ void CommonCalcHippoNonbondedForceKernel::initialize(const System& system, const
             if (pmeAlpha != 0 || nx != 0 || ny != 0 || nz != 0)
                 throw OpenMMException("HippoNonbondedForce: explicit PME parameters cannot be used with the ESP reciprocal-space kernel");
             pmeAlpha = 0.0;
-            const auto grid = (hippoC3Coeffs ? array<int, 3>{{hippoC3Coeffs->grid, hippoC3Coeffs->grid, hippoC3Coeffs->grid}} :
+            const auto grid = (hippoC3Coeffs ? hippoC3Coeffs->mesh.fft :
                     selectPeriodicEspGrid(cc, system, hippoEspCoeffs, cutoff, {espNx, espNy, espNz}));
             gridSizeX = grid[0];
             gridSizeY = grid[1];
@@ -583,7 +672,7 @@ void CommonCalcHippoNonbondedForceKernel::initialize(const System& system, const
             if (dpmeAlpha != 0 || nx != 0 || ny != 0 || nz != 0)
                 throw OpenMMException("HippoNonbondedForce: explicit dispersion PME parameters cannot be used with the ESP reciprocal-space kernel");
             dpmeAlpha = 0.0;
-            const auto grid = (hippoD6Coeffs ? array<int, 3>{{hippoD6Coeffs->grid, hippoD6Coeffs->grid, hippoD6Coeffs->grid}} :
+            const auto grid = (hippoD6Coeffs ? hippoD6Coeffs->mesh.fft :
                     selectPeriodicEspGrid(cc, system, *espDispCoeffs, cutoff,
                             {dispersionEspNx, dispersionEspNy, dispersionEspNz}));
             dispersionGridSizeX = grid[0];
@@ -613,7 +702,7 @@ void CommonCalcHippoNonbondedForceKernel::initialize(const System& system, const
     }
     if (hippoC3Coeffs && hippoNearCache::reportSettings())
         std::cerr << "HIPPO_C3_CONFIG " << hippoD6C3::coulombEvidence(
-                hippoC3::evidence(*hippoC3Coeffs, cc.getUseMixedPrecision()), hippoD6Coeffs) << std::endl;
+                hippoC3::evidence(*hippoC3Coeffs, getPrecisionName(cc)), hippoD6Coeffs) << std::endl;
     ComputeProgram program = cc.compileProgram(CommonAmoebaKernelSources::hippoMultipoles, defines);
     computeMomentsKernel = program->createKernel("computeLabFrameMoments");
     computeMomentsKernel->addArg(cc.getPosq());
@@ -669,39 +758,51 @@ void CommonCalcHippoNonbondedForceKernel::initialize(const System& system, const
     kernelReplacements["ESP_REAL_INV_DX"] = cc.doubleToString((double) hippoDirectTablePoints/cutoff);
     kernelReplacements["USE_HIPPO_ESP_DISPERSION"] = (useEspDispersion ? "1" : "0");
     kernelReplacements["ESP_DISP_NUM_TABLE_POINTS"] = cc.intToString(hippoDirectTablePoints);
-    nb.setKernelSource(cc.replaceStrings(hippoD6C3::nearHeader(hippoC3::nearHeader(CommonAmoebaKernelSources::hippoInteractionHeader, hippoC3Coeffs), hippoD6Coeffs)+CommonAmoebaKernelSources::hippoNonbonded, kernelReplacements));
-    nb.addArgument(ComputeParameterInfo(torque, "torqueBuffers", "mm_ulong", 1, false));
-    nb.addArgument(ComputeParameterInfo(extrapolatedDipole, "extrapolatedDipole", "real", 1));
-    if (useESPKernel) {
-        if (useHippoEspPackedDirectTable)
-            nb.addArgument(ComputeParameterInfo(hippoEspBn0123ScaleTable, "espBn0123ScaleTable", "float4", 1));
-        else {
-            nb.addArgument(ComputeParameterInfo(hippoEspBn0EnergyTable, "espBn0EnergyTable", "float", 1));
-            nb.addArgument(ComputeParameterInfo(hippoEspBn1ScaleTable, "espBn1ScaleTable", "float", 1));
-            nb.addArgument(ComputeParameterInfo(hippoEspBn2ScaleTable, "espBn2ScaleTable", "float", 1));
-            nb.addArgument(ComputeParameterInfo(hippoEspBn3ScaleTable, "espBn3ScaleTable", "float", 1));
-        }
-        nb.addArgument(ComputeParameterInfo(hippoEspBn4ScaleTable, "espBn4ScaleTable", "float", 1));
-        nb.addArgument(ComputeParameterInfo(hippoEspBn5ScaleTable, "espBn5ScaleTable", "float", 1));
+    const string interactionHeader = prepareDampingSource(
+            hippoD6C3::nearHeader(hippoC3::nearHeader(CommonAmoebaKernelSources::hippoInteractionHeader, hippoC3Coeffs), hippoD6Coeffs, useBlackwellStandardEsp));
+    string compactNonbonded, compactPairInteraction;
+    useCompactPairs = (usePeriodic && getCompactKernelSource(compactInfrastructure, compactFieldSource, compactNonbonded, compactPairInteraction) &&
+                       nb.requestInteractionMasks());
+    if (useCompactPairs && useESPKernel && (!hippoC3Coeffs || hippoC3Coeffs->nearMode == "table") &&
+            compactTables.getNumFunctions() == (useEspDispersion ? 8 : 6)) {
+        compactTables.initialize(cc, compactTables.getNumFunctions(), "compactTables");
+        compactTables.upload();
     }
-    if (useEspDispersion)
-        nb.addArgument(ComputeParameterInfo(espDispS6Table, "espDispS6Table", "float2", 1));
-    nb.addParameter(ComputeParameterInfo(coreCharge, "coreCharge", "real", 1));
-    nb.addParameter(ComputeParameterInfo(valenceCharge, "valenceCharge", "real", 1));
-    nb.addParameter(ComputeParameterInfo(alpha, "alpha", "real", 1));
-    nb.addParameter(ComputeParameterInfo(epsilon, "epsilon", "real", 1));
-    nb.addParameter(ComputeParameterInfo(damping, "damping", "real", 1));
-    nb.addParameter(ComputeParameterInfo(c6, "c6", "real", 1));
-    nb.addParameter(ComputeParameterInfo(pauliK, "pauliK", "real", 1));
-    nb.addParameter(ComputeParameterInfo(pauliQ, "pauliQ", "real", 1));
-    nb.addParameter(ComputeParameterInfo(pauliAlpha, "pauliAlpha", "real", 1));
-    nb.addParameter(ComputeParameterInfo(labDipoles,"dipole", "real", 3));
-    nb.addParameter(ComputeParameterInfo(inducedDipole, "inducedDipole", "real", 3));
-    nb.addParameter(ComputeParameterInfo(labQuadrupoles[0], "qXX", "real", 1));
-    nb.addParameter(ComputeParameterInfo(labQuadrupoles[1], "qXY", "real", 1));
-    nb.addParameter(ComputeParameterInfo(labQuadrupoles[2], "qXZ", "real", 1));
-    nb.addParameter(ComputeParameterInfo(labQuadrupoles[3], "qYY", "real", 1));
-    nb.addParameter(ComputeParameterInfo(labQuadrupoles[4], "qYZ", "real", 1));
+    if (!useCompactPairs) {
+        nb.setKernelSource(cc.replaceStrings(interactionHeader+CommonAmoebaKernelSources::hippoNonbonded, kernelReplacements));
+        nb.addArgument(ComputeParameterInfo(torque, "torqueBuffers", "mm_ulong", 1, false));
+        nb.addArgument(ComputeParameterInfo(extrapolatedDipole, "extrapolatedDipole", "real", 1));
+        if (useESPKernel) {
+            if (useHippoEspPackedDirectTable)
+                nb.addArgument(ComputeParameterInfo(hippoEspBn0123ScaleTable, "espBn0123ScaleTable", "float4", 1));
+            else {
+                nb.addArgument(ComputeParameterInfo(hippoEspBn0EnergyTable, "espBn0EnergyTable", "float", 1));
+                nb.addArgument(ComputeParameterInfo(hippoEspBn1ScaleTable, "espBn1ScaleTable", "float", 1));
+                nb.addArgument(ComputeParameterInfo(hippoEspBn2ScaleTable, "espBn2ScaleTable", "float", 1));
+                nb.addArgument(ComputeParameterInfo(hippoEspBn3ScaleTable, "espBn3ScaleTable", "float", 1));
+            }
+            nb.addArgument(ComputeParameterInfo(hippoEspBn4ScaleTable, "espBn4ScaleTable", "float", 1));
+            nb.addArgument(ComputeParameterInfo(hippoEspBn5ScaleTable, "espBn5ScaleTable", "float", 1));
+        }
+        if (useEspDispersion)
+            nb.addArgument(ComputeParameterInfo(espDispS6Table, "espDispS6Table", "float2", 1));
+        nb.addParameter(ComputeParameterInfo(coreCharge, "coreCharge", "real", 1));
+        nb.addParameter(ComputeParameterInfo(valenceCharge, "valenceCharge", "real", 1));
+        nb.addParameter(ComputeParameterInfo(alpha, "alpha", "real", 1));
+        nb.addParameter(ComputeParameterInfo(epsilon, "epsilon", "real", 1));
+        nb.addParameter(ComputeParameterInfo(damping, "damping", "real", 1));
+        nb.addParameter(ComputeParameterInfo(c6, "c6", "real", 1));
+        nb.addParameter(ComputeParameterInfo(pauliK, "pauliK", "real", 1));
+        nb.addParameter(ComputeParameterInfo(pauliQ, "pauliQ", "real", 1));
+        nb.addParameter(ComputeParameterInfo(pauliAlpha, "pauliAlpha", "real", 1));
+        nb.addParameter(ComputeParameterInfo(labDipoles,"dipole", "real", 3));
+        nb.addParameter(ComputeParameterInfo(inducedDipole, "inducedDipole", "real", 3));
+        nb.addParameter(ComputeParameterInfo(labQuadrupoles[0], "qXX", "real", 1));
+        nb.addParameter(ComputeParameterInfo(labQuadrupoles[1], "qXY", "real", 1));
+        nb.addParameter(ComputeParameterInfo(labQuadrupoles[2], "qXZ", "real", 1));
+        nb.addParameter(ComputeParameterInfo(labQuadrupoles[3], "qYY", "real", 1));
+        nb.addParameter(ComputeParameterInfo(labQuadrupoles[4], "qYZ", "real", 1));
+    }
     map<string, string> replacements;
     replacements["ENERGY_SCALE_FACTOR"] = cc.doubleToString(ONE_4PI_EPS0);
     replacements["SWITCH_CUTOFF"] = cc.doubleToString(force.getSwitchingDistance());
@@ -724,15 +825,29 @@ void CommonCalcHippoNonbondedForceKernel::initialize(const System& system, const
     replacements["ESP_DISP_INV_RC6"] = cc.doubleToString(pow(cutoff, -6.0));
     replacements["ESP_DISP_INV_RC7"] = cc.doubleToString(pow(cutoff, -7.0));
     replacements["ESP_DISP_INV_RC"] = cc.doubleToString(1.0/cutoff);
-    string interactionSource = cc.replaceStrings(hippoC3::interactionSource(CommonAmoebaKernelSources::hippoInteraction, hippoC3Coeffs), replacements);
-    nb.addInteraction(usePeriodic, usePeriodic, true, force.getCutoffDistance(), exclusions, interactionSource, force.getForceGroup());
+    // Only active pairs need the local multipole rotations and damping functions.
+    // The calling kernels initialize pair force, torques, and energy to zero.
+    const string activePair = usePeriodic ? "!isExcluded && r2 < CUTOFF_SQUARED" : "!isExcluded";
+    string interactionSource = "if ("+activePair+") {\n"+
+            cc.replaceStrings(hippoC3::interactionSource(CommonAmoebaKernelSources::hippoInteraction, hippoC3Coeffs), replacements)+"\n}\n";
+    if (useCompactPairs) {
+        // The pair interactions are computed at the end of execute().  Registering an interaction without any source code
+        // still builds the neighbor list.
+
+        nb.addInteraction(usePeriodic, usePeriodic, true, force.getCutoffDistance(), exclusions, "", force.getForceGroup());
+        map<string, string> compactReplacements = kernelReplacements;
+        compactReplacements["COMPUTE_INTERACTION"] = cc.replaceStrings(hippoC3::interactionSource(compactPairInteraction, hippoC3Coeffs), replacements);
+        compactNonbondedSource = cc.replaceStrings(interactionHeader+compactInfrastructure+compactNonbonded, compactReplacements);
+    }
+    else
+        nb.addInteraction(usePeriodic, usePeriodic, true, force.getCutoffDistance(), exclusions, interactionSource, force.getForceGroup());
     nb.setUsePadding(false);
 
     // Create the kernel for computing exceptions.
 
     if (exceptionAtoms.isInitialized()) {
         replacements["COMPUTE_INTERACTION"] = interactionSource;
-        string exceptionsSrc = hippoD6C3::nearHeader(hippoC3::nearHeader(CommonAmoebaKernelSources::hippoInteractionHeader, hippoC3Coeffs), hippoD6Coeffs)+CommonAmoebaKernelSources::hippoNonbondedExceptions;
+        string exceptionsSrc = interactionHeader+CommonAmoebaKernelSources::hippoNonbondedExceptions;
         exceptionsSrc = cc.replaceStrings(exceptionsSrc, replacements);
         defines["NUM_EXCEPTIONS"] = cc.intToString(exceptionAtoms.getSize());
         defines["USE_HIPPO_ESP"] = (useESPKernel ? "1" : "0");
@@ -800,6 +915,17 @@ void CommonCalcHippoNonbondedForceKernel::initializeReciprocalSpace() {
     const hippopswf::EspCoefficients& hippoEspCoeffs = (haveHippoEspCoeffs ? *hippoEspCoeffsHost : noHippoEspCoeffs);
     const int elementSize = (cc.getUseDoublePrecision() ? sizeof(double) : sizeof(float));
     ComputeProgram program;
+    string brickSource;
+    GridBricks::Window window;
+    window.order = hippoEspOrder;
+    window.coefficients = {hippoEspCoeffs.spread_coeffs, hippoEspCoeffs.spread_der_coeffs, hippoEspCoeffs.spread_der2_coeffs, hippoEspCoeffs.spread_der3_coeffs};
+    window.centered = (hippoC3Coeffs != nullptr);
+    window.subcells = (hippoC3Coeffs ? hippoC3Coeffs->subcells : 1);
+    const bool useGridBricks = (useESPKernel && useHippoEspWindowGather && !useFixedPointChargeSpreading() && cc.getNumContexts() == 1 &&
+            GridBricks::supportsGrid(window.order, 1, gridSizeX, gridSizeY, gridSizeZ) &&
+            getGridBrickKernelSource(brickSource, dispersionBrickSource, gridConvolutionSource));
+    if (useGridBricks)
+        useHippoEspGeometryCache = useHippoEspCachedSpread = false;
 
     // Create required data structures.
 
@@ -818,7 +944,7 @@ void CommonCalcHippoNonbondedForceKernel::initializeReciprocalSpace() {
         pmeGridLong.initialize(cc, 2*gridElements, sizeof(long long), "pmeGridLong");
         cc.addAutoclearBuffer(pmeGridLong);
     }
-    else
+    else if (!useGridBricks)
         cc.addAutoclearBuffer(pmeGrid1);
     if (useESPKernel) {
         hippoEspInvModuliX.initialize(cc, gridSizeX, elementSize, "hippoEspInvModuliX");
@@ -871,13 +997,15 @@ void CommonCalcHippoNonbondedForceKernel::initializeReciprocalSpace() {
     pmePhi.initialize(cc, 20*numParticles, elementSize, "pmePhi");
     pmePhidp.initialize(cc, 20*numParticles, elementSize, "pmePhidp");
     pmeCphi.initialize(cc, 10*numParticles, elementSize, "pmeCphi");
-    if (useESPKernel) {
+    if (useESPKernel && !useHippoEspWindowGather)
         pmeGrid3.initialize(cc, gridSizeX*gridSizeY*gridSizeZ, 2*elementSize, "hippoEspPmeGrid3");
-    }
     pmeAtomGridIndex.initialize<mm_int2>(cc, numParticles, "pmeAtomGridIndex");
     // HIPPO PME and HIPPO ESP with the window gather use a real grid and real-to-complex FFTs; the ESP Fourier recovery
     // needs a full complex grid.
-    fft = cc.createFFT(gridSizeX, gridSizeY, gridSizeZ, !useESPKernel || useHippoEspWindowGather);
+    const bool useGridConvolution = (useGridBricks && GridConvolution::supportsSize(gridSizeX) &&
+            GridConvolution::supportsSize(gridSizeY) && GridConvolution::supportsSize(gridSizeZ));
+    if (!useGridConvolution)
+        fft = cc.createFFT(gridSizeX, gridSizeY, gridSizeZ, !useESPKernel || useHippoEspWindowGather);
     if (useDispersionPme)
         dfft = cc.createFFT(dispersionGridSizeX, dispersionGridSizeY, dispersionGridSizeZ, true);
 
@@ -1198,6 +1326,8 @@ void CommonCalcHippoNonbondedForceKernel::initializeReciprocalSpace() {
     pmeSelfEnergyKernel->addArg(labQuadrupoles[3]);
     pmeSelfEnergyKernel->addArg(labQuadrupoles[4]);
 
+    if (useGridBricks)
+        createGridBrickKernels(brickSource, window);
     if (useDispersionPme) {
         // Create the dispersion PME kernels.
 
@@ -1372,7 +1502,9 @@ void CommonCalcHippoNonbondedForceKernel::initializeReciprocalSpace() {
     if (useESPKernel) {
         if (!haveHippoEspCoeffs)
             throw OpenMMException("Internal error: ESP coefficients were not initialized for HIPPO ESP upload path.");
-        hippopswf::Prolate0Data pdataW = hippopswf::prolate0_prepare(hippoEspCoeffs.c_w);
+        hippopswf::Prolate0Data pdataW;
+        if (!hippoC3Coeffs)
+            pdataW = hippopswf::prolate0_prepare(hippoEspCoeffs.c_w);
         if (cc.getUseDoublePrecision()) {
             hippoEspSpreadCoeffs.upload(convertHippoEspToDouble(hippoEspCoeffs.spread_coeffs));
             hippoEspSpreadDerCoeffs.upload(convertHippoEspToDouble(hippoEspCoeffs.spread_der_coeffs));
@@ -1403,7 +1535,7 @@ void CommonCalcHippoNonbondedForceKernel::initializeReciprocalSpace() {
         std::uint64_t combined=14695981039346656037ULL;
         std::ostringstream evidence;evidence<<"{\"readback_exact\":true,\"subcells_per_unit\":"<<hippoC3Coeffs->subcells<<",\"hashes\":[";
         for(int d=0;d<7;d++) {
-            const auto expected=d<4?hippoC3Coeffs->spread[d]:hippoC3::inverseModuli<float>(*hippoC3Coeffs,gridSizeX);
+            const auto expected=d<4?hippoC3Coeffs->spread[d]:hippoC3::inverseModuli<float>(*hippoC3Coeffs,hippoC3Coeffs->mesh.fft[d-4]);
             std::vector<float> actual;arrays[d]->download(actual);
             if(actual.size()!=expected.size()||std::memcmp(actual.data(),expected.data(),actual.size()*sizeof(float))!=0)
                 throw OpenMMException("H7 subcell readback differs from requested stored coefficients");
@@ -1490,6 +1622,16 @@ void CommonCalcHippoNonbondedForceKernel::createFieldKernel(const string& intera
             bool(hippoC3Coeffs && hippoC3Coeffs->nearMode == "table"),
             useHippoEspPackedDirectTable, replacements["COMPUTE_FIELD"]);
     stringstream extraArgs, atomParams, loadLocal1, loadLocal2, load1, load2, load3;
+    const bool useWaterTable = useBlackwellStandardEsp && hippoNearNarrow && &fieldBuffer == &inducedField
+            && (hippoC3Coeffs->id == "HIPPO-C3-PME-Coulomb-v1" || hippoC3Coeffs->smoothness == 5) && cutoff <= 0.7;
+    if (useWaterTable) {
+        extraArgs << ", GLOBAL const float2* RESTRICT waterMutualFieldTable";
+        replacements["COMPUTE_FIELD"] =
+                "#ifndef COMPUTING_EXCEPTIONS\n"
+                "if (!computeWaterMutualField(alpha1, alpha2, r, invR, delta, inducedDipole1, inducedDipole2, "
+                "waterMutualFieldTable, &tempField1, &tempField2))\n"
+                "#endif\n{\n"+replacements["COMPUTE_FIELD"]+"\n}\n";
+    }
     if (useESPKernel) {
         if (useHippoEspPackedDirectTable)
             extraArgs << (hippoNearNarrow ? ", GLOBAL const float2* RESTRICT espBn0123ScaleTable" : ", GLOBAL const float4* RESTRICT espBn0123ScaleTable");
@@ -1524,6 +1666,29 @@ void CommonCalcHippoNonbondedForceKernel::createFieldKernel(const string& intera
     replacements["LOAD_ATOM2_PARAMETERS"] = load2.str();
     replacements["LOAD_ATOM2_PARAMETERS_FROM_GLOBAL"] = load3.str();
     string src = cc.replaceStrings(hippoNearPack::render(hippoC3::fieldSource(CommonAmoebaKernelSources::hippoComputeField, hippoC3Coeffs), hippoNearNarrow), replacements);
+    if (useCompactPairs && !useWaterTable) {
+        // The other kernel created here is still used for exceptions.
+
+        vector<pair<ComputeArray*, string> > tables;
+        if (compactTables.getArray().isInitialized())
+            tables.push_back(make_pair(&compactTables.getArray(), "float4* __restrict__ radialTable"));
+        else if (useESPKernel) {
+            if (hippoNearNarrow)
+                tables.push_back(make_pair(&hippoNearState->table, "float2* __restrict__ espBn0123ScaleTable"));
+            else if (useHippoEspPackedDirectTable)
+                tables.push_back(make_pair(&hippoEspBn0123ScaleTable, "float4* __restrict__ espBn0123ScaleTable"));
+            else {
+                tables.push_back(make_pair(&hippoEspBn1ScaleTable, "float* __restrict__ espBn1ScaleTable"));
+                tables.push_back(make_pair(&hippoEspBn2ScaleTable, "float* __restrict__ espBn2ScaleTable"));
+                tables.push_back(make_pair(&hippoEspBn3ScaleTable, "float* __restrict__ espBn3ScaleTable"));
+            }
+        }
+        const string mutualInteraction = hippoC3::fieldInteraction(CommonAmoebaKernelSources::hippoMutualField, hippoC3Coeffs);
+        createCompactFieldKernel(src.substr(0, src.find("typedef struct {")), replacements["COMPUTE_FIELD"], mutualInteraction, tables, &fieldBuffer == &inducedField);
+    }
+    if (useWaterTable)
+        src = CommonAmoebaKernelSources::hippoWaterMutualField+src;
+    src = prepareDampingSource(src);
 
     // Set defines and create the kernel.
 
@@ -1552,6 +1717,13 @@ void CommonCalcHippoNonbondedForceKernel::createFieldKernel(const string& intera
     defines["NUM_TILES_WITH_EXCLUSIONS"] = cc.intToString(cc.getNonbondedUtilities().getExclusionTiles().getSize());
     defines["NUM_EXCEPTIONS"] = cc.intToString(exceptionAtoms.isInitialized() ? exceptionAtoms.getSize() : 0);
     ComputeProgram program = cc.compileProgram(src, defines);
+    if (useWaterTable) {
+        waterMutualFieldTable.initialize<mm_float2>(cc, 3*(hippoDirectTablePoints+2), "waterMutualFieldTable");
+        ComputeKernel buildTable = program->createKernel("buildWaterMutualFieldTable");
+        buildTable->addArg(hippoNearState->table);
+        buildTable->addArg(waterMutualFieldTable);
+        buildTable->execute(waterMutualFieldTable.getSize());
+    }
     kernel = program->createKernel("computeField");
 
     // Build the list of arguments.
@@ -1573,6 +1745,8 @@ void CommonCalcHippoNonbondedForceKernel::createFieldKernel(const string& intera
     }
     else
         kernel->addArg(maxTiles);
+    if (useWaterTable)
+        kernel->addArg(waterMutualFieldTable);
     if (useESPKernel) {
         if (useHippoEspPackedDirectTable)
             kernel->addArg(hippoNearNarrow ? hippoNearState->table : hippoEspBn0123ScaleTable);
@@ -1599,6 +1773,8 @@ void CommonCalcHippoNonbondedForceKernel::createFieldKernel(const string& intera
         if (nb.getUseCutoff())
             for (int i = 0; i < 5; i++)
                 exceptionKernel->addArg();
+        if (useWaterTable)
+            exceptionKernel->addArg(waterMutualFieldTable);
         if (useESPKernel) {
             if (useHippoEspPackedDirectTable)
                 exceptionKernel->addArg(hippoNearNarrow ? hippoNearState->table : hippoEspBn0123ScaleTable);
@@ -1616,6 +1792,183 @@ void CommonCalcHippoNonbondedForceKernel::createFieldKernel(const string& intera
     }
 }
 
+map<string, string> CommonCalcHippoNonbondedForceKernel::getCompactKernelDefines() {
+    map<string, string> defines;
+    if (usePeriodic) {
+        defines["USE_PERIODIC"] = "1";
+        defines["USE_EWALD"] = "1";
+    }
+    if (useESPKernel) {
+        defines["USE_HIPPO_ESP"] = "1";
+        defines["HIPPO_ESP_PACKED_BN0123_TABLE"] = (useHippoEspPackedDirectTable ? "1" : "0");
+        defines["ESP_REAL_NUM_TABLE_POINTS"] = cc.intToString(hippoDirectTablePoints);
+        defines["ESP_REAL_INV_DX"] = cc.doubleToString((double) hippoDirectTablePoints/cutoff);
+    }
+    defines["CUBIC_SEGMENTS"] = cc.intToString((int) CubicTables::NumSegments);
+    defines["CUBIC_SEGMENTS_PER_NM"] = cc.doubleToString(CubicTables::NumSegments/cutoff);
+    if (compactTables.getArray().isInitialized()) {
+        defines["USE_CUBIC_TABLES"] = "1";
+        defines["NUM_RADIAL_FUNCTIONS"] = cc.intToString(compactTables.getNumFunctions());
+    }
+    defines["PME_ALPHA"] = cc.doubleToString(pmeAlpha);
+    defines["SQRT_PI"] = cc.doubleToString(sqrt(M_PI));
+    defines["CUTOFF_SQUARED"] = cc.doubleToString(cutoff*cutoff);
+    defines["NUM_ATOMS"] = cc.intToString(cc.getNumAtoms());
+    defines["PADDED_NUM_ATOMS"] = cc.intToString(cc.getPaddedNumAtoms());
+    defines["NUM_BLOCKS"] = cc.intToString(cc.getNumAtomBlocks());
+    defines["TILE_SIZE"] = cc.intToString(ComputeContext::TileSize);
+    defines["THREAD_BLOCK_SIZE"] = cc.intToString((int) CompactBlockSize);
+    defines["NUM_TILES_WITH_EXCLUSIONS"] = cc.intToString(cc.getNonbondedUtilities().getExclusionTiles().getSize());
+    defines["NUM_TILE_COUNTERS"] = cc.intToString(maxExtrapolationOrder+3);
+    return defines;
+}
+
+void CommonCalcHippoNonbondedForceKernel::createCompactFieldKernel(const string& helpers, const string& interaction, const string& mutualInteraction,
+            const vector<pair<ComputeArray*, string> >& tables, bool mutual) {
+    NonbondedUtilities& nb = cc.getNonbondedUtilities();
+    if (!compactTileCounters.isInitialized()) {
+        // Every launch of a kernel uses a different counter, so they can all be reset at the start of the evaluation.
+        // The last one counts the stored pairs.
+
+        compactTileCounters.initialize<int>(cc, maxExtrapolationOrder+3, "compactTileCounters");
+        storedPairs.initialize(cc, cutoff);
+        compactPosAlpha.initialize<mm_float4>(cc, cc.getPaddedNumAtoms(), "compactPosAlpha");
+        compactMoments.initialize<mm_float4>(cc, 3*cc.getPaddedNumAtoms(), "compactMoments");
+    }
+    map<string, string> defines = getCompactKernelDefines();
+    defines[mutual ? "COMPUTE_MUTUAL_FIELD" : "STORE_PAIRS"] = "1";
+    defines["STORE_COEFFICIENTS"] = (storedPairs.getStoreCoefficients() ? "1" : "0");
+    string tableParameters;
+    for (auto& table : tables)
+        tableParameters += ", const "+table.second;
+    defines["TABLE_PARAMETERS"] = tableParameters;
+    map<string, string> replacements;
+    replacements["COMPUTE_FIELD"] = interaction;
+    replacements["COMPUTE_MUTUAL_INTERACTION"] = mutualInteraction;
+    ComputeProgram program = cc.compileProgram(prepareDampingSource(helpers+cc.replaceStrings(compactInfrastructure+compactFieldSource, replacements)), defines);
+    if (!mutual) {
+        packFieldAtomsKernel = program->createKernel("packHippoFieldAtoms");
+        packFieldAtomsKernel->addArg(cc.getPosq());
+        for (ComputeArray* array : {&coreCharge, &valenceCharge, &alpha, &labDipoles, &labQuadrupoles[0], &labQuadrupoles[1], &labQuadrupoles[2],
+                &labQuadrupoles[3], &labQuadrupoles[4], &compactPosAlpha, &compactMoments, &compactTileCounters})
+            packFieldAtomsKernel->addArg(*array);
+    }
+    ComputeKernel& kernel = compactFieldKernel[mutual];
+    kernel = program->createKernel("computeCompactField");
+    kernel->addArg(mutual ? inducedField : field);
+    kernel->addArg(compactPosAlpha);
+    kernel->addArg(mutual ? inducedDipole : compactMoments);
+    kernel->addArg(compactTileCounters);
+    kernel->addArg(0);
+    kernel->addArg(nb.getExclusions());
+    kernel->addArg(nb.getExclusionTiles());
+    kernel->addArg(nb.getInteractingTiles());
+    kernel->addArg(nb.getInteractingAtoms());
+    kernel->addArg(nb.getInteractionMasks());
+    kernel->addArg(nb.getInteractionCount());
+    kernel->addArg((int) nb.getInteractingTiles().getSize());
+    for (int i = 0; i < 5; i++)
+        kernel->addArg();
+    for (auto& table : tables)
+        kernel->addArg(*table.first);
+    storedPairs.addArgs(kernel);
+    if (!mutual) {
+        maxStoredPairsArgIndex = 17+tables.size()+3;
+        kernel->addArg();
+    }
+}
+
+void CommonCalcHippoNonbondedForceKernel::computeCompactField(bool mutual) {
+    ComputeKernel& kernel = compactFieldKernel[mutual];
+    kernel->setArg(4, nextTileCounter++);
+    kernel->setArg(11, (int) cc.getNonbondedUtilities().getInteractingTiles().getSize());
+    setPeriodicBoxArgs(cc, kernel, 12);
+    if (!mutual) {
+        const int maxStoredPairs = storedPairs.prepare(cc);
+        kernel->setArg(maxStoredPairsArgIndex, compactFieldKernel[1] ? maxStoredPairs : 0);
+    }
+    kernel->execute(cc.getNumThreadBlocks()*CompactBlockSize, CompactBlockSize);
+}
+
+void CommonCalcHippoNonbondedForceKernel::createCompactKernels() {
+    NonbondedUtilities& nb = cc.getNonbondedUtilities();
+
+    // Each atom is described by 23 parameters and moments, and the extrapolated dipoles of all orders but the last.
+
+    hippoRecordSize = (23+3*(maxExtrapolationOrder-1)+3)/4;
+    compactAtomData.initialize<mm_float4>(cc, hippoRecordSize*cc.getPaddedNumAtoms(), "compactAtomData");
+    map<string, string> defines = getCompactKernelDefines();
+    defines["HIPPO_RECORD_SIZE"] = cc.intToString(hippoRecordSize);
+    defines["MAX_EXTRAPOLATION_ORDER"] = cc.intToString(maxExtrapolationOrder);
+    vector<pair<ComputeArray*, string> > tables;
+    const bool useCubicTables = compactTables.getArray().isInitialized();
+    if (useCubicTables)
+        tables.push_back(make_pair(&compactTables.getArray(), "float4* __restrict__ radialTable"));
+    else if (useESPKernel) {
+        if (useHippoEspPackedDirectTable)
+            tables.push_back(make_pair(&hippoEspBn0123ScaleTable, "float4* __restrict__ espBn0123ScaleTable"));
+        else {
+            tables.push_back(make_pair(&hippoEspBn0EnergyTable, "float* __restrict__ espBn0EnergyTable"));
+            tables.push_back(make_pair(&hippoEspBn1ScaleTable, "float* __restrict__ espBn1ScaleTable"));
+            tables.push_back(make_pair(&hippoEspBn2ScaleTable, "float* __restrict__ espBn2ScaleTable"));
+            tables.push_back(make_pair(&hippoEspBn3ScaleTable, "float* __restrict__ espBn3ScaleTable"));
+        }
+        tables.push_back(make_pair(&hippoEspBn4ScaleTable, "float* __restrict__ espBn4ScaleTable"));
+        tables.push_back(make_pair(&hippoEspBn5ScaleTable, "float* __restrict__ espBn5ScaleTable"));
+    }
+    if (useEspDispersion && !useCubicTables)
+        tables.push_back(make_pair(&espDispS6Table, "float2* __restrict__ espDispS6Table"));
+    string tableParameters;
+    for (auto& table : tables)
+        tableParameters += ", const "+table.second;
+    defines["TABLE_PARAMETERS"] = tableParameters;
+    for (int includeEnergy = 0; includeEnergy < 2; includeEnergy++) {
+        if (includeEnergy)
+            defines["INCLUDE_ENERGY"] = "1";
+        ComputeProgram program = cc.compileProgram(compactNonbondedSource, defines);
+        ComputeKernel kernel = program->createKernel("computeCompactNonbonded");
+        kernel->addArg(cc.getLongForceBuffer());
+        kernel->addArg(torque);
+        kernel->addArg(cc.getEnergyBuffer());
+        kernel->addArg(compactAtomData);
+        kernel->addArg(compactTileCounters);
+        kernel->addArg(0);
+        kernel->addArg(nb.getExclusions());
+        kernel->addArg(nb.getExclusionTiles());
+        kernel->addArg(nb.getInteractingTiles());
+        kernel->addArg(nb.getInteractingAtoms());
+        kernel->addArg(nb.getInteractionMasks());
+        kernel->addArg(nb.getInteractionCount());
+        kernel->addArg((int) nb.getInteractingTiles().getSize());
+        for (int i = 0; i < 5; i++)
+            kernel->addArg();
+        for (auto& table : tables)
+            kernel->addArg(*table.first);
+        if (includeEnergy)
+            compactForceEnergyKernel = kernel;
+        else {
+            compactForceKernel = kernel;
+            packAtomsKernel = program->createKernel("packHippoAtoms");
+            packAtomsKernel->addArg(cc.getPosq());
+            for (ComputeArray* array : {&coreCharge, &valenceCharge, &alpha, &epsilon, &damping, &c6, &pauliK, &pauliQ, &pauliAlpha, &labDipoles,
+                    &inducedDipole, &labQuadrupoles[0], &labQuadrupoles[1], &labQuadrupoles[2], &labQuadrupoles[3], &labQuadrupoles[4],
+                    &extrapolatedDipole, &compactAtomData})
+                packAtomsKernel->addArg(*array);
+        }
+    }
+    compactNonbondedSource.clear();
+}
+
+void CommonCalcHippoNonbondedForceKernel::computeCompactNonbonded(bool includeEnergy) {
+    ComputeKernel& kernel = (includeEnergy ? compactForceEnergyKernel : compactForceKernel);
+    packAtomsKernel->execute(cc.getNumAtoms());
+    kernel->setArg(5, nextTileCounter++);
+    kernel->setArg(12, (int) cc.getNonbondedUtilities().getInteractingTiles().getSize());
+    setPeriodicBoxArgs(cc, kernel, 13);
+    const int numBlocks = min(cc.getNumThreadBlocks(), (int) cc.getEnergyBuffer().getSize()/CompactBlockSize);
+    kernel->execute(numBlocks*CompactBlockSize, CompactBlockSize);
+}
+
 double CommonCalcHippoNonbondedForceKernel::execute(ContextImpl& context, bool includeForces, bool includeEnergy) {
     ContextSelector selector(cc);
     NonbondedUtilities& nb = cc.getNonbondedUtilities();
@@ -1631,6 +1984,8 @@ double CommonCalcHippoNonbondedForceKernel::execute(ContextImpl& context, bool i
                 fixedFieldExceptionKernel, exceptionScales[1]);
         createFieldKernel(CommonAmoebaKernelSources::hippoMutualField, {&alpha, &inducedDipole}, inducedField, mutualFieldKernel,
                 mutualFieldExceptionKernel, exceptionScales[2]);
+        if (useCompactPairs)
+            createCompactKernels();
     }
 
     // Compute the lab frame moments.
@@ -1758,7 +2113,24 @@ double CommonCalcHippoNonbondedForceKernel::execute(ContextImpl& context, bool i
         if (useHippoEspGeometryCache)
             hippoEspUpdateGeometryCacheKernel->execute(cc.getNumAtoms());
         pmeTransformMultipolesKernel->execute(cc.getNumAtoms());
-        if (useCooperativeFixedSpread(this, useHippoEspCachedSpread)) {
+        if (gridBricks) {
+            mm_float4 box[3], recipBox[3];
+            const Vec3 vectors[] = {a, b, c};
+            for (int i = 0; i < 3; i++) {
+                box[i] = mm_float4((float) vectors[i][0], (float) vectors[i][1], (float) vectors[i][2], 0);
+                recipBox[i] = mm_float4((float) recipBoxVectors[i].x, (float) recipBoxVectors[i].y, (float) recipBoxVectors[i].z, 0);
+                brickSpreadInducedKernel->setArg(8+i, recipBox[i]);
+                brickFixedPotentialKernel->setArg(9+i, recipBox[i]);
+                brickInducedFieldKernel->setArg(9+i, recipBox[i]);
+            }
+            gridBricks->sortAtoms(box, recipBox);
+            if (gridConvolution)
+                gridConvolution->updateMultiplier(vectors, pmeGrid2, [&]() {
+                    pmeConvolutionKernel->execute(gridSizeX*gridSizeY*gridSizeZ, 256);
+                });
+            computeGridPotential(brickSpreadFixedKernel);
+        }
+        else if (useCooperativeFixedSpread(this, useHippoEspCachedSpread)) {
             const int atomsPerBlock = cooperativeFixedSpreadAtomsPerBlock(hippoEspCachedSpreadAtomsPerBlock, hippoEspCachedSpreadBlockSize);
             const int blockSize = atomsPerBlock*(hippoEspCachedSpreadBlockSize/hippoEspCachedSpreadAtomsPerBlock);
             const int numAtomBatches = (cc.getNumAtoms()+atomsPerBlock-1)/atomsPerBlock;
@@ -1768,8 +2140,10 @@ double CommonCalcHippoNonbondedForceKernel::execute(ContextImpl& context, bool i
             pmeSpreadFixedMultipolesKernel->execute(cc.getNumAtoms());
         if (useFixedPointChargeSpreading())
             pmeFinishSpreadChargeKernel->execute(pmeGrid1.getSize());
-        fft->execFFT(pmeGrid1, pmeGrid2, true);
-        pmeConvolutionKernel->execute(gridSizeX*gridSizeY*gridSizeZ, 256);
+        if (!gridBricks) {
+            fft->execFFT(pmeGrid1, pmeGrid2, true);
+            pmeConvolutionKernel->execute(gridSizeX*gridSizeY*gridSizeZ, 256);
+        }
         if (useESPKernel) {
             static const int phiDerivativeOrder[20][3] = {
                 {0, 0, 0},
@@ -1783,10 +2157,14 @@ double CommonCalcHippoNonbondedForceKernel::execute(ContextImpl& context, bool i
             };
             const int gridElements = gridSizeX*gridSizeY*gridSizeZ;
             if (useHippoEspWindowGather) {
-                fft->execFFT(pmeGrid2, pmeGrid1, false);
-                espInterpolateWindowDerivativesKernel->setArg(1, pmePhi);
-                espInterpolateWindowDerivativesKernel->setArg(2, 20);
-                espInterpolateWindowDerivativesKernel->execute(cc.getNumAtoms(), 64);
+                if (gridBricks)
+                    gridBricks->executeGather(brickFixedPotentialKernel);
+                else {
+                    fft->execFFT(pmeGrid2, pmeGrid1, false);
+                    espInterpolateWindowDerivativesKernel->setArg(1, pmePhi);
+                    espInterpolateWindowDerivativesKernel->setArg(2, 20);
+                    espInterpolateWindowDerivativesKernel->execute(cc.getNumAtoms(), 64);
+                }
             }
             else {
             espCopyGridKernel->setArg(0, pmeGrid2);
@@ -1838,7 +2216,8 @@ double CommonCalcHippoNonbondedForceKernel::execute(ContextImpl& context, bool i
                 }
             }
             }
-            espComputeFixedFieldKernel->execute(cc.getNumAtoms());
+            if (!gridBricks)
+                espComputeFixedFieldKernel->execute(cc.getNumAtoms());
         }
         else {
             fft->execFFT(pmeGrid2, pmeGrid1, false);
@@ -1875,11 +2254,18 @@ double CommonCalcHippoNonbondedForceKernel::execute(ContextImpl& context, bool i
 
     // Compute the field from fixed multipoles.
 
-    if (nb.getUseCutoff()) {
-        setPeriodicBoxArgs(cc, fixedFieldKernel, 6);
-        fixedFieldKernel->setArg(11, (int) nb.getInteractingTiles().getSize());
+    if (compactFieldKernel[0]) {
+        packFieldAtomsKernel->execute(cc.getNumAtoms());
+        nextTileCounter = 0;
+        computeCompactField(false);
     }
-    fixedFieldKernel->execute(nb.getNumForceThreadBlocks()*fieldThreadBlockSize, fieldThreadBlockSize);
+    else {
+        if (nb.getUseCutoff()) {
+            setPeriodicBoxArgs(cc, fixedFieldKernel, 6);
+            fixedFieldKernel->setArg(11, (int) nb.getInteractingTiles().getSize());
+        }
+        fixedFieldKernel->execute(nb.getNumForceThreadBlocks()*fieldThreadBlockSize, fieldThreadBlockSize);
+    }
     if (exceptionAtoms.isInitialized()) {
         if (nb.getUseCutoff())
             setPeriodicBoxArgs(cc, fixedFieldExceptionKernel, 4);
@@ -1889,6 +2275,11 @@ double CommonCalcHippoNonbondedForceKernel::execute(ContextImpl& context, bool i
     // Iterate the induced dipoles.
 
     computeExtrapolatedDipoles();
+    if (compactFieldKernel[1] && storedPairs.shouldUpdateSize()) {
+        vector<int> counters;
+        compactTileCounters.download(counters);
+        storedPairs.updateSize((unsigned int) counters.back());
+    }
 
     // Add the polarization energy.
 
@@ -1903,6 +2294,11 @@ double CommonCalcHippoNonbondedForceKernel::execute(ContextImpl& context, bool i
         pmeInducedForceKernel->execute(cc.getNumAtoms());
         pmeSelfEnergyKernel->execute(cc.getNumAtoms());
     }
+
+    // Compute the pair interactions, if they are not computed by the default nonbonded kernel.
+
+    if (useCompactPairs && (includeForces || includeEnergy))
+        computeCompactNonbonded(includeEnergy);
 
     // Compute nonbonded exceptions.
 
@@ -1935,18 +2331,43 @@ double CommonCalcHippoNonbondedForceKernel::execute(ContextImpl& context, bool i
 
 void CommonCalcHippoNonbondedForceKernel::computeInducedField(int optOrder) {
     NonbondedUtilities& nb = cc.getNonbondedUtilities();
-    cc.clearBuffer(inducedField);
-    if (nb.getUseCutoff()) {
-        setPeriodicBoxArgs(cc, mutualFieldKernel, 6);
-        mutualFieldKernel->setArg(11, (int) nb.getInteractingTiles().getSize());
+
+    // The field itself is only needed to compute the dipoles of the next order.  The last evaluation, which uses the
+    // final dipoles, just has to provide the reciprocal space potential.
+
+    const bool needField = (optOrder < maxExtrapolationOrder-1);
+    if (gridBricks) {
+        // This stores the reciprocal space part of the field, so it must come before anything is added to it.
+
+        computeGridPotential(brickSpreadInducedKernel);
+        if (needField) {
+            brickInducedFieldKernel->setArg(12, optOrder);
+            gridBricks->executeGather(brickInducedFieldKernel);
+        }
+        else {
+            brickInducedPotentialKernel->setArg(8, optOrder);
+            gridBricks->executeGather(brickInducedPotentialKernel);
+        }
     }
-    mutualFieldKernel->execute(nb.getNumForceThreadBlocks()*fieldThreadBlockSize, fieldThreadBlockSize);
-    if (exceptionAtoms.isInitialized()) {
-        if (nb.getUseCutoff())
-            setPeriodicBoxArgs(cc, mutualFieldExceptionKernel, 4);
-        mutualFieldExceptionKernel->execute(exceptionAtoms.getSize());
+    if (needField) {
+        if (!gridBricks)
+            cc.clearBuffer(inducedField);
+        if (compactFieldKernel[1])
+            computeCompactField(true);
+        else {
+            if (nb.getUseCutoff()) {
+                setPeriodicBoxArgs(cc, mutualFieldKernel, 6);
+                mutualFieldKernel->setArg(11, (int) nb.getInteractingTiles().getSize());
+            }
+            mutualFieldKernel->execute(nb.getNumForceThreadBlocks()*fieldThreadBlockSize, fieldThreadBlockSize);
+        }
+        if (exceptionAtoms.isInitialized()) {
+            if (nb.getUseCutoff())
+                setPeriodicBoxArgs(cc, mutualFieldExceptionKernel, 4);
+            mutualFieldExceptionKernel->execute(exceptionAtoms.getSize());
+        }
     }
-    if (usePeriodic) {
+    if (usePeriodic && !gridBricks) {
         if (useFixedPointChargeSpreading())
             cc.clearBuffer(pmeGridLong);
         else
@@ -2039,7 +2460,8 @@ void CommonCalcHippoNonbondedForceKernel::computeInducedField(int optOrder) {
             pmeInducedPotentialKernel->setArg(2, optOrder);
             pmeInducedPotentialKernel->execute(cc.getNumAtoms());
         }
-        pmeRecordInducedFieldDipolesKernel->execute(cc.getNumAtoms());
+        if (needField)
+            pmeRecordInducedFieldDipolesKernel->execute(cc.getNumAtoms());
     }
 }
 
@@ -2255,6 +2677,100 @@ void CommonCalcHippoNonbondedForceKernel::getDPMEParameters(double& alpha, int& 
     nz = dispersionGridSizeZ;
 }
 
+void CommonCalcHippoNonbondedForceKernel::createGridBrickKernels(const string& source, const GridBricks::Window& window) {
+    const bool useGridConvolution = (GridConvolution::supportsSize(gridSizeX) && GridConvolution::supportsSize(gridSizeY) && GridConvolution::supportsSize(gridSizeZ));
+    gridBricks.reset(new GridBricks(cc, numParticles, gridSizeX, gridSizeY, gridSizeZ, window, {{2, 1}, {1, 1}},
+            useGridConvolution ? cc.getCacheBlockSize() : 0));
+    if (useGridConvolution)
+        gridConvolution.reset(new GridConvolution(cc, *gridBricks, gridConvolutionSource, true, 1/hippoEspArgScale));
+    map<string, string> defines = gridBricks->getDefines();
+    defines["HIPPO"] = "1";
+    defines["GRID_TYPE"] = "real";
+    defines["ESP_SELF_DIPOLE_FIELD_SCALE"] = cc.doubleToString(-hippoEspCoeffsHost->dipole_far_field_A0/pow(cutoff, 3));
+    ComputeProgram program = cc.compileProgram(gridBricks->getWindowSource()+source, defines);
+    gridBricks->createKernels(program, cc.getPosq());
+    brickSpreadFixedKernel = program->createKernel("spreadFixedMultipoles");
+    brickSpreadFixedKernel->addArg();
+    brickSpreadFixedKernel->addArg(coreCharge);
+    brickSpreadFixedKernel->addArg(valenceCharge);
+    brickSpreadFixedKernel->addArg(fracDipoles);
+    brickSpreadFixedKernel->addArg(fracQuadrupoles);
+    brickSpreadFixedKernel->addArg(gridBricks->getBrickGrid());
+    gridBricks->addAtomArgs(brickSpreadFixedKernel);
+    brickSpreadInducedKernel = program->createKernel("spreadInducedDipoles");
+    brickSpreadInducedKernel->addArg();
+    brickSpreadInducedKernel->addArg(inducedDipole);
+    brickSpreadInducedKernel->addArg(gridBricks->getBrickGrid());
+    gridBricks->addAtomArgs(brickSpreadInducedKernel);
+    brickFixedPotentialKernel = program->createKernel("gatherFixedPotential");
+    brickFixedPotentialKernel->addArg(pmeGrid1);
+    brickFixedPotentialKernel->addArg(pmePhi);
+    brickFixedPotentialKernel->addArg(field);
+    brickFixedPotentialKernel->addArg(labDipoles);
+    gridBricks->addAtomArgs(brickFixedPotentialKernel);
+    brickInducedFieldKernel = program->createKernel("gatherInducedField");
+    brickInducedFieldKernel->addArg(pmeGrid1);
+    brickInducedFieldKernel->addArg(extrapolatedPhi);
+    brickInducedFieldKernel->addArg(inducedField);
+    brickInducedFieldKernel->addArg(inducedDipole);
+    gridBricks->addAtomArgs(brickInducedFieldKernel);
+    brickInducedPotentialKernel = program->createKernel("gatherInducedPotential");
+    brickInducedPotentialKernel->addArg(pmeGrid1);
+    brickInducedPotentialKernel->addArg(extrapolatedPhi);
+    brickInducedPotentialKernel->addArg(pmePhidp);
+    gridBricks->addAtomArgs(brickInducedPotentialKernel);
+    for (int i = 0; i < 3; i++) {
+        brickSpreadInducedKernel->addArg();
+        brickFixedPotentialKernel->addArg();
+        brickInducedFieldKernel->addArg();
+    }
+    brickInducedFieldKernel->addArg();
+    brickInducedPotentialKernel->addArg();
+}
+
+void CommonCalcHippoNonbondedForceKernel::computeGridPotential(ComputeKernel& spreadKernel) {
+    if (gridConvolution) {
+        gridConvolution->spreadAndExecute(spreadKernel, pmeGrid1);
+        return;
+    }
+    gridBricks->executeSpread(spreadKernel);
+    gridBricks->sumBricks(pmeGrid1, GridBricks::RealGrid);
+    fft->execFFT(pmeGrid1, pmeGrid2, true);
+    pmeConvolutionKernel->execute(gridSizeX*gridSizeY*gridSizeZ, 256);
+    fft->execFFT(pmeGrid2, pmeGrid1, false);
+}
+
+void CommonCalcHippoNonbondedForceKernel::createDispersionBrickKernels(const string& source, const GridBricks::Window& window, double selfEnergyScale, double dispersionBandLimit) {
+    const bool useGridConvolution = (GridConvolution::supportsSize(dispersionGridSizeX) && GridConvolution::supportsSize(dispersionGridSizeY) &&
+            GridConvolution::supportsSize(dispersionGridSizeZ));
+    dispersionBricks.reset(new GridBricks(cc, numParticles, dispersionGridSizeX, dispersionGridSizeY, dispersionGridSizeZ, window, {{0, 1}},
+            useGridConvolution ? cc.getCacheBlockSize() : 0));
+    if (useGridConvolution)
+        dispersionConvolution.reset(new GridConvolution(cc, *dispersionBricks, gridConvolutionSource, true, dispersionBandLimit));
+    map<string, string> defines = dispersionBricks->getDefines();
+    defines["WEIGHT_TYPE"] = "real";
+    defines["WEIGHT(atom)"] = "weight[atom]";
+    defines["FORCE_SCALE"] = "1";
+    defines["INTERPOLATE_ENERGY"] = "1";
+    defines["ENERGY_SCALE"] = "(-0.5)";
+    defines["SELF_ENERGY_SCALE"] = cc.doubleToString(selfEnergyScale);
+    ComputeProgram program = cc.compileProgram(dispersionBricks->getWindowSource()+source, defines);
+    dispersionBricks->createKernels(program, cc.getPosq());
+    brickSpreadDispersionKernel = program->createKernel("spreadScalar");
+    brickSpreadDispersionKernel->addArg();
+    brickSpreadDispersionKernel->addArg(c6);
+    brickSpreadDispersionKernel->addArg(dispersionBricks->getBrickGrid());
+    dispersionBricks->addAtomArgs(brickSpreadDispersionKernel);
+    brickDispersionForceKernel = program->createKernel("gatherScalar");
+    brickDispersionForceKernel->addArg(espDispGrid);
+    brickDispersionForceKernel->addArg(c6);
+    brickDispersionForceKernel->addArg(cc.getLongForceBuffer());
+    brickDispersionForceKernel->addArg(cc.getEnergyBuffer());
+    dispersionBricks->addAtomArgs(brickDispersionForceKernel);
+    for (int i = 0; i < 3; i++)
+        brickDispersionForceKernel->addArg();
+}
+
 // Atoms per block of the cooperative dispersion spread kernel, which uses one thread per stencil point of an atom.
 static int espDispSpreadAtomsPerBlock(int order) {
     return max(1, 256/order);
@@ -2287,7 +2803,6 @@ void CommonCalcHippoNonbondedForceKernel::initializeEspDispersion() {
     espDispComplexGrid.initialize(cc, complexElements, 2*elementSize, "espDispComplexGrid");
     if (useFixedPointChargeSpreading())
         espDispGridLong.initialize(cc, gridElements, sizeof(long long), "espDispGridLong");
-    espDispFFT = cc.createFFT(nx, ny, nz, true);
     espDispSpreadCoeffs.initialize(cc, esp.spread_coeffs.size(), elementSize, "espDispSpreadCoeffs");
     espDispSpreadDerCoeffs.initialize(cc, esp.spread_der_coeffs.size(), elementSize, "espDispSpreadDerCoeffs");
     espDispInvModuliX.initialize(cc, nx, elementSize, "espDispInvModuliX");
@@ -2296,7 +2811,9 @@ void CommonCalcHippoNonbondedForceKernel::initializeEspDispersion() {
     // compute_pswf_inv_moduli_hippo, not compute_pswf_inv_moduli_with_options: on an odd grid the latter overwrites
     // entry (n-1)/2 with the value for |k| = (n+1)/2 (0 here), zeroing one of the two Hermitian +-(n-1)/2 planes.
     // Same normalisation and threshold otherwise.
-    hippopswf::Prolate0Data pdataW = hippopswf::prolate0_prepare(esp.c_w);
+    hippopswf::Prolate0Data pdataW;
+    if (!hippoD6Coeffs)
+        pdataW = hippopswf::prolate0_prepare(esp.c_w);
     if (useDouble) {
         espDispSpreadCoeffs.upload(vector<double>(esp.spread_coeffs.begin(), esp.spread_coeffs.end()));
         espDispSpreadDerCoeffs.upload(vector<double>(esp.spread_der_coeffs.begin(), esp.spread_der_coeffs.end()));
@@ -2365,6 +2882,8 @@ void CommonCalcHippoNonbondedForceKernel::initializeEspDispersion() {
     espDispConvolutionKernel->addArg(espDispInvModuliX);
     espDispConvolutionKernel->addArg(espDispInvModuliY);
     espDispConvolutionKernel->addArg(espDispInvModuliZ);
+    if (hippoD6Coeffs && hippoD6Coeffs->automatic)
+        espDispConvolutionKernel->addArg(static_cast<int>(hippoD6Coeffs->fourier.size()));
     espDispGatherKernel->addArg(espDispGrid);
     espDispGatherKernel->addArg(cc.getPosq());
     espDispGatherKernel->addArg(c6);
@@ -2374,8 +2893,22 @@ void CommonCalcHippoNonbondedForceKernel::initializeEspDispersion() {
         espDispGatherKernel->addArg();
     espDispGatherKernel->addArg(espDispSpreadCoeffs);
     espDispGatherKernel->addArg(espDispSpreadDerCoeffs);
+    GridBricks::Window window;
+    window.order = esp.P;
+    window.coefficients = {esp.spread_coeffs, esp.spread_der_coeffs};
+    window.centered = (hippoD6Coeffs != nullptr);
+    if (gridBricks && GridBricks::supportsGrid(window.order, 1, nx, ny, nz)) {
+        // The table contains the multiplier up to its band limit.  The one for the C3 window covers the full grid.
+
+        const double selfEnergyScale = 0.5*(hippoD6Coeffs ? hippoD6Coeffs->self : EspDispersion::S6(*espDispWindow, 0.0)/pow(cutoff, 6.0));
+        const double bandLimit = (hippoD6Coeffs ? numeric_limits<double>::infinity() : table.dk*table.values.size()/(2*M_PI));
+        createDispersionBrickKernels(dispersionBrickSource, window, selfEnergyScale, bandLimit);
+    }
+    if (!dispersionConvolution)
+        espDispFFT = cc.createFFT(nx, ny, nz, true);
     if (hippoD6Coeffs && hippoNearCache::reportSettings())
-        std::cerr << "HIPPO_D6_C3_CONFIG " << hippoD6C3::evidence(*hippoD6Coeffs, hippoEspOrder, nx, ny, nz) << std::endl;
+        std::cerr << "HIPPO_D6_C3_CONFIG " << hippoD6C3::evidence(*hippoD6Coeffs, hippoEspOrder, nx, ny, nz,
+                getPrecisionName(cc), useBlackwellStandardEsp) << std::endl;
 }
 
 void CommonCalcHippoNonbondedForceKernel::computeEspDispersion() {
@@ -2386,7 +2919,17 @@ void CommonCalcHippoNonbondedForceKernel::computeEspDispersion() {
     if (hippoD6Coeffs) {
         double matrix[3][3];
         for (int i=0; i<3; i++) {matrix[i][0]=recip[i].x; matrix[i][1]=recip[i].y; matrix[i][2]=recip[i].z;}
-        hippoD6C3::validateCoverage(*hippoD6Coeffs, matrix, dispersionGridSizeX, dispersionGridSizeY, dispersionGridSizeZ);
+        const double required = hippoD6C3::requiredCoverage(*hippoD6Coeffs, matrix, dispersionGridSizeX,
+                dispersionGridSizeY, dispersionGridSizeZ);
+        if (required >= hippoD6Coeffs->qmax) {
+            if (!hippoD6Coeffs->automatic)
+                throw OpenMMException("HIPPO D6 C3: compact Fourier qmax does not cover represented FFT cube; box rejected");
+            hippoD6C3::extendFourier(*hippoD6Coeffs, required);
+            espDispMultiplierTable.resize(hippoD6Coeffs->fourier.size());
+            espDispMultiplierTable.upload(hippoD6Coeffs->fourier);
+            espDispConvolutionKernel->setArg(1, espDispMultiplierTable);
+            espDispConvolutionKernel->setArg(9, static_cast<int>(hippoD6Coeffs->fourier.size()));
+        }
     }
     for (int i = 0; i < 3; i++) {
         if (cc.getUseDoublePrecision()) {
@@ -2400,6 +2943,33 @@ void CommonCalcHippoNonbondedForceKernel::computeEspDispersion() {
             espDispConvolutionKernel->setArg(3+i, r);
             espDispGatherKernel->setArg(5+i, r);
         }
+    }
+    if (dispersionBricks) {
+        mm_float4 box[3], recipBox[3];
+        Vec3 vectors[3];
+        cc.getPeriodicBoxVectors(vectors[0], vectors[1], vectors[2]);
+        for (int i = 0; i < 3; i++) {
+            box[i] = mm_float4((float) vectors[i][0], (float) vectors[i][1], (float) vectors[i][2], 0);
+            recipBox[i] = mm_float4((float) recip[i].x, (float) recip[i].y, (float) recip[i].z, 0);
+            brickDispersionForceKernel->setArg(9+i, recipBox[i]);
+        }
+        const int numComplexElements = dispersionGridSizeX*dispersionGridSizeY*(dispersionGridSizeZ/2+1);
+        dispersionBricks->sortAtoms(box, recipBox);
+        if (dispersionConvolution) {
+            dispersionConvolution->updateMultiplier(vectors, espDispComplexGrid, [&]() {
+                espDispConvolutionKernel->execute(numComplexElements, 256);
+            });
+            dispersionConvolution->spreadAndExecute(brickSpreadDispersionKernel, espDispGrid);
+        }
+        else {
+            dispersionBricks->executeSpread(brickSpreadDispersionKernel);
+            dispersionBricks->sumBricks(espDispGrid, GridBricks::RealGrid);
+            espDispFFT->execFFT(espDispGrid, espDispComplexGrid, true);
+            espDispConvolutionKernel->execute(numComplexElements, 256);
+            espDispFFT->execFFT(espDispComplexGrid, espDispGrid, false);
+        }
+        dispersionBricks->executeGather(brickDispersionForceKernel);
+        return;
     }
     if (useFixedPointChargeSpreading())
         cc.clearBuffer(espDispGridLong);

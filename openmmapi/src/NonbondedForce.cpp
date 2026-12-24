@@ -40,7 +40,7 @@
 using namespace OpenMM;
 using namespace std;
 
-NonbondedForce::NonbondedForce() : nonbondedMethod(NoCutoff), cutoffDistance(1.0), switchingDistance(-1.0), rfDielectric(78.3),
+NonbondedForce::NonbondedForce() : nonbondedMethod(NoCutoff), reciprocalSpaceKernelType(PMEKernel), cutoffDistance(1.0), switchingDistance(-1.0), rfDielectric(78.3),
         ewaldErrorTol(5e-4), alpha(0.0), dalpha(0.0), useSwitchingFunction(false), useDispersionCorrection(true), exceptionsUsePeriodic(false), recipForceGroup(-1),
         includeDirectSpace(true), nx(0), ny(0), nz(0), dnx(0), dny(0), dnz(0), numContexts(0) {
 }
@@ -53,6 +53,34 @@ void NonbondedForce::setNonbondedMethod(NonbondedMethod method) {
     if (method < 0 || method > 5)
         throw OpenMMException("NonbondedForce: Illegal value for nonbonded method");
     nonbondedMethod = method;
+}
+
+void NonbondedForce::getESPParameters(int& order, int& nx, int& ny, int& nz) const {
+    order = espOrder;
+    nx = espNx;
+    ny = espNy;
+    nz = espNz;
+}
+
+void NonbondedForce::setESPParameters(int order, int nx, int ny, int nz) {
+    if (order != 5 && order != 7)
+        throw OpenMMException("NonbondedForce: ESP assignment order must be 5 or 7");
+    if ((nx != 0 || ny != 0 || nz != 0) && (nx < order || ny < order || nz < order))
+        throw OpenMMException("NonbondedForce: ESP dimensions must be all zero or each at least the assignment order");
+    espOrder = order;
+    espNx = nx;
+    espNy = ny;
+    espNz = nz;
+}
+
+NonbondedForce::ReciprocalSpaceKernelType NonbondedForce::getReciprocalSpaceKernelType() const {
+    return reciprocalSpaceKernelType;
+}
+
+void NonbondedForce::setReciprocalSpaceKernelType(ReciprocalSpaceKernelType type) {
+    if (type != PMEKernel && type != ESPKernel && type != ESPC2Kernel)
+        throw OpenMMException("NonbondedForce: unknown reciprocal-space kernel type");
+    reciprocalSpaceKernelType = type;
 }
 
 double NonbondedForce::getCutoffDistance() const {

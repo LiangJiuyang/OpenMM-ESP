@@ -93,7 +93,30 @@ double CudaCalcForcesAndEnergyKernel::finishComputation(ContextImpl& context, bo
 void CudaCalcNonbondedForceKernel::initialize(const System& system, const NonbondedForce& force) {
     bool usePmeQueue, useFixedPointChargeSpreading;
     getCudaPmeParameters(cu, usePmeQueue, useFixedPointChargeSpreading);
-    commonInitialize(system, force, usePmeQueue, false, useFixedPointChargeSpreading, cu.getPlatformData().useCpuPme);
+    EspPairMode espPairMode = EspPairMode::Default;
+    if (force.getReciprocalSpaceKernelType() != NonbondedForce::PMEKernel &&
+            (force.getNonbondedMethod() == NonbondedForce::PME || force.getNonbondedMethod() == NonbondedForce::LJPME) &&
+            !cu.getUseDoublePrecision()) {
+        int floatToDoubleRatio;
+        CHECK_RESULT(cuDeviceGetAttribute(&floatToDoubleRatio, CU_DEVICE_ATTRIBUTE_SINGLE_TO_DOUBLE_PRECISION_PERF_RATIO,
+                                          cu.getDevice()), "Error querying device FP64 throughput");
+        if (cu.getComputeCapability() == 12.0)
+            espPairMode = EspPairMode::Blackwell;
+        else if (floatToDoubleRatio >= 16 || cu.getComputeCapability() == 9.0)
+            espPairMode = EspPairMode::FloatGradient;
+    }
+    commonInitialize(system, force, usePmeQueue, false, useFixedPointChargeSpreading, cu.getPlatformData().useCpuPme,
+                     espPairMode);
+    if (espPairMode == EspPairMode::FloatGradient && usesLJPME() && force.getIncludeDirectSpace())
+        cu.getNonbondedUtilities().preferSinglePairs(force.getForceGroup());
+}
+
+bool CudaCalcNonbondedForceKernel::getGridBrickKernelSource(string& spread, string& convolution) const {
+    if (cu.getUseDoublePrecision() || cu.getPlatformData().deterministicForces)
+        return false;
+    spread = CudaKernelSources::gridBricks+CudaKernelSources::scalarBricks;
+    convolution = CudaKernelSources::gridBricks+CudaKernelSources::gridConvolution;
+    return true;
 }
 
 void CudaCalcConstantPotentialForceKernel::initialize(const System& system, const ConstantPotentialForce& force) {

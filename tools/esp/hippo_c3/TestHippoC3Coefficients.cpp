@@ -28,6 +28,16 @@ static string helper(const string& source, const string& signature) {
 int main(int argc, char** argv) try {
     if (argc==3 && string(argv[1])=="--load-coulomb") {const auto c=hippoC3::load(argv[2]); hippoC3::inverseModuli<float>(*c,42); return 0;}
     if (argc==3 && string(argv[1])=="--load-dispersion") {hippoD6C3::load(argv[2]); return 0;}
+#ifndef HIPPO_C3_REFERENCE
+    if (argc == 3 && string(argv[1]) == "--emit-standard-dispersion") {
+        const auto d = hippoD6C3::load(argv[2]);
+        d->evaluator = "global";
+        assert(hippoD6C3::scalarKernel(*d, true) == hippoD6C3::scalarKernel(*d));
+        d->evaluator = "hermite";
+        cout << hippoD6C3::scalarKernel(*d, true);
+        return 0;
+    }
+#endif
     assert(argc==5);
     const auto c=hippoC3::load(argv[1]); const auto d=hippoD6C3::load(argv[2]);
     c->grid=42; c->nearMode="table"; d->evaluator="hermite";

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CudaContext.h"
+#include "openmm/OpenMMException.h"
 #include <algorithm>
 #include <limits>
 
@@ -53,6 +54,18 @@ inline void addEspAutoclearBuffer(ComputeContext& context, ArrayInterface& buffe
         const int count = static_cast<int>(std::min(espClearChunkBytes, bytes-offset));
         cuda.addAutoclearBuffer(base+offset, count);
     }
+}
+
+// Get how much data, in bytes, a sequence of kernels should process at a time so
+// that it stays in the L2 cache, or 0 if this is not faster.  GPUs with HBM have
+// a memory bus of at least 1024 bits.
+inline double getEspCacheBlockSize(ComputeContext& context) {
+    auto& cuda = static_cast<CudaContext&>(context);
+    int memoryBusWidth;
+    const CUresult result = cuDeviceGetAttribute(&memoryBusWidth, CU_DEVICE_ATTRIBUTE_GLOBAL_MEMORY_BUS_WIDTH, cuda.getDevice());
+    if (result != CUDA_SUCCESS)
+        throw OpenMMException("Error querying the memory bus width: "+cuda.getErrorString(result));
+    return (memoryBusWidth >= 1024 ? 0 : 48*1024*1024);
 }
 
 } // namespace OpenMM

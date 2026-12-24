@@ -132,7 +132,7 @@
     "public_snapshot_bytes_equal_within_each_profile": true
   },
   "math_header_provenance": {
-    "scope": "Comment-only citation correction; historical source hashes remain historical. GNU 13.3 release preprocessing is byte-identical before and after the correction.",
+    "scope": "The citation correction changed only comments. On 2026-12-23 the code changed: the quadrature rule of prol0int0r is computed once, AMOEBA uses more window points for some tolerances, and an unused copy of the AMOEBA rule was removed. The coefficients for a given order are unchanged. Historical source hashes remain historical.",
     "compiler": "GNU13.3",
     "preprocessing_flags": [
       "-O3",
@@ -149,29 +149,31 @@
     "headers": {
       "HippoEspPswf.h": {
         "historical_release_sha256": "369255f927590e965296cc653577466ba204d32ca5459866e9bfc4fe899ee246",
-        "release_sha256": "2ac6a7f5c811b63d55e6deacf1bbd1e398cb95b387423ba0c2e34a281799b145",
-        "release_preprocessed_sha256": "8d0490923552f64e25ca965d5e2ffec0878563140c866621b4843e7dd8e1412c"
+        "release_sha256": "020db79da86f21d73756b72fb5af97bbaba7c9bcf5406930027b53d7868806fb",
+        "release_preprocessed_sha256": "8ce74017614f3016b773c3f4c6337d4e76dc3ef60cc5313cd5843a8b985dc145"
       },
       "AmoebaEspPswf.h": {
         "historical_release_sha256": "88b1f00369d5256bb4479ac1216314ede4d38b64746303eab3cfd6af7a382db5",
-        "release_sha256": "c06d3e5ded03a2b79c213158a27514f91d9e987f9fd240e511c16c58f0feb80f",
-        "release_preprocessed_sha256": "5735a78451161b10d1e4078ebbd49055d8a2cc94f154d11417c40049786c5231"
+        "release_sha256": "3de6ee690211145cbfd48252c5d5ca05dd3e4bcbe3d8cb9278fc107fd1fc03c5",
+        "release_preprocessed_sha256": "5495f0c19f886cb8f0ecb05136f9007dc245ef04ccff9279e9e13cae858a31eb"
       }
     }
   },
   "integrated_sources": {
     "raw_kernel_sha256": {
-      "hippoInteractionHeader.cc": "8f6ef9ce3b325d4efa663794c3bf88183e37bbd20207abed8e7e8b92a7399e64",
+      "hippoInteractionHeader.cc": "8b5f0f35cefa24e5a241d7aa1ed8e3903d05c42ae0abfd9fe455cb920eb21592",
       "hippoPme.cc": "a9b6575cfa4f6475f1858040259b006811ef5d2d6ef2ef766a17206c99aabfd4",
       "espDispersion.cc": "c8c55c211034b706b7075deec61f086962e5f6511dc1cdc578bec9aee80b189f",
-      "hippoInteraction.cc": "bbfc31d6dc6fb848a4e11fa04d41e00d49d30fa87c92f88117828776cec0024c",
-      "hippoComputeField.cc": "f28c8fa8239a0e0fa0c603fb2f80fe51473d17cd8a08a1e5757d31850a24bd0f",
+      "hippoInteraction.cc": "5ba1756aa7603e2e8a00b5423e5be2971a7012cd7739bac010223a8c772e30cd",
+      "hippoComputeField.cc": "7f140b37fad217f5cc2047503f80749da4df9d1c0a23d8346cd5b0089d177518",
       "hippoFixedField.cc": "2bb813b3735079e8845398ec15e52a174f229d1172042d9590679c16b3027d0c",
-      "hippoMutualField.cc": "b678070e135a8bd7eee851bb9f8652e021f3e9c3805f917c1c35f14d4dfa814e"
+      "hippoMutualField.cc": "b678070e135a8bd7eee851bb9f8652e021f3e9c3805f917c1c35f14d4dfa814e",
+      "hippoPmeDamping.cc": "02696be164bfdef4a39196a7774bcb16b29b49508b15e595a092ebf0ce5c9d8b",
+      "hippoWaterDamping.cc": "a459367ccb19295ce8ecbf4dc8d6809d859c0dcb4f8fac1293fded2ee72eb440"
     },
     "assembled_source_sha256": {
       "emitted_helpers.h": "3f3a6bac2bda0776e76754d28cc952a6bdcd3bc5271966ade244cfb7b33417ea",
-      "hippoInteractionHeader.cc": "fe2a1a6ce09177d01b1183fe85e5ff15550550c4a1c3968bb06b6c45c05f0a48",
+      "hippoInteractionHeader.cc": "7ca155265566254ff52b89d9a06b51aec850a01e5b03df7e51d9a68addd20c11",
       "hippoPme.cc": "ebca447bd67bb503080b654f287e3acc79da8e5a830b03bf215db597d9ac0dc2",
       "espDispersion.cc": "025684388f598a5ec40698cb53edba84f94f6eddac7d1f4eff9e9c4c738c8029"
     }

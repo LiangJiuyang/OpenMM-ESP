@@ -44,7 +44,7 @@ HippoNonbondedForceImpl::~HippoNonbondedForceImpl() {
 void HippoNonbondedForceImpl::initialize(ContextImpl& context) {
 #ifdef OPENMM_ESP_STANDALONE
     if (owner.getNonbondedMethod() != HippoNonbondedForce::PME ||
-            owner.getReciprocalSpaceKernelType() != HippoNonbondedForce::ESPKernel)
+            owner.getReciprocalSpaceKernelType() == HippoNonbondedForce::PMEKernel)
         throw OpenMMException("HippoNonbondedForce requires periodic ESP in the standalone plugin");
 #endif
     const System& system = context.getSystem();

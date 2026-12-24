@@ -40,7 +40,7 @@ private:
  */
 extern "C" __global__ void findBlockBounds(int numAtoms, real4 periodicBoxSize, real4 invPeriodicBoxSize, real4 periodicBoxVecX, real4 periodicBoxVecY, real4 periodicBoxVecZ,
         const real4* __restrict__ posq, real4* __restrict__ blockCenter, real4* __restrict__ blockBoundingBox, int* __restrict__ rebuildNeighborList,
-        real2* __restrict__ blockSizeRange) {
+        real2* __restrict__ blockSizeRange, int* __restrict__ tileCounter) {
     int index = blockIdx.x*blockDim.x+threadIdx.x;
     int base = index*TILE_SIZE;
     real minSize = 1e38, maxSize = 0;
@@ -97,8 +97,10 @@ extern "C" __global__ void findBlockBounds(int numAtoms, real4 periodicBoxSize, 
     }
     if (threadIdx.x == 0)
         blockSizeRange[blockIdx.x] = make_real2(minBuffer[0], maxBuffer[0]);
-    if (blockIdx.x == 0 && threadIdx.x == 0)
+    if (blockIdx.x == 0 && threadIdx.x == 0) {
         rebuildNeighborList[0] = 0;
+        tileCounter[0] = 0;
+    }
 }
 
 extern "C" __global__ void computeSortKeys(const real4* __restrict__ blockBoundingBox, unsigned int* __restrict__ sortedBlocks, real2* __restrict__ blockSizeRange, int numSizes) {
@@ -185,6 +187,24 @@ extern "C" __global__ void sortBoxData(const unsigned int* __restrict__ sortedBl
     }
 }
 
+/**
+ * Check whether any atom has moved enough that the neighbor list needs to be rebuilt.  If so, record this by storing the number
+ * of the current check.
+ */
+extern "C" __global__ void checkNeighborList(const real4* __restrict__ posq, const real4* __restrict__ oldPositions, int* __restrict__ rebuildNeighborList, int check,
+        int* __restrict__ tileCounter) {
+    if (blockIdx.x == 0 && threadIdx.x == 0)
+        tileCounter[0] = 0;
+    bool rebuild = false;
+    for (int i = threadIdx.x+blockIdx.x*blockDim.x; i < NUM_ATOMS; i += blockDim.x*gridDim.x) {
+        real4 delta = oldPositions[i]-posq[i];
+        if (delta.x*delta.x + delta.y*delta.y + delta.z*delta.z > 0.25f*PADDING*PADDING)
+            rebuild = true;
+    }
+    if (rebuild)
+        rebuildNeighborList[0] = check;
+}
+
 __device__ int saveSinglePairs(int x, int* atoms, int* flags, int length, unsigned int maxSinglePairs, unsigned int* singlePairCount, int2* singlePairs, int* sumBuffer, volatile unsigned int& pairStartIndex) {
     // Record interactions that should be computed as single pairs rather than in blocks.
     
@@ -235,6 +255,73 @@ __device__ int saveSinglePairs(int x, int* atoms, int* flags, int length, unsign
         numCompacted += __popc(includeFlags);
     }
     return numCompacted;
+}
+
+#ifdef SORT_INTERACTIONS
+/**
+ * Sort the atoms in the buffer by how many atoms of the block they interact with.  The atoms of a tile are processed in
+ * parallel by the threads of one warp, so it is most efficient if they all have about the same number of interactions.
+ *
+ * @param count     work space for 32 values
+ */
+__device__ void sortInteractions(int* atoms, int* flags, int length, int* count) {
+    const int indexInWarp = threadIdx.x%32;
+    const int numRows = BUFFER_SIZE/32;
+    int atom[numRows], flag[numRows], offset[numRows];
+    count[indexInWarp] = 0;
+    SYNC_WARPS
+    #pragma unroll
+    for (int row = 0; row < numRows; row++) {
+        const int i = row*32+indexInWarp;
+        if (i < length) {
+            atom[row] = atoms[i];
+            flag[row] = flags[i];
+            offset[row] = atomicAdd(&count[32-__popc(flag[row])], 1);
+        }
+    }
+    SYNC_WARPS
+    const int total = count[indexInWarp];
+    int start = total;
+    #pragma unroll
+    for (int i = 1; i < 32; i *= 2) {
+        const int n = __shfl_up_sync(0xffffffff, start, i);
+        if (indexInWarp >= i)
+            start += n;
+    }
+    count[indexInWarp] = start-total;
+    SYNC_WARPS
+    #pragma unroll
+    for (int row = 0; row < numRows; row++)
+        if (row*32+indexInWarp < length) {
+            const int index = count[32-__popc(flag[row])]+offset[row];
+            atoms[index] = atom[row];
+            flags[index] = flag[row];
+        }
+    SYNC_WARPS
+}
+#endif
+
+/**
+ * Determine whether two atoms, or any periodic copies of them, are within the padded cutoff.
+ */
+__device__ inline bool isInsidePaddedCutoff(real3 delta, real4 periodicBoxSize, real4 invPeriodicBoxSize, real4 periodicBoxVecX,
+        real4 periodicBoxVecY, real4 periodicBoxVecZ) {
+#ifdef USE_PERIODIC
+    APPLY_PERIODIC_TO_DELTA(delta)
+#endif
+    bool isInside = (delta.x*delta.x+delta.y*delta.y+delta.z*delta.z < PADDED_CUTOFF_SQUARED);
+#if defined(USE_PERIODIC) && defined(TRICLINIC)
+    // This is only guaranteed to have found the nearest copy if it is less than half a box width away.  If the box is
+    // very small, check the other ones too.
+
+    if (0.5f*periodicBoxSize.y < PADDED_CUTOFF || 0.5f*periodicBoxSize.z < PADDED_CUTOFF)
+        for (int i = 0; i < 9 && !isInside; i++) {
+            real3 copy = delta + trimTo3(periodicBoxVecY)*(real) (i%3-1) + trimTo3(periodicBoxVecZ)*(real) (i/3-1);
+            copy -= trimTo3(periodicBoxVecX)*floor(copy.x*invPeriodicBoxSize.x+0.5f);
+            isInside = (copy.x*copy.x+copy.y*copy.y+copy.z*copy.z < PADDED_CUTOFF_SQUARED);
+        }
+#endif
+    return isInside;
 }
 
 /**
@@ -294,7 +381,14 @@ extern "C" __global__ __launch_bounds__(GROUP_SIZE,3) void findBlocksWithInterac
         real4* __restrict__ largeBlockCenter, half3* __restrict__ largeBlockBoundingBox,
 #endif
         const unsigned int* __restrict__ exclusionIndices, const unsigned int* __restrict__ exclusionRowIndices,
-        real4* __restrict__ oldPositions, const int* __restrict__ rebuildNeighborList) {
+        real4* __restrict__ oldPositions, const int* __restrict__ rebuildNeighborList
+#ifdef STORE_INTERACTION_MASKS
+        , unsigned int* __restrict__ interactionMasks
+#endif
+#ifdef STORE_EXCLUSION_MASKS
+        , const unsigned int* __restrict__ exclusions, const int2* __restrict__ exclusionTiles, unsigned int* __restrict__ exclusionMasks
+#endif
+        ) {
 
     if (rebuildNeighborList[0] == 0)
         return; // The neighbor list doesn't need to be rebuilt.
@@ -311,6 +405,9 @@ extern "C" __global__ __launch_bounds__(GROUP_SIZE,3) void findBlocksWithInterac
     __shared__ volatile unsigned int workgroupTileIndex[GROUP_SIZE/32];
     __shared__ unsigned int workgroupPairStartIndex[GROUP_SIZE/32];
     int* sumBuffer = (int*) posBuffer; // Reuse the same buffer to save memory
+#ifdef SORT_INTERACTIONS
+    __shared__ int sortCount[GROUP_SIZE];
+#endif
     int* buffer = workgroupBuffer+BUFFER_SIZE*(warpStart/32);
     int* flagsBuffer = workgroupFlagsBuffer+BUFFER_SIZE*(warpStart/32);
     int* exclusionsForX = warpExclusions+MAX_EXCLUSIONS*(warpStart/32);
@@ -337,6 +434,21 @@ extern "C" __global__ __launch_bounds__(GROUP_SIZE,3) void findBlocksWithInterac
             
             APPLY_PERIODIC_TO_POS_WITH_CENTER(pos1, blockCenterX)
         }
+        bool useDifferences = !singlePeriodicCopy;
+#else
+        bool useDifferences = false;
+#endif
+#ifdef STORE_INTERACTION_MASKS
+        // The round-off error of the fast distance test grows with the square of the coordinates.  Coordinates relative to the
+        // block keep it independent of the box size.  If the atoms of the block are very far apart, that is not enough, and the
+        // differences between the original coordinates must be used.
+
+        const bool isLargeBlock = (blockCenterX.w > 4*PADDED_CUTOFF);
+        const real3 origin = (isLargeBlock ? make_real3(0) : trimTo3(blockCenterX));
+        useDifferences |= isLargeBlock;
+        pos1.x -= origin.x;
+        pos1.y -= origin.y;
+        pos1.z -= origin.z;
 #endif
         pos1.w = 0.5f * (pos1.x * pos1.x + pos1.y * pos1.y + pos1.z * pos1.z);
         posBuffer[threadIdx.x] = pos1;
@@ -446,37 +558,40 @@ extern "C" __global__ __launch_bounds__(GROUP_SIZE,3) void findBlocksWithInterac
                     APPLY_PERIODIC_TO_POS_WITH_CENTER(pos2, blockCenterX)
                 }
 #endif
+#ifdef STORE_INTERACTION_MASKS
+                pos2.x -= origin.x;
+                pos2.y -= origin.y;
+                pos2.z -= origin.z;
+#endif
                 pos2.w = 0.5f * (pos2.x * pos2.x + pos2.y * pos2.y + pos2.z * pos2.z);
 
                 real4 blockCenterY = sortedBlockCenter[block2Base+i];
                 real3 atomDelta = trimTo3(posBuffer[warpStart+indexInWarp])-trimTo3(blockCenterY);
+#ifdef STORE_INTERACTION_MASKS
+                atomDelta += origin;
+#endif
 #ifdef USE_PERIODIC
                 APPLY_PERIODIC_TO_DELTA(atomDelta)
 #endif
                 int atomFlags = BALLOT(forceInclude || atomDelta.x*atomDelta.x+atomDelta.y*atomDelta.y+atomDelta.z*atomDelta.z < (PADDED_CUTOFF+blockCenterY.w)*(PADDED_CUTOFF+blockCenterY.w));
                 int interacts = 0;
                 if (atom2 < NUM_ATOMS && atomFlags != 0) {
-#ifdef USE_PERIODIC
-                    if (!singlePeriodicCopy) {
+                    if (useDifferences) {
                         int first = __ffs(atomFlags)-1;
                         int last = 32-__clz(atomFlags);
                         for (int j = first; j < last; j++) {
-                            real3 delta = trimTo3(pos2)-trimTo3(posBuffer[warpStart+j]);
-                            APPLY_PERIODIC_TO_DELTA(delta)
-                            interacts |= (delta.x*delta.x+delta.y*delta.y+delta.z*delta.z < PADDED_CUTOFF_SQUARED ? 1<<j : 0);
+                            const real3 delta = trimTo3(pos2)-trimTo3(posBuffer[warpStart+j]);
+                            interacts |= (isInsidePaddedCutoff(delta, periodicBoxSize, invPeriodicBoxSize, periodicBoxVecX, periodicBoxVecY, periodicBoxVecZ) ? 1<<j : 0);
                         }
                     }
                     else {
-#endif
                         #pragma unroll
                         for (int j = 0; j < 32; j++) {
                             real4 posj = posBuffer[warpStart+j];
                             real halfDist2 = posj.w + pos2.w - posj.x*pos2.x - posj.y*pos2.y - posj.z*pos2.z;
                             interacts |= (halfDist2 < 0.5f * PADDED_CUTOFF_SQUARED ? 1<<j : 0);
                         }
-#ifdef USE_PERIODIC
                     }
-#endif
                 }
                 
                 // Add any interacting atoms to the buffer.
@@ -494,6 +609,9 @@ extern "C" __global__ __launch_bounds__(GROUP_SIZE,3) void findBlocksWithInterac
 #if MAX_BITS_FOR_PAIRS > 0
                     neighborsInBuffer = saveSinglePairs(x, buffer, flagsBuffer, neighborsInBuffer, maxSinglePairs, &interactionCount[1], singlePairs, sumBuffer+warpStart, pairStartIndex);
 #endif
+#ifdef SORT_INTERACTIONS
+                    sortInteractions(buffer, flagsBuffer, neighborsInBuffer, sortCount+warpStart);
+#endif
                     unsigned int tilesToStore = neighborsInBuffer/TILE_SIZE;
                     if (tilesToStore > 0) {
                         if (indexInWarp == 0)
@@ -505,9 +623,18 @@ extern "C" __global__ __launch_bounds__(GROUP_SIZE,3) void findBlocksWithInterac
                             #pragma unroll 8 // (GROUP_SIZE / TILE_SIZE)
                             for (int j = 0; j < tilesToStore; j++)
                                 interactingAtoms[(newTileStartIndex+j)*TILE_SIZE+indexInWarp] = buffer[indexInWarp+j*TILE_SIZE];
+#ifdef STORE_INTERACTION_MASKS
+                            #pragma unroll 8 // (GROUP_SIZE / TILE_SIZE)
+                            for (int j = 0; j < tilesToStore; j++)
+                                interactionMasks[(newTileStartIndex+j)*TILE_SIZE+indexInWarp] = flagsBuffer[indexInWarp+j*TILE_SIZE];
+#endif
                         }
-                        if (indexInWarp+TILE_SIZE*tilesToStore < BUFFER_SIZE)
+                        if (indexInWarp+TILE_SIZE*tilesToStore < BUFFER_SIZE) {
                             buffer[indexInWarp] = buffer[indexInWarp+TILE_SIZE*tilesToStore];
+#ifdef STORE_INTERACTION_MASKS
+                            flagsBuffer[indexInWarp] = flagsBuffer[indexInWarp+TILE_SIZE*tilesToStore];
+#endif
+                        }
                         neighborsInBuffer -= TILE_SIZE*tilesToStore;
                     }
                 }
@@ -521,6 +648,9 @@ extern "C" __global__ __launch_bounds__(GROUP_SIZE,3) void findBlocksWithInterac
             neighborsInBuffer = saveSinglePairs(x, buffer, flagsBuffer, neighborsInBuffer, maxSinglePairs, &interactionCount[1], singlePairs, sumBuffer+warpStart, pairStartIndex);
 #endif
         if (neighborsInBuffer > 0) {
+#ifdef SORT_INTERACTIONS
+            sortInteractions(buffer, flagsBuffer, neighborsInBuffer, sortCount+warpStart);
+#endif
             unsigned int tilesToStore = (neighborsInBuffer+TILE_SIZE-1)/TILE_SIZE;
             if (indexInWarp == 0)
                 tileStartIndex = atomicAdd(&interactionCount[0], tilesToStore);
@@ -531,10 +661,43 @@ extern "C" __global__ __launch_bounds__(GROUP_SIZE,3) void findBlocksWithInterac
                 #pragma unroll 8 // (GROUP_SIZE / TILE_SIZE)
                 for (int j = 0; j < tilesToStore; j++)
                     interactingAtoms[(newTileStartIndex+j)*TILE_SIZE+indexInWarp] = (indexInWarp+j*TILE_SIZE < neighborsInBuffer ? buffer[indexInWarp+j*TILE_SIZE] : NUM_ATOMS);
+#ifdef STORE_INTERACTION_MASKS
+                #pragma unroll 8 // (GROUP_SIZE / TILE_SIZE)
+                for (int j = 0; j < tilesToStore; j++)
+                    interactionMasks[(newTileStartIndex+j)*TILE_SIZE+indexInWarp] = (indexInWarp+j*TILE_SIZE < neighborsInBuffer ? flagsBuffer[indexInWarp+j*TILE_SIZE] : 0);
+#endif
             }
         }
     }
     
+#ifdef STORE_EXCLUSION_MASKS
+    // Record which pairs in the tiles with exclusions need to be computed.  Bit j of element 32*tile+i is for atom i of block x
+    // and atom j of block y.
+
+    for (int tile = warpIndex; tile < NUM_TILES_WITH_EXCLUSIONS; tile += totalWarps) {
+        const int2 blocks = exclusionTiles[tile];
+        const int atom2 = blocks.x*TILE_SIZE+indexInWarp;
+        posBuffer[threadIdx.x] = posq[blocks.y*TILE_SIZE+indexInWarp];
+        const real4 pos2 = posq[atom2];
+        unsigned int mask = (atom2 < NUM_ATOMS ? exclusions[tile*TILE_SIZE+indexInWarp] : 0);
+        if (blocks.x == blocks.y) {
+            // Include every pair only once, and give all atoms the same number of interactions.
+
+            const unsigned int next = (indexInWarp < 16 ? 0x1fffeu : 0xfffeu);
+            mask &= __funnelshift_l(next, next, indexInWarp);
+        }
+        SYNC_WARPS
+        #pragma unroll 4
+        for (int j = 0; j < 32; j++) {
+            const real3 delta = trimTo3(pos2)-trimTo3(posBuffer[warpStart+j]);
+            if (!isInsidePaddedCutoff(delta, periodicBoxSize, invPeriodicBoxSize, periodicBoxVecX, periodicBoxVecY, periodicBoxVecZ))
+                mask &= ~(1u<<j);
+        }
+        exclusionMasks[tile*TILE_SIZE+indexInWarp] = mask;
+        SYNC_WARPS
+    }
+#endif
+
     // Record the positions the neighbor list is based on.
     
     for (int i = threadIdx.x+blockIdx.x*blockDim.x; i < NUM_ATOMS; i += blockDim.x*gridDim.x)

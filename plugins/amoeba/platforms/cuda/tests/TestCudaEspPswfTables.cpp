@@ -146,7 +146,7 @@ void addCommonEntries(Entries& out, const char* system, double tol, const hippop
 }
 
 void amoebaEntries(Entries& out, double tol) {
-    const int P = hippopswf::select_amoeba_esp_order_from_tolerance(tol);
+    const int P = hippopswf::select_esp_order_from_tolerance(tol);
     const hippopswf::EspCoefficients esp = hippopswf::build_esp_coefficients_with_P(tol, P);
     addCommonEntries(out, "amoeba", tol, esp);
     addScalar(out, "amoeba", tol, "c0_w", esp.c0_w);

@@ -533,6 +533,17 @@ public:
      */
     FFT3D createFFT(int xsize, int ysize, int zsize, bool realToComplex=false);
     /**
+     * Get the best size for a dimension of a grid that is used by GridConvolution if it can be chosen freely.
+     */
+    int findFastGridDimension(int minimum);
+    /**
+     * Get how much data, in bytes, a sequence of kernels should process at a time so that it stays in the cache of the GPU, or 0 if
+     * dividing the work in this way does not make it faster.
+     */
+    double getCacheBlockSize() const {
+        return cacheBlockSize;
+    }
+    /**
      * This should be called by the Integrator from its own initialize() method.
      * It ensures all contexts are fully initialized.
      */
@@ -590,7 +601,7 @@ private:
      */
     std::vector<int> getDevicePrecedence();
     static bool hasInitializedCuda;
-    double computeCapability;
+    double computeCapability, cacheBlockSize;
     CudaPlatform::PlatformData& platformData;
     int deviceIndex;
     int contextIndex;

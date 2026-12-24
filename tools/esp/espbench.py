@@ -211,7 +211,7 @@ def build(args, method, cutoff, tol, *, what, epsilon=None):
     """Return (system, electrostatic force) configured for one configuration."""
     epsilon = args.epsilon if epsilon is None else epsilon
     system = base_system(args, what)
-    if method == "esp" and args.impl == "plugin":
+    if method != "pme" and args.impl == "plugin":
         key = "plugin-esp_" + system_name(args, what)
         if key not in _systems:
             from openmmesp import replace_forces
@@ -228,9 +228,12 @@ def build(args, method, cutoff, tol, *, what, epsilon=None):
     else:
         force.setMutualInducedTargetEpsilon(epsilon)
         force.setMutualInducedMaxIterations(500)
-    if hasattr(force, "setReciprocalSpaceKernelType") and args.impl == "integrated":
-        force.setReciprocalSpaceKernelType(force.ESPKernel if method == "esp" else force.PMEKernel)
-    elif method == "esp" and args.impl == "integrated":
+    if hasattr(force, "setReciprocalSpaceKernelType") and (args.impl == "integrated" or method != "pme"):
+        kernel = {"pme": "PMEKernel", "esp": "ESPKernel", "esp-c5": "ESPC5Kernel"}[method]
+        if not hasattr(force, kernel):
+            raise RuntimeError(f"{type(force).__name__} has no {kernel} in this OpenMM build")
+        force.setReciprocalSpaceKernelType(getattr(force, kernel))
+    elif method != "pme":
         raise RuntimeError("this OpenMM build has no ESP kernel; use --impl plugin")
     return system, force
 
@@ -426,7 +429,8 @@ def main():
     p.add_argument("--epsilon", type=float, default=1e-5, help="AMOEBA mutual induced target epsilon")
     p.add_argument("--ref-epsilon", type=float, default=1e-8)
     p.add_argument("--vdw-cutoff", type=float, default=0.9)
-    p.add_argument("--method", action="append", choices=["pme", "esp"])
+    p.add_argument("--method", action="append", choices=["pme", "esp", "esp-c5"],
+                   help="esp is ESPKernel, esp-c5 is ESPC5Kernel")
     p.add_argument("--cutoff", type=float, default=0.9)
     p.add_argument("--tol", type=float, default=1e-4)
     p.add_argument("--cutoffs", default="0.9")

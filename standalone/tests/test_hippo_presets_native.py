@@ -49,7 +49,7 @@ class NativePresetTests(unittest.TestCase):
         self.amoeba_pointer = int(other.this)
         return system
 
-    def configured(self,system):
+    def configured(self,system,mesh=48,dispersion_mesh=30):
         self.assertEqual(system.getNumForces(),2)
         matches = [force for force in system.getForces() if installed.HippoEspForce.isinstance(force)]
         self.assertEqual(len(matches),1)
@@ -58,8 +58,8 @@ class NativePresetTests(unittest.TestCase):
                          'this regression requires the real stock base-Force proxy')
         self.assertTrue(installed.HippoEspForce.isinstance(proxy))
         force = installed.HippoEspForce.cast(proxy)
-        self.assertEqual(tuple(force.getESPParameters()),(5,90,90,90))
-        self.assertEqual(tuple(force.getDispersionESPParameters()),(42,42,42))
+        self.assertEqual(tuple(force.getESPParameters()),(5,mesh,mesh,mesh))
+        self.assertEqual(tuple(force.getDispersionESPParameters()),(dispersion_mesh,)*3)
         self.assertEqual(force.getForceGroup(),3)
         self.assertEqual(force.getName(),'preset-native-hippo')
         others = [force for force in system.getForces() if isinstance(force,openmm.AmoebaMultipoleForce)]
@@ -68,9 +68,9 @@ class NativePresetTests(unittest.TestCase):
         self.assertEqual(int(others[0].this),self.amoeba_pointer)
         return int(proxy.this)
 
-    def create(self,system):
+    def create(self,system,preset='H-21k-P5',**options):
         before = dict(os.environ)
-        result = self.package.create_hippo_esp_context(system,None,preset='H-21k-P5')
+        result = self.package.create_hippo_esp_context(system,None,preset=preset,**options)
         self.assertIs(result,self.sentinel)
         self.assertEqual(dict(os.environ),before)
 
@@ -78,6 +78,39 @@ class NativePresetTests(unittest.TestCase):
         system = self.system(openmm.HippoNonbondedForce())
         self.create(system)
         self.configured(system)
+
+    def test_accuracy_tiers(self):
+        for accuracy, meshes in ((None,(48,30)),('pme',(48,30)),('high',(90,42))):
+            system = self.system(openmm.HippoNonbondedForce())
+            self.create(system,accuracy=accuracy)
+            self.configured(system,*meshes)
+
+    def test_automatic_mesh_accepts_any_system(self):
+        system = self.system(openmm.HippoNonbondedForce())
+        self.create(system,preset='auto')
+        self.configured(system,0,0)
+
+    def test_damping_is_not_passed_to_the_official_platform(self):
+        for options, expected in (({},'Standard'),({'accuracy':'high'},'Accurate'),
+                                  ({'accuracy':'high','properties':{'HippoDamping':'auto'}},'Auto')):
+            seen = []
+            def create_context(system,integrator,platform,properties,environment,resources):
+                seen.append((properties,environment))
+                return self.sentinel
+            with patch.object(self.helper,'_HippoEspContext',create_context):
+                self.create(self.system(openmm.HippoNonbondedForce()),**options)
+            (properties,environment), = seen
+            self.assertNotIn('HippoDamping',properties)
+            self.assertEqual(environment['OPENMM_HIPPO_DAMPING'],expected)
+
+    def test_c5_kernel_can_be_selected(self):
+        for force_type in (installed.AmoebaEspForce,installed.HippoEspForce):
+            force = force_type()
+            self.assertEqual(force.getReciprocalSpaceKernelType(),force.ESPKernel)
+            force.setReciprocalSpaceKernelType(force.ESPC5Kernel)
+            self.assertEqual(force.getReciprocalSpaceKernelType(),force.ESPC5Kernel)
+            copy = openmm.XmlSerializer.deserialize(openmm.XmlSerializer.serialize(force))
+            self.assertEqual(force_type.cast(copy).getReciprocalSpaceKernelType(),force.ESPC5Kernel)
 
     def test_existing_base_proxy_is_not_reconverted_on_repeated_calls(self):
         system = self.system(installed.HippoEspForce())

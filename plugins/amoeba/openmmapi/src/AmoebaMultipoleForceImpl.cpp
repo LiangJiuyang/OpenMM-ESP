@@ -49,7 +49,7 @@ AmoebaMultipoleForceImpl::~AmoebaMultipoleForceImpl() {
 void AmoebaMultipoleForceImpl::initialize(ContextImpl& context) {
 #ifdef OPENMM_ESP_STANDALONE
     if (owner.getNonbondedMethod() != AmoebaMultipoleForce::PME ||
-            owner.getReciprocalSpaceKernelType() != AmoebaMultipoleForce::ESPKernel)
+            owner.getReciprocalSpaceKernelType() == AmoebaMultipoleForce::PMEKernel)
         throw OpenMMException("AmoebaMultipoleForce requires periodic ESP in the standalone plugin");
 #endif
     const System& system = context.getSystem();

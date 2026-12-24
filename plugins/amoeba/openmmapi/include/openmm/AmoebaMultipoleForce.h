@@ -106,7 +106,17 @@ public:
          * (setAEwald() and setPmeGridDimensions()) cannot be used with it, and
          * getPMEParametersInContext() reports alpha = 0.
          */
-        ESPKernel = 1
+        ESPKernel = 1,
+
+        /**
+         * Use the PSWF/ESP reciprocal-space kernels with a split and a window whose
+         * first five derivatives are continuous at the cutoff and at the ends of the
+         * window.  The window covers five mesh points along each axis, and the mesh has
+         * at least nine points per cutoff distance.  Neither of them depends on the Ewald
+         * error tolerance, which must be between 1e-5 and 0.1.  Otherwise the same
+         * restrictions apply as for ESPKernel.
+         */
+        ESPC5Kernel = 2
 
     };
 
@@ -143,7 +153,7 @@ public:
 
     /**
      * Set the backend used for reciprocal-space Ewald operations when periodic boundary conditions are enabled.
-     * PMEKernel preserves the standard OpenMM PME behavior. ESPKernel selects the PSWF/ESP reciprocal-space backend.
+     * PMEKernel preserves the standard OpenMM PME behavior. ESPKernel and ESPC5Kernel select the PSWF/ESP reciprocal-space backend.
      * Platforms or precisions without a supported ESP implementation throw an exception during Context creation.
      */
     void setReciprocalSpaceKernelType(ReciprocalSpaceKernelType type);

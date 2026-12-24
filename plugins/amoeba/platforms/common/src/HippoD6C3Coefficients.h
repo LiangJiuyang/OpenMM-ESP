@@ -1,5 +1,5 @@
 // Explicit inverse-sixth scalar/window C3 loader and device-source adapter.
-// FP64 near energy and derivative share one retained scalar; Fourier includes
+// Near energy and derivative share one retained scalar. The Fourier transform includes
 // all represented modes, its nonzero zero mode and the positive self correction.
 #ifndef OPENMM_HIPPO_D6_C3_COEFFICIENTS_H_
 #define OPENMM_HIPPO_D6_C3_COEFFICIENTS_H_
@@ -9,10 +9,13 @@
 namespace hippoD6C3 {
 struct Coefficients {
     std::string id,path,fingerprint,evaluator;
-    int P=0,grid=42,coulombGrid=42,spreadOrder=0,d1Order=0,degree=0,intervals=0,nodes=0;
+    int P=0,grid=42,coulombGrid=42,spreadOrder=0,d1Order=0,degree=0,intervals=0,nodes=0,smoothness=3;
     double cs=0,cw=0,cutoff=0,qmax=0,self=0,zero=0;
     std::vector<double> h,hermite,fourier;
     std::vector<float> spread,d1,inv;
+    bool automatic=false;
+    hippoC3::Mesh mesh, chargeMesh;
+    std::map<int, std::vector<float>> axisInv;
 };
 inline std::runtime_error error(const std::string& why){return std::runtime_error("HIPPO D6 C3: "+why);}
 inline std::string quote(const std::string& s){return hippoC3::quote(s);}
@@ -68,7 +71,7 @@ inline std::shared_ptr<Coefficients> load(const std::string& path){
     std::shared_ptr<Coefficients> c(new Coefficients());c->path=path;c->id=id;c->fingerprint=fileFingerprint(bytes);
     if(large) {
         c->grid=integer(s["mesh"],"mesh",42,168);
-        if (c->grid != 42 && c->grid != 80 && c->grid != 84 && c->grid != 168)
+        if (c->grid != 60 && c->grid != 42 && c->grid != 80 && c->grid != 84 && c->grid != 168)
             throw error("unsupported dispersion mesh");
     }
     if(a.count(large?"inv_moduli42":"inv_moduli")||(!large&&s.count("mesh")))throw error("mixed coefficient formats");
@@ -128,6 +131,11 @@ inline std::shared_ptr<Coefficients> configure(const void* key,const std::shared
     if(path==NULL||evaluator==NULL||!*path)throw error("COEFFICIENTS and EVALUATOR controls must be specified together");
     const std::string mode=evaluator;if(mode!="hermite")throw error("supported runtime evaluator is hermite");
     if(!coulomb||coulomb->nearMode!="table")throw error("requires a supported Coulomb C3 native table configuration");
+    if (coulomb->tighterSplit) {
+        path = std::getenv("OPENMM_HIPPO_D6_C3_TIGHT_COEFFICIENTS");
+        if (path == nullptr || *path == '\0')
+            throw error("missing paired tight dispersion coefficients");
+    }
     auto c=load(path);
     const bool legacy=coulomb->P==7 && coulomb->grid==42 && c->P==5 && c->grid==42;
     const bool selected21=coulomb->P==6 && coulomb->grid==42 && c->P==5 && c->grid==42 && std::abs(c->cw-8.0)<1e-12;
@@ -136,8 +144,33 @@ inline std::shared_ptr<Coefficients> configure(const void* key,const std::shared
             c->spreadOrder == 11 &&
             ((coulomb->grid == 90 && c->grid == 42) || (coulomb->grid == 180 && c->grid == 84) ||
              (coulomb->grid == 360 && c->grid == 168));
-    if ((!legacy && !selected21 && !selected171 && !quartic) || std::abs(c->cs-14.471)>1e-12)
+    const bool standardCharge = coulomb->id == "HIPPO-C3-PME-Coulomb-v1";
+    const bool standardDispersion = c->id == "HIPPO-C3-PME-Dispersion-v1";
+    if (standardCharge || standardDispersion) {
+        if (!standardCharge || !standardDispersion || c->P != 5 || c->grid != 60 ||
+                c->spreadOrder != 11 || std::abs(c->cs-13) > 1e-12 || std::abs(c->cw-8) > 1e-12)
+            throw error("unsupported paired C3 Coulomb and dispersion profiles");
+        // The small box has exactly half as many grid planes at the same spacing.
+        if (coulomb->grid == 48) {
+            for (int i = 0; i < 30; i++)
+                c->inv[i] = c->inv[2*i];
+            c->inv.resize(30);
+            c->grid = 30;
+        }
+    }
+    else if ((!legacy && !selected21 && !selected171 && !quartic) || std::abs(c->cs-14.471)>1e-12)
         throw error("unsupported paired C3 Coulomb and dispersion profiles");
+    c->automatic = coulomb->automatic;
+    if (c->automatic && c->cutoff != coulomb->cutoff) {
+        const double ratio3 = std::pow(c->cutoff/coulomb->cutoff, 3);
+        for (double& value : c->fourier)
+            value *= ratio3;
+        c->zero = c->fourier[0];
+        c->self *= ratio3*ratio3;
+        c->cutoff = coulomb->cutoff;
+    }
+    c->mesh.fft.fill(c->grid);
+    c->chargeMesh.fft.fill(coulomb->grid);
     c->coulombGrid=coulomb->grid;c->evaluator=mode;
     {std::lock_guard<std::mutex> lock(registryMutex());registry()[key]=c;}return c;
 }
@@ -145,8 +178,20 @@ inline const std::vector<double>& nearPayload(const Coefficients& c){return c.ev
 inline void apply(const Coefficients& c,hippopswf::EspCoefficients& e){
     e.P=c.P;e.c_s=c.cs;e.c_w=c.cw;e.c=c.cs;e.window_taper=0;e.spread_poly_order=c.spreadOrder;e.spread_der_poly_order=c.d1Order;e.spread_coeffs=c.spread;e.spread_der_coeffs=c.d1;
 }
-template<class T>inline std::vector<T> inverseModuli(const Coefficients& c,int n){if(n!=c.grid)throw error("inverse moduli do not match configured mesh");return std::vector<T>(c.inv.begin(),c.inv.end());}
-inline void validateCoverage(const Coefficients& c,const double recip[3][3],int nx,int ny,int nz){
+inline void setMesh(Coefficients& c, const hippoC3::Mesh& mesh, const hippoC3::Mesh& chargeMesh) {
+    c.mesh = mesh;
+    c.chargeMesh = chargeMesh;
+    for (int n : mesh.fft)
+        if (!c.axisInv.count(n))
+            c.axisInv[n] = hippoC3::fittedInverseModuli(n, c.P, 1, c.spreadOrder, c.spread);
+}
+template<class T> inline std::vector<T> inverseModuli(const Coefficients& c, int n) {
+    if (!c.automatic && n != c.grid)
+        throw error("inverse moduli do not match configured mesh");
+    const auto& values = c.automatic ? c.axisInv.at(n) : c.inv;
+    return std::vector<T>(values.begin(), values.end());
+}
+inline double requiredCoverage(const Coefficients& c,const double recip[3][3],int nx,int ny,int nz){
     // All eight corners. Match espDispersion.cc exactly: fx=mx*recipX.x, fy=mx*recipY.x+my*recipY.y, etc.
     for(int i=0;i<3;i++)for(int j=0;j<3;j++)
         if(!std::isfinite(recip[i][j]))throw error("reciprocal box entries must be finite");
@@ -156,9 +201,78 @@ inline void validateCoverage(const Coefficients& c,const double recip[3][3],int 
         for(int j=0;j<3;j++){double v=0;for(int i=0;i<3;i++)v+=m[i]*recip[j][i];k2+=v*v;}
         largest=std::max(largest,2*std::acos(-1.)*c.cutoff*std::sqrt(k2));
     }
-    if(!(largest<c.qmax))throw error("compact Fourier qmax does not cover represented FFT cube; box rejected");
+    return largest;
 }
-inline std::string scalarKernel(const Coefficients& c){
+inline void validateCoverage(const Coefficients& c,const double recip[3][3],int nx,int ny,int nz){
+    if (!(requiredCoverage(c, recip, nx, ny, nz) < c.qmax))
+        throw error("compact Fourier qmax does not cover represented FFT cube; box rejected");
+}
+
+// Extend the true compact transform on the original sampling lattice. This is
+// needed only if an FFT corner in the current box leaves the packaged table.
+// For q >= 32 the exterior radial integral is well conditioned in Laplace form:
+// x^-5 = integral_0^inf t^4 exp(-tx) dt / 24. The omitted t>64 tail is <2e-22
+// after the q denominators at these frequencies.
+inline void extendFourier(Coefficients& c, double required) {
+    const double dq = c.qmax/c.nodes;
+    const double count = std::ceil(1.05*required/dq);
+    if (!std::isfinite(count) || count > std::numeric_limits<int>::max()-4)
+        throw error("dispersion Fourier table exceeds the supported size");
+    const int nodes = static_cast<int>(count);
+    const int panels = std::max(1, static_cast<int>(std::ceil((nodes+3)*dq/16)));
+    const int order = 24, tailOrder = 64;
+    double u[order], w[order], t[tailOrder], tw[tailOrder];
+    hippopswf::legerts(order, u, w);
+    hippopswf::legerts(tailOrder, t, tw);
+    std::vector<double> x, mass;
+    for (int panel = 0; panel < panels; panel++)
+        for (int j = 0; j < order; j++) {
+            const double r = (panel+0.5*(1+u[j]))/panels;
+            x.push_back(r);
+            mass.push_back(w[j]*r*globalAt(c.h, r*r).first/(2*panels));
+        }
+    for (int j = 0; j < tailOrder; j++) {
+        t[j] = 32*(1+t[j]);
+        tw[j] *= (32.0/24)*std::pow(t[j], 4)*std::exp(-t[j]);
+    }
+    const double scale = 4*std::acos(-1.0)/std::pow(c.cutoff, 3);
+    const int first = static_cast<int>(c.fourier.size());
+    c.fourier.resize(nodes+4);
+    for (int i = first; i < nodes+4; i++) {
+        const double q = i*dq, sinq = std::sin(q), cosq = std::cos(q);
+        double integral = 0;
+        for (size_t j = 0; j < x.size(); j++)
+            integral += mass[j]*std::sin(q*x[j]);
+        for (int j = 0; j < tailOrder; j++)
+            integral += tw[j]*(t[j]*sinq+q*cosq)/(t[j]*t[j]+q*q);
+        c.fourier[i] = scale*integral/q;
+    }
+    c.nodes = nodes;
+    c.qmax = nodes*dq;
+}
+inline std::string scalarKernel(const Coefficients& c, bool useFloatHermite=false){
+    if (useFloatHermite && c.evaluator == "hermite") {
+        // Keep the stored FP64 coefficients and round each load to the evaluation precision.
+        // Simultaneous Horner evaluation differentiates the same local polynomial.
+        std::ostringstream out;
+        out.imbue(std::locale::classic());
+        out << "DEVICE void lookupEspDispersionS6(real x, GLOBAL const float2* RESTRICT table, real* RESTRICT s6, real* RESTRICT ds6) {\n"
+            << "    const int intervals = " << c.intervals << R"(;
+    float scaled = (x*x)*intervals;
+    int index = min((int) scaled, intervals-1);
+    float t = scaled-index;
+    GLOBAL const double* row = (GLOBAL const double*) table+8*index;
+    float h = (float) row[7], dh = 0;
+    for (int j = 6; j >= 0; --j) {
+        dh = dh*t+h;
+        h = h*t+(float) row[j];
+    }
+    *s6 = h;
+    *ds6 = (2*x)*(dh*intervals);
+}
+)";
+        return out.str();
+    }
     std::ostringstream out;out.imbue(std::locale::classic());
     out<<"// HIPPO_D6_C3_FP64_SAME_SCALAR_DERIVATIVE\nDEVICE void lookupEspDispersionS6(real x, GLOBAL const float2* RESTRICT table, real* RESTRICT s6, real* RESTRICT ds6) {\n";
     out<<" GLOBAL const double* RESTRICT a=(GLOBAL const double*)table;\n const double xd=(double)x,z=xd*xd;\n double h=0,dh=0;\n";
@@ -170,16 +284,20 @@ inline std::string scalarKernel(const Coefficients& c){
     }
     out<<" *s6=(real)h;*ds6=(real)(2*xd*dh); // z=x^2: dS6/dx=2*x*dH6/dz\n}\n";return out.str();
 }
-inline std::string nearHeader(const std::string& input,const std::shared_ptr<Coefficients>& c){
+inline std::string nearHeader(const std::string& input,const std::shared_ptr<Coefficients>& c,bool useFloatHermite=false){
     if(!c)return input;
     const size_t start=input.find("DEVICE void lookupEspDispersionS6(");if(start==std::string::npos)throw error("missing dispersion lookup splice");
     const size_t end=input.find("\n}",start);if(end==std::string::npos)throw error("missing dispersion lookup end");
-    const std::string old=input.substr(start,end+2-start);return hippoC3::replaceOne(input,old,scalarKernel(*c));
+    const std::string old=input.substr(start,end+2-start);return hippoC3::replaceOne(input,old,scalarKernel(*c,useFloatHermite));
 }
 inline std::string dispersionSource(const std::string& input,const std::shared_ptr<Coefficients>& c){
     if(!c)return input;std::string s=input;
     s=hippoC3::replaceOne(s,"DEVICE inline real espDispHorner(GLOBAL const real* RESTRICT coeffs, int offset, int order, real x) {","DEVICE inline real espDispHorner(GLOBAL const real* RESTRICT coeffs, int offset, int order, real x) {\n    x -= (real)0.5; // Actual centered C3 dispersion lane polynomial");
     s=hippoC3::replaceOne(s,"GLOBAL const float* RESTRICT table, real invDk,","GLOBAL const double* RESTRICT table, double invDk,");
+    if (c->automatic) {
+        s=hippoC3::replaceOne(s, "GLOBAL const real* RESTRICT invModZ) {", "GLOBAL const real* RESTRICT invModZ, int tableSize) {");
+        s=hippoC3::replaceOne(s, "j+2 < ESP_DISP_TABLE_SIZE", "j+2 < tableSize");
+    }
     s=hippoC3::replaceOne(s,"const real x = kmag*invDk;","const double x = (double)kmag*invDk;");
     s=hippoC3::replaceOne(s,"real multiplier = 0;","double multiplier = 0;");
     s=hippoC3::replaceOne(s,"const real f = x-j;","const double f = x-j;");
@@ -190,6 +308,12 @@ inline std::string coulombEvidence(const std::string& input,const std::shared_pt
     if(!c)return input;
     std::ostringstream p;p<<"\"P_disp\":"<<c->P;
     std::string text=hippoC3::replaceOne(hippoC3::replaceOne(input,"\"P_disp\":7",p.str()),"\"dispersion_policy\":\"plain_P7_same_fixed_grid\"","\"dispersion_policy\":\"compact_C3_D6_independent_window_fixed42\"");
+    if (c->automatic) {
+        const auto fixed = hippoC3::axes(std::array<int, 3>{{c->coulombGrid, c->coulombGrid, c->coulombGrid}});
+        text = hippoC3::replaceOne(text, "\"dispersion_grid\":"+fixed, "\"dispersion_grid\":"+
+                hippoC3::axes(c->mesh.fft)+",\"dispersion_grid_target\":"+hippoC3::axes(c->mesh.target));
+        return hippoC3::replaceOne(text, "compact_C3_D6_independent_window_fixed42", "compact_C3_D6_fitted_per_axis");
+    }
     if (c->grid != c->coulombGrid) {
         std::ostringstream oldGrid,newGrid;
         oldGrid<<"\"dispersion_grid\":["<<c->coulombGrid<<','<<c->coulombGrid<<','<<c->coulombGrid<<']';
@@ -199,21 +323,26 @@ inline std::string coulombEvidence(const std::string& input,const std::shared_pt
     }
     return text;
 }
-inline std::string evidence(const Coefficients& c,int pc,int nx,int ny,int nz){
+inline std::string evidence(const Coefficients& c,int pc,int nx,int ny,int nz,const std::string& precision,bool useFloatHermite=false){
     std::ostringstream o;o.imbue(std::locale::classic());o<<std::setprecision(17);
     o<<"{\"coefficient_id\":"<<quote(c.id)<<",\"coefficient_path\":"<<quote(c.path)<<",\"loaded_file_fingerprint\":"<<quote(c.fingerprint)
      <<",\"model\":\"hippo\",\"method\":\"ESP\",\"P_charge\":"<<pc<<",\"P_disp\":"<<c.P<<",\"evaluator\":"<<quote(c.evaluator)
-     <<",\"precision\":\"mixed\",\"near_precision\":\"float64\",\"fourier_precision\":\"float64\",\"window_precision\":\"float32\",\"deconvolution_precision\":\"float32\""
-     <<",\"scalar_smoothness\":3,\"window_endpoint_order\":3,\"cutoff_nm\":"<<c.cutoff<<",\"c_s\":"<<c.cs<<",\"c_w\":"<<c.cw
+     <<",\"precision\":"<<quote(precision)<<",\"near_precision\":"<<quote(useFloatHermite && c.evaluator=="hermite" ? "float32" : "float64")<<",\"fourier_precision\":\"float64\",\"window_precision\":\"float32\",\"deconvolution_precision\":\"float32\""
+     <<",\"scalar_smoothness\":"<<c.smoothness<<",\"window_endpoint_order\":"<<c.smoothness<<",\"cutoff_nm\":"<<c.cutoff<<",\"c_s\":"<<c.cs<<",\"c_w\":"<<c.cw
      <<",\"scalar_h_degree\":"<<c.degree<<",\"spread_order\":"<<c.spreadOrder<<",\"d1_order\":"<<c.d1Order<<",\"hermite_points\":"<<c.intervals
      <<",\"fourier_nodes\":"<<c.nodes<<",\"fourier_qmax\":"<<c.qmax<<",\"self_value\":"<<c.self<<",\"fourier_zero\":"<<c.zero
-     <<",\"electrostatic_grid\":["<<c.coulombGrid<<','<<c.coulombGrid<<','<<c.coulombGrid<<"],\"dispersion_grid\":["<<nx<<','<<ny<<','<<nz<<"]"
-     <<",\"dispersion_policy\":"<<quote(c.grid==42?"compact_C3_D6_independent_window_fixed42":"compact_C3_D6_independent_window_mesh_specific")<<",\"fourier_policy\":\"true_compact_all_represented_fft_modes\""
+     <<",\"electrostatic_grid\":"<<hippoC3::axes(c.automatic ? c.chargeMesh.fft : std::array<int, 3>{{c.coulombGrid, c.coulombGrid, c.coulombGrid}})<<",\"dispersion_grid\":["<<nx<<','<<ny<<','<<nz<<"]"
+     <<",\"dispersion_policy\":"<<quote(c.automatic?"compact_C3_D6_fitted_per_axis":c.grid==42?"compact_C3_D6_independent_window_fixed42":"compact_C3_D6_independent_window_mesh_specific")<<",\"fourier_policy\":\"true_compact_all_represented_fft_modes\""
      <<",\"self_correction_sign\":\"+0.5*c6^2*M6(0)\",\"lane_coordinate\":\"dr-0.5\",\"near_argument_abi\":\"float2_pointer_reinterpreted_FP64\""
      <<",\"scalar_buffer_fingerprint\":"<<quote(bufferFingerprint(c.h))<<",\"hermite_buffer_fingerprint\":"<<quote(bufferFingerprint(c.hermite))
      <<",\"near_buffer_fingerprint\":"<<quote(bufferFingerprint(nearPayload(c)))<<",\"spread_buffer_fingerprint\":"<<quote(bufferFingerprint(c.spread))
-     <<",\"d1_buffer_fingerprint\":"<<quote(bufferFingerprint(c.d1))<<",\"inv_moduli_buffer_fingerprint\":"<<quote(bufferFingerprint(c.inv))
-     <<",\"fourier_buffer_fingerprint\":"<<quote(bufferFingerprint(c.fourier))<<",\"self_fingerprint\":"<<quote(scalarFingerprint(c.self))
+     <<",\"d1_buffer_fingerprint\":"<<quote(bufferFingerprint(c.d1));
+    if (c.automatic)
+        o<<",\"inv_moduli_axis_fingerprints\":["<<quote(bufferFingerprint(c.axisInv.at(nx)))<<','
+         <<quote(bufferFingerprint(c.axisInv.at(ny)))<<','<<quote(bufferFingerprint(c.axisInv.at(nz)))<<']';
+    else
+        o<<",\"inv_moduli_buffer_fingerprint\":"<<quote(bufferFingerprint(c.inv));
+    o<<",\"fourier_buffer_fingerprint\":"<<quote(bufferFingerprint(c.fourier))<<",\"self_fingerprint\":"<<quote(scalarFingerprint(c.self))
      <<",\"zero_fingerprint\":"<<quote(scalarFingerprint(c.zero))<<'}';return o.str();
 }
 } // namespace hippoD6C3

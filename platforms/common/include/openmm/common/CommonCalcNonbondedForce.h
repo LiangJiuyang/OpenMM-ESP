@@ -28,14 +28,19 @@
 #include "openmm/kernels.h"
 #include "openmm/common/ComputeArray.h"
 #include "openmm/common/ComputeContext.h"
+#include "openmm/common/GridBricks.h"
+#include "openmm/common/GridConvolution.h"
 #include "openmm/common/ComputeEvent.h"
 #include "openmm/common/ComputeQueue.h"
 #include "openmm/common/ComputeSort.h"
 #include "openmm/common/FFT3D.h"
 #include <map>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
+
+namespace FixedChargeEsp { struct Profile; struct Window; }
 
 namespace OpenMM {
 
@@ -48,6 +53,7 @@ public:
             hasInitializedKernel(false), cc(cc), pmeio(NULL), stepsToSort(0) {
     }
     ~CommonCalcNonbondedForceKernel();
+    enum class EspPairMode { Default, Compensated, FloatGradient, Blackwell };
     /**
      * Initialize the kernel.  Subclasses should call this from their initialize() method.
      *
@@ -57,8 +63,11 @@ public:
      * @param deviceIsCpu  whether the device this calculation is running on is a CPU
      * @param useFixedPointChargeSpreading  whether PME charge spreading should be done in fixed point or floating point
      * @param useCpuPme    whether to perform the PME reciprocal space calculation on the CPU
+     * @param compensateEspPair  whether to use compensated FP32 for the ESP pair endpoints
      */
-    void commonInitialize(const System& system, const NonbondedForce& force, bool usePmeQueue, bool deviceIsCpu, bool useFixedPointChargeSpreading, bool useCpuPme);
+    void commonInitialize(const System& system, const NonbondedForce& force, bool usePmeQueue, bool deviceIsCpu, bool useFixedPointChargeSpreading, bool useCpuPme, bool compensateEspPair=false);
+    /** Initialize with a device-specific arithmetic mode for ordinary ESP pairs. */
+    void commonInitialize(const System& system, const NonbondedForce& force, bool usePmeQueue, bool deviceIsCpu, bool useFixedPointChargeSpreading, bool useCpuPme, EspPairMode espPairMode);
     /**
      * Execute the kernel to calculate the forces and/or energy.
      *
@@ -99,6 +108,21 @@ public:
      * @param nz      the number of grid points along the Z axis
      */
     void getLJPMEParameters(double& alpha, int& nx, int& ny, int& nz) const;
+protected:
+    /**
+     * Get the source code for computing the reciprocal space part of ESP with GridBricks and GridConvolution.
+     *
+     * @param spread       on exit, the source code for spreading and interpolation
+     * @param convolution  on exit, the source code for GridConvolution
+     * @return false if this platform (or the precision mode) does not support it
+     */
+    virtual bool getGridBrickKernelSource(std::string& spread, std::string& convolution) const {
+        return false;
+    }
+    /** Whether this force has a reciprocal dispersion contribution. */
+    bool usesLJPME() const {
+        return doLJPME;
+    }
 private:
     class SortTrait : public ComputeSortImpl::SortTrait {
         int getDataSize() const {return 8;}
@@ -131,6 +155,25 @@ private:
     ComputeArray particleOffsetIndices;
     ComputeArray exceptionOffsetIndices;
     ComputeArray cosSinSums;
+    const FixedChargeEsp::Profile* espProfile = nullptr;
+    const FixedChargeEsp::Window* espWindow = nullptr;
+    double espCutoff, chargeSelfScale = 0, dispersionSelfScale = 0, plasmaScale = 0;
+    ComputeArray espInfluence[2], espModuli, espDispersionSamples;
+    ComputeKernel espApply[2], espBuildInfluence[2];
+    Vec3 pmeBox[3];
+    std::vector<double> espDispersionTable;
+    // These are used instead of the kernels in pme.cc if the platform supports it.  Channel 0 is the Coulomb interaction,
+    // and channel 1 is dispersion.
+    bool useEspBricks = false;
+    std::string espBrickSource, espConvolutionSource;
+    std::unique_ptr<GridBricks> espBricks;
+    std::unique_ptr<GridConvolution> espConvolution[2];
+    ComputeKernel espSpreadKernel[2], espGatherKernel[2];
+    void createEspBricks();
+    void computeEspReciprocal(bool includeEnergy);
+    void initializeEspConvolution(ComputeProgram program, int channel);
+    void updateEspInfluence(const Vec3* box);
+    void updatePmeBox();
     ComputeArray pmeGrid1;
     ComputeArray pmeGrid2;
     ComputeArray pmeBsplineModuliX;
@@ -151,12 +194,11 @@ private:
     SyncQueuePostComputation* syncQueue;
     ComputeKernel computeParamsKernel, computeExclusionParamsKernel, computePlasmaCorrectionKernel;
     ComputeKernel ewaldSumsKernel, ewaldForcesKernel;
-    ComputeKernel pmeGridIndexKernel, pmeDispersionGridIndexKernel;
-    ComputeKernel pmeSpreadChargeKernel, pmeDispersionSpreadChargeKernel;
-    ComputeKernel pmeFinishSpreadChargeKernel, pmeDispersionFinishSpreadChargeKernel;
-    ComputeKernel pmeConvolutionKernel, pmeDispersionConvolutionKernel;
-    ComputeKernel pmeEvalEnergyKernel, pmeDispersionEvalEnergyKernel;
-    ComputeKernel pmeInterpolateForceKernel, pmeDispersionInterpolateForceKernel;
+    struct PmeKernels {
+        ComputeKernel gridIndex, spreadCharge, finishSpread, convolution, energy, interpolateForce;
+    };
+    PmeKernels coulombKernels, dispersionKernels;
+    void initializePmeKernels(ComputeProgram program, bool dispersion);
     std::map<std::string, std::string> pmeDefines;
     std::vector<std::pair<int, int> > exceptionAtoms;
     std::vector<std::string> paramNames;
@@ -167,7 +209,7 @@ private:
     int gridSizeX, gridSizeY, gridSizeZ;
     int dispersionGridSizeX, dispersionGridSizeY, dispersionGridSizeZ;
     int stepsToSort;
-    bool usePmeQueue, deviceIsCpu, useFixedPointChargeSpreading, useCpuPme;
+    bool usePmeQueue, deviceIsCpu, useFixedPointChargeSpreading, usingCpuPme = false;
     bool hasCoulomb, hasLJ, doLJPME, usePosqCharges, recomputeParams, hasOffsets;
     NonbondedMethod nonbondedMethod;
     static const int PmeOrder = 5;

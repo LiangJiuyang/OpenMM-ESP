@@ -144,6 +144,36 @@ public:
          */
         LJPME = 5
     };
+    /** Reciprocal-space algorithm for periodic PME or LJPME. */
+    enum ReciprocalSpaceKernelType {
+        PMEKernel = 0,
+        ESPKernel = 1,  /**< C3 ESP */
+        ESPC2Kernel = 2 /**< C2 ESP */
+    };
+    /** Get the reciprocal-space algorithm. */
+    ReciprocalSpaceKernelType getReciprocalSpaceKernelType() const;
+    /**
+     * Select the reciprocal-space algorithm before creating a Context.  The default is PMEKernel.
+     * ESPKernel selects C3 and ESPC2Kernel selects C2. Both use a PSWF Coulomb split
+     * with PME and additionally an inverse-sixth dispersion split with LJPME.
+     * Both require a single CUDA device and automatic PME parameters.
+     * The independent ESP window and mesh can be configured with setESPParameters().
+     * Both accept Ewald tolerances of 1e-5 or looser. Check accuracy for the intended system.
+     */
+    void setReciprocalSpaceKernelType(ReciprocalSpaceKernelType type);
+    /**
+     * Get the configured ESP assignment order and grid dimensions. Zero dimensions
+     * request automatic sizing. The default assignment order is seven.
+     */
+    void getESPParameters(int& order, int& nx, int& ny, int& nz) const;
+    /**
+     * Select the mesh assignment order (5 or 7) independently of the C2 or C3
+     * radial splitting. The same order and mesh apply to Coulomb and LJPME dispersion.
+     * Set all dimensions to zero for the order-specific automatic mesh, or give
+     * three dimensions at least as large as the order. Explicit dimensions are
+     * rounded up to supported FFT sizes. Configure this before creating the Context.
+     */
+    void setESPParameters(int order, int nx=0, int ny=0, int nz=0);
     /**
      * Create a NonbondedForce.
      */
@@ -279,10 +309,10 @@ public:
      */
     void setLJPMEParameters(double alpha, int nx, int ny, int nz);
     /**
-     * Get the parameters being used for PME in a particular Context.  Because some platforms have restrictions
-     * on the allowed grid sizes, the values that are actually used may be slightly different from those
+     * Get the Coulomb mesh parameters being used for PME or LJPME in a particular Context.  Because some platforms
+     * have restrictions on the allowed grid sizes, the values that are actually used may be slightly different from those
      * specified with setPMEParameters(), or the standard values calculated based on the Ewald error tolerance.
-     * See the manual for details.
+     * For an ESP kernel, alpha is zero and the dimensions describe the ESP mesh.
      *
      * @param context      the Context for which to get the parameters
      * @param[out] alpha   the separation parameter
@@ -294,8 +324,8 @@ public:
     /**
      * Get the PME parameters being used for the dispersion term for LJPME in a particular Context.  Because some
      * platforms have restrictions on the allowed grid sizes, the values that are actually used may be slightly different
-     * from those specified with setPMEParameters(), or the standard values calculated based on the Ewald error tolerance.
-     * See the manual for details.
+     * from those specified with setLJPMEParameters(), or the standard values calculated based on the Ewald error tolerance.
+     * For an ESP kernel, alpha is zero and the dimensions describe the ESP mesh.
      *
      * @param context      the Context for which to get the parameters
      * @param[out] alpha   the separation parameter
@@ -616,6 +646,7 @@ private:
     class ParticleOffsetInfo;
     class ExceptionOffsetInfo;
     NonbondedMethod nonbondedMethod;
+    ReciprocalSpaceKernelType reciprocalSpaceKernelType;
     double cutoffDistance, switchingDistance, rfDielectric, ewaldErrorTol, alpha, dalpha;
     bool useSwitchingFunction, useDispersionCorrection, exceptionsUsePeriodic, includeDirectSpace;
     int recipForceGroup, nx, ny, nz, dnx, dny, dnz;
@@ -628,6 +659,7 @@ private:
     std::vector<ExceptionOffsetInfo> exceptionOffsets;
     std::map<std::pair<int, int>, int> exceptionMap;
     mutable int numContexts, firstChangedParticle, lastChangedParticle, firstChangedException, lastChangedException;
+    int espOrder = 7, espNx = 0, espNy = 0, espNz = 0;
 };
 
 /**

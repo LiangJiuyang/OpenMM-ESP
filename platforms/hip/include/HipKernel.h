@@ -28,6 +28,7 @@
 
 #include "HipArray.h"
 #include "HipContext.h"
+#include "openmm/common/ComputeVectorTypes.h"
 #include <string>
 #include <vector>
 
@@ -103,7 +104,9 @@ private:
     HipContext& context;
     hipFunction_t kernel;
     std::string name;
-    std::vector<double4> primitiveArgs;
+    // Kernel launch arguments are copied as bytes. The HIP double4 type can
+    // require more alignment than a C++11 vector provides on the host.
+    std::vector<mm_double4> primitiveArgs;
     std::vector<HipArray*> arrayArgs;
     std::vector<void*> argPointers;
 };

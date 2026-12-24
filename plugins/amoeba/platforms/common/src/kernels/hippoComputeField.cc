@@ -57,11 +57,27 @@ DEVICE void lookupEspScaleBn12(real r, GLOBAL const float4* RESTRICT table,
 #endif
 #endif
 
-DEVICE void computeMutualFieldDampingFactors(real alphaI, real alphaJ, real r, real* fdamp3, real* fdamp5) {
+#ifndef HIPPO_DAMPING_FUNCTION
+#define HIPPO_DAMPING_FUNCTION(name) DEVICE void name
+#endif
+
+// The damping functions for a pair of densities divide by powers of the difference between the exponents.  If its ratio to their
+// mean is smaller than this, use the limit for equal exponents, evaluated at the mean.  Its error is of second order.  In single
+// precision, a larger value would replace more rounding errors, but make the energy less accurate.  Rounding errors mostly cancel
+// in the sum over all pairs.  The error of the limit does not, because it has the same sign for all of them.
+#if defined(USE_MIXED_PRECISION) || defined(USE_DOUBLE_PRECISION)
+#define HIPPO_EQUAL_EXPONENTS 5e-4
+#else
+#define HIPPO_EQUAL_EXPONENTS 1e-2f
+#endif
+
+HIPPO_DAMPING_FUNCTION(computeMutualFieldDampingFactors)(real alphaI, real alphaJ, real r, real* fdamp3, real* fdamp5) {
     // Nearly equal damping exponents cause large cancellation. Promote inputs
     // before products; keep the real parameter buffers and output pointers.
-    const mixed alphaIValue = (mixed) alphaI;
-    const mixed alphaJValue = (mixed) alphaJ;
+    mixed alphaIValue = (mixed) alphaI;
+    mixed alphaJValue = (mixed) alphaJ;
+    if (fabs(alphaIValue-alphaJValue) <= HIPPO_EQUAL_EXPONENTS*0.5f*(alphaIValue+alphaJValue))
+        alphaIValue = alphaJValue = 0.5f*(alphaIValue+alphaJValue);
     const mixed radius = (mixed) r;
 
     mixed arI = alphaIValue*radius;
@@ -105,6 +121,32 @@ DEVICE void computeMutualFieldDampingFactors(real alphaI, real alphaJ, real r, r
                       (1 + arJ + arJ2*(one/3))*2*A*B2expARJ;
     }
 }
+#if defined(HIPPO_WATER_DAMPING) || defined(HIPPO_PME_DAMPING)
+DEVICE void computeMutualFieldDampingFactors(real alphaI, real alphaJ, real r, real* fdamp3, real* fdamp5) {
+#ifdef HIPPO_PME_DAMPING
+    if (hippoPmeWater(alphaI, alphaJ, r, 47.075f, 47.909f)) {
+        float mean = 0.5f*(alphaI+alphaJ);
+        float x = mean*r;
+        float ex = EXP(-x);
+        int unlike = alphaI != alphaJ;
+        *fdamp3 = hippoPmeDensity1(unlike, x, ex);
+        *fdamp5 = hippoPmeDensity2(unlike, x, ex);
+        return;
+    }
+#else
+    int i, j, bin;
+    float t;
+    if (hippoWaterInterval(r, alphaI, alphaJ, 47.075f, 47.909f, &i, &j, &bin, &t)) {
+        const unsigned int* pair = hippoWaterRow(HIPPO_WATER_PAIR_OFFSET, i+j, bin, 8);
+        *fdamp3 = hippoWaterFactor(pair, 8, 1, t);
+        *fdamp5 = hippoWaterFactor(pair, 8, 2, t);
+        return;
+    }
+#endif
+    computeMutualFieldDampingFactorsAccurate(alphaI, alphaJ, r, fdamp3, fdamp5);
+}
+#endif
+
 
 typedef struct {
     real x, y, z;

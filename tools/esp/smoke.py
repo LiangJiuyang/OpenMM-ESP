@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise AMOEBA/HIPPO PME and ESP Contexts together in one CUDA process."""
+"""Exercise AMOEBA/HIPPO PME and ESP Contexts together in one CUDA process, and minimize overlapping atoms with ESP."""
 import argparse
 import json
 import numpy as np
@@ -37,6 +37,23 @@ def evaluate(context):
     return force,float(energy)
 
 
+def minimize(model,precision):
+    # The forces overflow on the GPU, so the minimizer evaluates them on the CPU, where ESP is not available.
+    system=make_system(model,True)
+    bond=mm.CustomBondForce('1e-3/r^12');bond.addBond(0,1,[]);system.addForce(bond)
+    system.addForce(mm.PythonForce(lambda state:(0.0,np.zeros((2,3)))))  # a System with this function cannot be copied
+    context=mm.Context(system,mm.VerletIntegrator(.001*u.picosecond),mm.Platform.getPlatformByName('CUDA'),
+                       {'Precision':precision,'DeviceIndex':'0','UseCpuPme':'false'})
+    context.setPositions([mm.Vec3(.5,.5,.5),mm.Vec3(.52,.5,.5)]*u.nanometer)
+    mm.LocalEnergyMinimizer.minimize(context,10,100)
+    force,energy=evaluate(context)
+    positions=context.getState(getPositions=True).getPositions(asNumpy=True).value_in_unit(u.nanometer)
+    distance=float(np.linalg.norm(positions[1]-positions[0]))
+    assert .3<distance<2,(model,distance)
+    assert system.getForce(0).getReciprocalSpaceKernelType()==system.getForce(0).ESPKernel
+    return distance
+
+
 def run(precision):
     platform=mm.Platform.getPlatformByName('CUDA')
     positions=[mm.Vec3(.17,.23,.29),mm.Vec3(.51,.47,.43)]*u.nanometer
@@ -60,6 +77,7 @@ def run(precision):
         error=float(np.linalg.norm(force-reference)/np.linalg.norm(reference))
         assert error<1e-3,(model,error)
         rows.append(dict(model=model,relative_rms_esp_vs_pme=error))
+        rows[-1]['distance_after_minimization_nm']=minimize(model,precision)
     print(json.dumps(dict(status='passed',precision=precision,simultaneous_contexts=len(keep),results=rows),indent=2))
 
 

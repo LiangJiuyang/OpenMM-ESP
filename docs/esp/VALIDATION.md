@@ -7,6 +7,7 @@ The [plugin guide](../../standalone/README.md#validation) compares the plugin wi
 - `tools/esp/test_hippo_plain_coefficients.py` compares the split and the assignment windows of orders 5, 6 and 7 with stored reference values.
 - `tools/esp/test_hippo_damping.py` compares the damping functions of the shader with 80-digit derivatives.
 - The [P5 presets](HIPPO_P5_PRESETS.md) and the [explicit C³ coefficients](HIPPO_C3_S6.md) have their own accuracy checks.
+- The [integrated build](https://github.com/LiangJiuyang/OpenMM-ESP/tree/main/tools/esp) contains the tests of the C⁵ coefficients, `test_amoeba_c5_coefficients.py` and `test_hippo_c5_coefficients.py`. It also contains the [profiles](https://github.com/LiangJiuyang/OpenMM-ESP/tree/main/esp-pol-c5/reproducibility/source_data/c5/profiles) to which they compare the coefficients.
 
 ## Integration build of 4 November 2026
 

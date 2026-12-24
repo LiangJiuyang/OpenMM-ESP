@@ -1,9 +1,3 @@
-#ifdef USE_CUTOFF
-unsigned int includeInteraction = (!isExcluded && r2 < CUTOFF_SQUARED);
-#else
-unsigned int includeInteraction = (!isExcluded);
-#endif
-
 // Convert to quasi-internal coordinates.
 
 real mat[3][3];
@@ -466,7 +460,7 @@ real bn5 = (9*bn4+alsq2n*exp2a)*rInv2;
         real x = r-SWITCH_CUTOFF;
         real switchValue = 1+x*x*x*(SWITCH_C3+x*(SWITCH_C4+x*SWITCH_C5));
         real switchDeriv = x*x*(3*SWITCH_C3+x*(4*SWITCH_C4+x*5*SWITCH_C5));
-        ctForce = ctForce*switchValue - ctEnergy*switchDeriv*r;
+        ctForce = ctForce*switchValue + ctEnergy*switchDeriv*rInv;
         ctEnergy *= switchValue;
     }
 #endif
@@ -480,14 +474,6 @@ real bn5 = (9*bn4+alsq2n*exp2a)*rInv2;
 
 // Rotate back to the lab frame.
 
-if (includeInteraction) {
-    tempForce = rotateVectorFromQI(tempForce, mat) - labForce;
-    tempTorque1 = rotateVectorFromQI(tempTorque1, mat);
-    tempTorque2 = rotateVectorFromQI(tempTorque2, mat);
-}
-else {
-    tempEnergy = 0;
-    tempForce = make_real3(0);
-    tempTorque1 = make_real3(0);
-    tempTorque2 = make_real3(0);
-}
+tempForce = rotateVectorFromQI(tempForce, mat) - labForce;
+tempTorque1 = rotateVectorFromQI(tempTorque1, mat);
+tempTorque2 = rotateVectorFromQI(tempTorque2, mat);

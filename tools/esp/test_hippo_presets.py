@@ -39,6 +39,7 @@ class Force:
     def __init__(self):
         self.method = self.PME
         self.calls = []
+    def getESPParameters(self): return (0, 0, 0, 0)
     def getNonbondedMethod(self): return self.method
     def __getattr__(self, name):
         if name.startswith('set'):
@@ -77,7 +78,7 @@ class System:
 class Platform:
     def __init__(self, name='CUDA'): self.name = name
     def getName(self): return self.name
-    def getPropertyNames(self): return ('Precision','DeviceIndex','UseCpuPme','DeterministicForces')
+    def getPropertyNames(self): return ('Precision','DeviceIndex','UseCpuPme','DeterministicForces','HippoDamping')
     @staticmethod
     def getPlatformByName(name): return Platform(name)
 
@@ -147,17 +148,16 @@ class PresetTests(unittest.TestCase):
     def test_auto_selects_the_p5_quartic_resources_and_keeps_explicit_p6(self):
         system = System()
         context = self.module.create_hippo_esp_context(system, object())
-        self.assertIn(('setESPParameters', (5,90,90,90)), system.forces[0].calls)
+        self.assertIn(('setESPParameters', (5,0,0,0)), system.forces[0].calls)
         self.assertEqual(context.seen[0]['OPENMM_HIPPO_C3_NEAR_MODE'], 'table')
-        self.assertTrue(context.seen[0]['OPENMM_HIPPO_C3_COEFFICIENTS'].endswith('coulomb-H21-P5.txt'))
+        self.assertTrue(context.seen[0]['OPENMM_HIPPO_C3_COEFFICIENTS'].endswith('coulomb-P5-pme.txt'))
         legacy = System()
         self.module.create_hippo_esp_context(legacy, object(), preset='H-21k')
         self.assertIn(('setESPParameters', (6,42,42,42)), legacy.forces[0].calls)
         with self.assertRaises(ValueError):
             self.module.create_hippo_esp_context(System(), object(), preset="H-1375k-periodic-clone-P5")
         clone = System(1374720)
-        with self.assertRaises(ValueError):
-            self.module.create_hippo_esp_context(clone, object())
+        self.assertEqual(self.module.create_hippo_esp_context(clone, object()).seen[0]["OPENMM_HIPPO_C3_GRID"], "auto")
         self.module.create_hippo_esp_context(clone, object(), preset='H-1375k-periodic-clone-P5')
         self.assertIn(('setESPParameters', (5,360,360,360)), clone.forces[0].calls)
         self.assertIn(('setDispersionESPParameters', (168,168,168)), clone.forces[0].calls)
@@ -166,18 +166,18 @@ class PresetTests(unittest.TestCase):
         s, integrator = System(), object()
         with patch.dict(os.environ, {'OPENMM_HIPPO_C3_GRID':'ambient','OPENMM_HIPPO_NEAR_CACHE':'shared'}):
             before = dict(os.environ)
-            c = self.module.create_hippo_esp_context(s, integrator)
+            c = self.module.create_hippo_esp_context(s, integrator, preset="H-21k-P5")
             self.assertEqual(dict(os.environ), before)
             self.assertIs(c.integrator, integrator)
-            self.assertEqual(c.properties, {'Precision':'mixed','DeviceIndex':'0','UseCpuPme':'false'})
+            self.assertEqual(c.properties, {'Precision':'mixed','DeviceIndex':'0','UseCpuPme':'false','HippoDamping':'Standard'})
             self.assertEqual(c.platform.getName(), 'CUDA')
-            self.assertEqual(c.seen[0]['OPENMM_HIPPO_C3_GRID'], '90')
+            self.assertEqual(c.seen[0]['OPENMM_HIPPO_C3_GRID'], '48')
             self.assertEqual(c.seen[0]['OPENMM_HIPPO_NEAR_CACHE'], 'equal')
             self.assertEqual(c.seen[0]['OPENMM_HIPPO_NEAR_NARROW'], '1')
             self.assertEqual(c.seen[0]['OPENMM_HIPPO_C3_NEAR_MODE'], 'table')
             self.assertEqual(c.seen[0]['OPENMM_HIPPO_D6_C3_EVALUATOR'], 'hermite')
-            expected = [('setESPParameters',(5,90,90,90)),
-                        ('setDispersionESPParameters',(42,42,42)),
+            expected = [('setESPParameters',(5,48,48,48)),
+                        ('setDispersionESPParameters',(30,30,30)),
                         ('setPMEParameters',(0,0,0,0)),('setDPMEParameters',(0,0,0,0)),
                         ('setReciprocalSpaceKernelType',(Force.ESPKernel,)),
                         ('setCutoffDistance',(0.7,)),('setSwitchingDistance',(0.6,)),
@@ -191,23 +191,48 @@ class PresetTests(unittest.TestCase):
 
     def test_large_auto_and_independent_context_reinitialization(self):
         before = dict(os.environ)
-        small = self.module.create_hippo_esp_context(System(),object())
+        small = self.module.create_hippo_esp_context(System(),object(),preset="H-21k-P5")
         s = System(171840)
-        large = self.module.createHippoEspContext(s,object())
-        self.assertEqual(large.seen[0]['OPENMM_HIPPO_C3_GRID'],'180')
-        self.assertIn(('setDispersionESPParameters',(84,84,84)),s.forces[0].calls)
+        large = self.module.createHippoEspContext(s,object(),preset="H-171k-P5")
+        self.assertEqual(large.seen[0]['OPENMM_HIPPO_C3_GRID'],'96')
+        self.assertIn(('setDispersionESPParameters',(60,60,60)),s.forces[0].calls)
         small.reinitialize(); large.reinitialize()
         self.assertEqual(small.seen[0],small.seen[1])
         self.assertEqual(large.seen[0],large.seen[1])
-        self.assertNotEqual(small.seen[0]['OPENMM_HIPPO_C3_COEFFICIENTS'],large.seen[0]['OPENMM_HIPPO_C3_COEFFICIENTS'])
+        self.assertEqual(small.seen[-1]['OPENMM_HIPPO_C3_GRID'],'48')
+        self.assertEqual(large.seen[-1]['OPENMM_HIPPO_C3_GRID'],'96')
         self.assertEqual(dict(os.environ),before)
         plain = Context(System(),object(),Platform(),{})
         self.assertEqual(plain.seen[0],before)
 
+    def test_automatic_mesh_preserves_force_and_explicit_grid(self):
+        for count in (100, 21480, 171840):
+            for accuracy in (None, 'pme', 'high'):
+                s = System(count)
+                s.forces[0].getESPParameters = lambda: (5, 31, 38, 44)
+                c = self.module.createHippoEspContext(s, object(), accuracy=accuracy)
+                self.assertEqual(c.seen[0]['OPENMM_HIPPO_C3_GRID'], 'auto')
+                self.assertEqual(c.properties.get('HippoDamping'), 'Accurate' if accuracy == 'high' else 'Standard')
+                tight = c.seen[0]['OPENMM_HIPPO_C3_TIGHT_COEFFICIENTS']
+                self.assertEqual(bool(tight), accuracy != 'high')
+                if tight:
+                    self.assertTrue(tight.endswith('coulomb-H21-P5.txt'))
+                self.assertEqual(s.forces[0].calls, [
+                    ('setPMEParameters', (0, 0, 0, 0)), ('setDPMEParameters', (0, 0, 0, 0)),
+                    ('setReciprocalSpaceKernelType', (Force.ESPKernel,)), ('setESPParameters', (5, 31, 38, 44))])
+                c.reinitialize(preserveState=True)
+                self.assertEqual(c.seen[0], c.seen[-1])
+        s.forces[0].calls.clear()
+        s.forces[0].getESPParameters = lambda: (7, 0, 0, 0)
+        with self.assertRaisesRegex(ValueError, 'width-five'):
+            self.module.createHippoEspContext(s, object())
+        self.assertEqual(s.forces[0].calls, [])
+
     def test_single_device_and_extra_properties_are_preserved(self):
         props = {'Precision':'mixed','DeviceIndex':'2','UseCpuPme':'false','DeterministicForces':'true'}
         c = self.module.create_hippo_esp_context(System(),object(),properties=props)
-        self.assertEqual(c.properties,props)
+        self.assertEqual(c.properties,dict(props,HippoDamping='Standard'))
+        self.assertNotIn('HippoDamping',props)
         self.assertEqual(props['DeviceIndex'],'2')
         zero = self.module.create_hippo_esp_context(System(),object(),properties={'DeviceIndex':'0'})
         self.assertEqual(zero.properties['DeviceIndex'],'0')
@@ -225,7 +250,7 @@ class PresetTests(unittest.TestCase):
                 self.module.create_hippo_esp_context(s,object(),**kw)
             self.assertEqual(s.forces[0].calls,[])
             self.assertEqual(dict(os.environ),before)
-        for s in (System(100),System(force=AmoebaForce())):
+        for s in (System(force=AmoebaForce()),):
             with self.assertRaises((ValueError,TypeError)):
                 self.module.create_hippo_esp_context(s,object())
         s = System(); s.forces[0].method = Force.NoCutoff
@@ -241,7 +266,7 @@ class PresetTests(unittest.TestCase):
             local = Path(tmp)/'hippo_esp_presets'
             shutil.copytree(DATA,local)
             manifest = json.loads((local/'manifest.json').read_text())
-            payload = local/manifest['presets']['H-21k-P5']['coulomb']['file']
+            payload = local/manifest['pme_accuracy']['H-21k-P5']['coulomb']['file']
             payload.write_bytes(payload.read_bytes()+b'\n')
             with patch.object(self.module,'_DATA_DIR',local):
                 s = System()
@@ -249,7 +274,7 @@ class PresetTests(unittest.TestCase):
                 self.assertEqual(s.forces[0].calls,[])
                 payload.unlink()
                 with self.assertRaises((ValueError,FileNotFoundError)): self.module.create_hippo_esp_context(s,object())
-                manifest['presets']['H-21k-P5']['coulomb']['file'] = '../outside.txt'
+                manifest['pme_accuracy']['H-21k-P5']['coulomb']['file'] = '../outside.txt'
                 (local/'manifest.json').write_text(json.dumps(manifest))
                 with self.assertRaises(ValueError): self.module.create_hippo_esp_context(s,object())
                 self.assertEqual(s.forces[0].calls,[])
@@ -264,17 +289,48 @@ class PresetTests(unittest.TestCase):
         with self.assertRaises(RuntimeError): c.reinitialize()
         self.assertEqual(dict(os.environ),before)
 
+    def test_default_pme_and_explicit_high(self):
+        create = self.module.create_hippo_esp_context
+        for count, preset, cg, dg, high_cg, high_dg in (
+                (21480, 'H-21k-P5', 48, 30, 90, 42), (171840, 'H-171k-P5', 96, 60, 180, 84)):
+            pme = create(System(count), object(), preset=preset, accuracy='pme')
+            self.assertEqual(pme.properties['HippoDamping'], 'Standard')
+            default = create(System(count), object(), preset=preset)
+            self.assertEqual(default.seen[0], pme.seen[0])
+            self.assertEqual(default.properties, pme.properties)
+            self.assertIn(('setESPParameters', (5, cg, cg, cg)), default.system.forces[0].calls)
+            self.assertIn(('setDispersionESPParameters', (dg, dg, dg)), default.system.forces[0].calls)
+            high = create(System(count), object(), preset=preset, accuracy='high')
+            self.assertEqual(high.properties['HippoDamping'], 'Accurate')
+            self.assertIn(('setESPParameters', (5, high_cg, high_cg, high_cg)), high.system.forces[0].calls)
+            self.assertIn(('setDispersionESPParameters', (high_dg, high_dg, high_dg)), high.system.forces[0].calls)
+            self.assertNotEqual(high.seen[0]['OPENMM_HIPPO_C3_COEFFICIENTS'], pme.seen[0]['OPENMM_HIPPO_C3_COEFFICIENTS'])
+            high.reinitialize(preserveState=True)
+            self.assertEqual(high.seen[0], high.seen[-1])
+        high_auto = create(System(), object(), accuracy='high', properties={'HippoDamping':'Auto'})
+        self.assertEqual(high_auto.properties['HippoDamping'], 'Auto')
+        for kw in ({'accuracy': 'unknown'}, {'accuracy': 'pme', 'properties': {'HippoDamping': 'Auto'}},
+                   {'properties': {'HippoDamping': 'Accurate'}},
+                   {'accuracy': 'high', 'properties': {'HippoDamping': 'Standard'}},
+                   {'accuracy': 'high', 'properties': {'HippoDamping': 'Fast'}},
+                   {'accuracy': 'pme', 'preset': 'H-21k'},
+                   {'accuracy': 'pme', 'preset': 'H-1375k-periodic-clone-P5'}):
+            s = System()
+            with self.subTest(kw=kw), self.assertRaises(ValueError):
+                self.module.create_hippo_esp_context(s, object(), **kw)
+            self.assertEqual([], s.forces[0].calls)
+
     def test_nested_factory_restores_outer_preset_environment(self):
         seen = []
         def nested():
             Context.hook = None
-            inner = self.module.create_hippo_esp_context(System(171840),object())
+            inner = self.module.create_hippo_esp_context(System(171840),object(),preset="H-171k-P5")
             seen.append(inner.seen[0]['OPENMM_HIPPO_C3_GRID'])
             seen.append(os.environ['OPENMM_HIPPO_C3_GRID'])
         before = dict(os.environ); Context.hook = nested
         outer = self.module.create_hippo_esp_context(System(),object())
-        self.assertEqual(seen,['180','90'])
-        self.assertEqual(outer.seen[0]['OPENMM_HIPPO_C3_GRID'],'90')
+        self.assertEqual(seen,['96','auto'])
+        self.assertEqual(outer.seen[0]['OPENMM_HIPPO_C3_GRID'],'auto')
         self.assertEqual(dict(os.environ),before)
 
     def test_plugin_conversion_is_hippo_only_and_reuses_presets(self):
@@ -364,7 +420,7 @@ class PresetTests(unittest.TestCase):
         rules = re.findall(r'install\((?:FILES|DIRECTORY)\s+"\$\{ESP_SOURCE_ROOT\}/wrappers/python/openmm/app/(?:hippopresets.py|hippo_esp_presets/)"[^)]*\)',cmake,re.DOTALL)
         self.assertEqual(len(rules),2)
         with tempfile.TemporaryDirectory() as tmp:
-            tmp = Path(tmp).resolve()
+            tmp = Path(tmp)
             (tmp/'CMakeLists.txt').write_text('cmake_minimum_required(VERSION 3.20)\nproject(PresetInstall NONE)\n'
                 'set(ESP_SOURCE_ROOT "'+str(ROOT)+'")\n'+'\n'.join(rules)+'\n')
             for command in ([cmake_exe,'-S',str(tmp),'-B',str(tmp/'build')],
@@ -409,7 +465,7 @@ class PresetTests(unittest.TestCase):
                 module.create_hippo_esp_context(restored,object())
                 self.assertEqual(restored.forces,others)
                 self.assertEqual(converted,[original])
-                self.assertIn(('setESPParameters',(5,90,90,90)),existing.calls)
+                self.assertIn(('setESPParameters',(5,0,0,0)),existing.calls)
                 restored.forces.append(Force())
                 with self.assertRaisesRegex(ValueError,'exactly one HIPPO'):
                     module.create_hippo_esp_context(restored,object())
@@ -435,7 +491,7 @@ class PresetTests(unittest.TestCase):
             spec.loader.exec_module(module)
             modules.append(module)
         def create(index,n):
-            try: results[index] = modules[index].create_hippo_esp_context(System(n),object())
+            try: results[index] = modules[index].create_hippo_esp_context(System(n),object(),preset=('H-21k-P5','H-171k-P5')[index])
             except BaseException as exc: errors.append(exc)
         threads = [threading.Thread(target=create,args=(0,21480)),
                    threading.Thread(target=create,args=(1,171840))]
@@ -462,7 +518,7 @@ class PresetTests(unittest.TestCase):
                     if thread.ident is not None: thread.join(5)
             self.assertFalse(any(thread.is_alive() for thread in threads))
             self.assertEqual(errors,[])
-            self.assertEqual([results[i].seen[0]['OPENMM_HIPPO_C3_GRID'] for i in (0,1)],['90','180'])
+            self.assertEqual([results[i].seen[0]['OPENMM_HIPPO_C3_GRID'] for i in (0,1)],['48','96'])
             self.assertEqual(dict(os.environ),before)
 
     def test_plugin_base_proxy_is_cast_without_reconversion(self):

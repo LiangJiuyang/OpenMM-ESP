@@ -2,8 +2,9 @@ cff-version: 1.2.0
 type: software
 title: "openmm-esp: AMOEBA and HIPPO ESP for OpenMM"
 message: >-
-  If you use this software, please cite it and the paper listed under
-  references. Give the release tag or Git commit used for your calculations.
+  If you use this software, please cite one or both of the papers listed
+  under references. To cite the software itself, give the release tag or
+  Git commit used for your calculations.
 authors:
   - name: "ESP-POL contributors"
 repository-code: "https://github.com/LiangJiuyang/OpenMM-ESP"
@@ -37,3 +38,18 @@ references:
     start: 6681
     year: 2026
     doi: "10.1038/s41467-026-73232-8"
+  - type: article
+    title: "Accelerating polarizable molecular dynamics using fast Ewald summation with prolates"
+    authors:
+      - family-names: Liang
+        given-names: Jiuyang
+      - family-names: Lu
+        given-names: Libin
+      - family-names: Barnett
+        given-names: Alex
+      - family-names: Greengard
+        given-names: Leslie
+      - family-names: Jiang
+        given-names: Shidong
+    status: preprint
+    year: 2026

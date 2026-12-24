@@ -3,7 +3,7 @@
 // it is not a globally C3 energy/force evaluator. No HIPPO class ABI changes.
 #ifndef OPENMM_HIPPO_C3_COEFFICIENTS_H_
 #define OPENMM_HIPPO_C3_COEFFICIENTS_H_
-#include "HippoEspPswf.h"
+#include "HippoC3Mesh.h"
 #include <array>
 #include <fstream>
 #include <iomanip>
@@ -22,7 +22,9 @@ struct Coefficients {
     std::string nearMode="analytic", directTablesFingerprint="unused", correctionTablesFingerprint="unused", packedBn0123Fingerprint="unused";
     int tablePoints=0;
     int P, grid, order[4];
-    int subcells=1;
+    int subcells=1, smoothness=3;
+    bool automatic=false, tighterSplit=false;
+    Mesh mesh;
     double cs, cw, cutoff, psi0, c0, dipole, quadrupole, plasma;
     std::vector<float> spread[4];
     std::vector<double> h, far[6], split;
@@ -50,7 +52,7 @@ inline std::shared_ptr<Coefficients> load(const std::string& path) {
     std::istringstream in(bytes);in.imbue(std::locale::classic());std::string tag;
     if(!(in>>tag)||tag!="hippo-c3-coefficients-v1")throw error("unsupported coefficient format");
     const std::set<std::string> scalarKeys={"reciprocal_q_cut","subcells","P","c_s","c_w","cutoff_nm","scalar_smoothness","window_endpoint_order","spread_order","d1_order","d2_order","d3_order","far_h_degree","split_degree","psi0","c0","dipole_far_field_A0","quadrupole_far_field_B0","plasma_energy_factor"};
-    const std::set<std::string> arrayKeys={"spread","d1","d2","d3","far_h_cheb","far_r0_cheb","far_r1_cheb","far_r2_cheb","far_r3_cheb","far_r4_cheb","far_r5_cheb","split_cheb","inv_moduli21","inv_moduli42","inv_moduli81","inv_moduli90","inv_moduli162","inv_moduli180","inv_moduli360"};
+    const std::set<std::string> arrayKeys={"spread","d1","d2","d3","far_h_cheb","far_r0_cheb","far_r1_cheb","far_r2_cheb","far_r3_cheb","far_r4_cheb","far_r5_cheb","split_cheb","inv_moduli21","inv_moduli42","inv_moduli81","inv_moduli90","inv_moduli96","inv_moduli162","inv_moduli180","inv_moduli360"};
     std::map<std::string,double> scalars;std::map<std::string,std::vector<double> > arrays;std::string id;bool end=false;
     while(in>>tag) {
         if(tag=="end"){end=true;break;}
@@ -72,8 +74,12 @@ inline std::shared_ptr<Coefficients> load(const std::string& path) {
     const bool quartic = c->P == 5;
     const double expectedWindowBandwidth = quartic ? 12.432 : 14.471;
     c->reciprocalCut = scalars.count("reciprocal_q_cut") ? scalars["reciprocal_q_cut"] : c->cs;
-    if (std::abs(c->cs-14.471)>1e-12 || std::abs(c->cw-expectedWindowBandwidth)>1e-12 ||
-            std::abs(c->cutoff-.7)>1e-12 || std::abs(c->reciprocalCut-(quartic ? 18.0 : c->cs))>1e-12)
+    const bool standard = c->id == "HIPPO-C3-PME-Coulomb-v1";
+    const bool supported = standard ? (quartic && std::abs(c->cs-12.021) < 1e-12 &&
+            std::abs(c->cw-12.432) < 1e-12 && std::abs(c->reciprocalCut-16) < 1e-12) :
+            (std::abs(c->cs-14.471) <= 1e-12 && std::abs(c->cw-expectedWindowBandwidth) <= 1e-12 &&
+             std::abs(c->reciprocalCut-(quartic ? 18.0 : c->cs)) <= 1e-12);
+    if (!supported || std::abs(c->cutoff-.7)>1e-12)
         throw error("bandwidth, reciprocal cutoff or real-space cutoff differs from the supported profile");
     const char* names[4]={"spread","d1","d2","d3"};const char* orders[4]={"spread_order","d1_order","d2_order","d3_order"};
     for(int level=0;level<4;level++) {
@@ -105,7 +111,7 @@ inline std::shared_ptr<Coefficients> load(const std::string& path) {
     if(scalars.count("far_h_degree")&&scalars["far_h_degree"]!=(double)c->h.size()-1)throw error("far_h_degree mismatch");
     if(scalars.count("split_degree")&&scalars["split_degree"]!=(double)c->split.size()-1)throw error("split_degree mismatch");
     for(int m=0;m<6;m++) {std::ostringstream key;key<<"far_r"<<m<<"_cheb";c->far[m]=arrays[key.str()];if(c->far[m].size()>c->h.size())throw error("untrimmed radial order");}
-    for(int n:{21,42,81,90,162,180,360}) {std::ostringstream key;key<<"inv_moduli"<<n;if(!arrays.count(key.str()))continue;c->inv[n]=arrays[key.str()];if((int)c->inv[n].size()!=n)throw error("inverse modulus size mismatch");for(double v:c->inv[n])if(v<0)throw error("negative inverse modulus");}
+    for(int n:{21,42,81,90,96,162,180,360}) {std::ostringstream key;key<<"inv_moduli"<<n;if(!arrays.count(key.str()))continue;c->inv[n]=arrays[key.str()];if((int)c->inv[n].size()!=n)throw error("inverse modulus size mismatch");for(double v:c->inv[n])if(v<0)throw error("negative inverse modulus");}
     if (!quartic && (!c->inv.count(21) || !c->inv.count(42) || !c->inv.count(81)))
         throw error("legacy coefficient file is missing its inverse modulus tables");
     c->psi0=scalars["psi0"];c->c0=scalars["c0"];c->dipole=scalars["dipole_far_field_A0"];c->quadrupole=scalars["quadrupole_far_field_B0"];c->plasma=scalars["plasma_energy_factor"];
@@ -144,7 +150,7 @@ inline std::mutex& registryMutex(){static std::mutex value;return value;}
 inline std::shared_ptr<Coefficients> get(const void* key){std::lock_guard<std::mutex> lock(registryMutex());auto i=registry().find(key);return i==registry().end()?std::shared_ptr<Coefficients>():i->second;}
 inline void release(const void* key){std::lock_guard<std::mutex> lock(registryMutex());registry().erase(key);}
 inline bool quarticGrid(int grid) {
-    return grid == 90 || grid == 180 || grid == 360;
+    return grid == 48 || grid == 96 || grid == 90 || grid == 180 || grid == 360;
 }
 
 // Each P5 profile carries the quartic arrays and its own Fourier compensation.
@@ -172,20 +178,59 @@ inline std::shared_ptr<Coefficients> configure(const void* key, int P, double cu
     }
     if (path==NULL || grid==NULL || mode==NULL || !*path)
         throw error("COEFFICIENTS, GRID and NEAR_MODE must be specified together");
-    if (!periodic || !esp || !mixed || !singleContext || !std::isfinite(cutoff) || !std::isfinite(tolerance) ||
-            std::abs(cutoff-.7)>1e-12 || std::abs(tolerance-1e-5)>1e-15)
-        throw error("requires periodic single-device CUDA ESP, mixed precision, cutoff 0.7 nm and tolerance 1e-5");
     const std::string gridName(grid);
-    if ((gridName != "42" && gridName != "81" && gridName != "90" &&
+    const bool automatic = gridName == "auto";
+    if (!periodic || !esp || !mixed || !singleContext || !std::isfinite(cutoff) || cutoff <= 0 ||
+            !std::isfinite(tolerance) || tolerance < 5e-7 || tolerance > 0.1)
+        throw error("requires periodic single-device CUDA ESP, mixed precision and a valid cutoff and tolerance");
+    if (!automatic && (std::abs(cutoff-.7)>1e-12 || std::abs(tolerance-1e-5)>1e-15))
+        throw error("requires periodic single-device CUDA ESP, mixed precision, cutoff 0.7 nm and tolerance 1e-5");
+    if ((!automatic && gridName != "48" && gridName != "96" && gridName != "42" && gridName != "81" && gridName != "90" &&
             gridName != "180" && gridName != "360") || std::string(mode) != "table")
         throw error("unsupported fixed Coulomb mesh or near evaluation mode");
-    auto c=load(path);
+    const char* tightPath = std::getenv("OPENMM_HIPPO_C3_TIGHT_COEFFICIENTS");
+    const bool tighterSplit = automatic && tolerance < 1e-5 && tightPath != nullptr && *tightPath != '\0';
+    auto c=load(tighterSplit ? tightPath : path);
+    c->tighterSplit = tighterSplit;
     if (c->P!=P) throw error("coefficient order disagrees with setESPParameters()");
-    c->grid = std::stoi(gridName);
+    if (automatic && (P != 5 || c->inv.size() != 1))
+        throw error("automatic meshes require a P5 Coulomb profile");
+    c->automatic = automatic;
+    c->grid = automatic ? c->inv.begin()->first : std::stoi(gridName);
+    if (c->id == "HIPPO-C3-PME-Coulomb-v1") {
+        const auto full = c->inv.find(96);
+        if ((c->grid != 48 && c->grid != 96) || full == c->inv.end() || c->inv.size() != 1)
+            throw error("PME accuracy requires the matching Coulomb mesh and compensation");
+        if (c->grid == 48) {
+            std::vector<double> sampled(48);
+            for (int i = 0; i < 48; i++)
+                sampled[i] = full->second[2*i];
+            c->inv.clear();
+            c->inv.emplace(48, std::move(sampled));
+        }
+    }
     validateRuntimeShape(*c);
+    if (automatic && cutoff != c->cutoff) {
+        const double ratio = c->cutoff/cutoff;
+        for (int m = 0; m < 6; m++)
+            for (double& value : c->far[m])
+                value *= std::pow(ratio, 2*m+1);
+        c->cutoff = cutoff;
+    }
+    c->mesh.fft.fill(c->grid);
     c->nearMode="table";
     {std::lock_guard<std::mutex> lock(registryMutex()); registry()[key]=c;}
     return c;
+}
+inline void setMesh(Coefficients& c, const Mesh& mesh) {
+    c.mesh = mesh;
+    c.inv.clear();
+    for (int n : mesh.fft) {
+        if (!c.inv.count(n)) {
+            auto values = fittedInverseModuli(n, c.P, c.subcells, c.order[0], c.spread[0]);
+            c.inv[n].assign(values.begin(), values.end());
+        }
+    }
 }
 inline void validateMeshes(const Coefficients& c, const std::array<int,3>& charge,
         const std::array<int,3>& dispersion, int dispersionGrid=0) {
@@ -193,6 +238,24 @@ inline void validateMeshes(const Coefficients& c, const std::array<int,3>& charg
     if ((charge!=std::array<int,3>{{0,0,0}} && charge!=std::array<int,3>{{c.grid,c.grid,c.grid}}) ||
         (dispersion!=std::array<int,3>{{0,0,0}} && dispersion!=std::array<int,3>{{nd,nd,nd}}))
         throw error("explicit ESP mesh parameters must agree with the selected Coulomb and dispersion meshes");
+}
+// If the box is larger than the one a fixed mesh was made for, the forces are less accurate, and nothing else would report it.
+// Width-five windows may have a mesh that is up to 10% coarser than the automatic one.  This doubles the error at most.  The other
+// windows have no automatic mesh.  Theirs must hold nearly all modes up to the reciprocal cutoff.
+inline void validateFixedMeshes(const Coefficients& c, int dispersionGrid, const std::array<double,3>& lengths, double tolerance, bool high) {
+    const auto charge = meshTargets(lengths, c.cutoff, tolerance, high, false, {{0, 0, 0}}, c.reciprocalCut);
+    const auto dispersion = meshTargets(lengths, c.cutoff, tolerance, high, true, {{0, 0, 0}});
+    for (int i = 0; i < 3; i++) {
+        const double retained = lengths[i]*c.reciprocalCut/(std::acos(-1.0)*c.cutoff);
+        const bool valid = (c.P == 5 ? c.grid >= 0.9*charge[i] && dispersionGrid >= 0.9*dispersion[i] : c.grid >= 0.95*retained);
+        if (!valid) {
+            std::ostringstream message;
+            message.imbue(std::locale::classic());
+            message << "the fixed meshes (" << c.grid << " points for the charges, " << dispersionGrid << " for dispersion) are too coarse for a box vector of "
+                    << lengths[i] << " nm. Use the automatic mesh or a preset for a larger box";
+            throw error(message.str());
+        }
+    }
 }
 inline void apply(const Coefficients& c,hippopswf::EspCoefficients& e) {
     e.c_s=c.cs;e.c_w=c.cw;e.c=c.cs;e.P=c.P;e.window_taper=0;e.psi0=c.psi0;e.c0=c.c0;e.dipole_far_field_A0=c.dipole;e.quadrupole_far_field_B0=c.quadrupole;e.plasma_energy_factor=c.plasma;
@@ -289,11 +352,11 @@ inline std::string pmeSource(const std::string& input,const std::shared_ptr<Coef
             "#ifdef HIPPO_C3_SUBCELLS\n    const real scaled=x*(real)HIPPO_C3_SUBCELLS;\n    const int bin=min(HIPPO_C3_SUBCELLS-1,(int)scaled);\n    offset=offset*HIPPO_C3_SUBCELLS+bin*order;\n    x=scaled-bin-(real)0.5;\n#elif defined(HIPPO_C3_CENTERED_HORNER)\n    x -= (real)0.5;\n#endif");
     return replaceOne(text,"const real t = (real) 2*x - (real) 1;","const real t = (real) 2*x*x - (real) 1; // HIPPO_C3_EVEN_SPLIT_CHEB");
 }
-inline std::string analyticEvidence(const Coefficients& c,bool mixed) {
+inline std::string analyticEvidence(const Coefficients& c,const std::string& precision) {
     std::ostringstream out;out.imbue(std::locale::classic());out<<std::setprecision(17);
     out<<"{\"coefficient_id\":"<<quote(c.id)<<",\"coefficient_path\":"<<quote(c.path)<<",\"loaded_file_fingerprint\":"<<quote(c.fingerprint)
-       <<",\"model\":\"hippo\",\"method\":\"ESP\",\"P_charge\":"<<c.P<<",\"P_disp\":7,\"precision\":\""<<(mixed?"mixed":"unsupported")<<"\",\"cutoff_nm\":"<<c.cutoff<<",\"c_s\":"<<c.cs<<",\"c_w\":"<<c.cw
-       <<",\"reciprocal_q_cut\":"<<c.reciprocalCut<<",\"scalar_smoothness\":3,\"window_endpoint_order\":3,\"taper\":0,\"lane_coordinate\":\"dr-0.5\",\"spread_order\":"<<c.order[0]<<",\"d1_order\":"<<c.order[1]<<",\"d2_order\":"<<c.order[2]<<",\"d3_order\":"<<c.order[3]
+       <<",\"model\":\"hippo\",\"method\":\"ESP\",\"P_charge\":"<<c.P<<",\"P_disp\":7,\"precision\":\""<<precision<<"\",\"cutoff_nm\":"<<c.cutoff<<",\"c_s\":"<<c.cs<<",\"c_w\":"<<c.cw
+       <<",\"reciprocal_q_cut\":"<<c.reciprocalCut<<",\"scalar_smoothness\":"<<c.smoothness<<",\"window_endpoint_order\":"<<c.smoothness<<",\"taper\":0,\"lane_coordinate\":\"dr-0.5\",\"spread_order\":"<<c.order[0]<<",\"d1_order\":"<<c.order[1]<<",\"d2_order\":"<<c.order[2]<<",\"d3_order\":"<<c.order[3]
        <<",\"electrostatic_grid\":["<<c.grid<<','<<c.grid<<','<<c.grid<<"],\"dispersion_grid\":["<<c.grid<<','<<c.grid<<','<<c.grid<<"],\"far_radial_orders\":[";
     for(int m=0;m<6;m++){if(m)out<<',';out<<c.far[m].size();}
     out<<"],\"cutoff_radial_bn\":[";
@@ -301,9 +364,14 @@ inline std::string analyticEvidence(const Coefficients& c,bool mixed) {
     out<<"],\"split_order\":"<<c.split.size()<<",\"dispersion_policy\":\"plain_P7_same_fixed_grid\",\"near_mode\":\"same_scalar_analytic_mixed_chebyshev\",\"legacy_near_tables_unused\":true,\"fourier_policy\":\""<<(c.P==5 ? "bandlimited_at_independent_reciprocal_q_cut_over_rc" : "bandlimited_at_c_s_over_rc")<<"\"}";return out.str();
 }
 
-inline std::string evidence(const Coefficients& c,bool mixed) {
+inline std::string evidence(const Coefficients& c,const std::string& precision) {
     const bool table=c.nearMode=="table";
-    std::string text=analyticEvidence(c,mixed);
+    std::string text=analyticEvidence(c,precision);
+    if (c.automatic) {
+        const auto fixed = axes(std::array<int, 3>{{c.grid, c.grid, c.grid}});
+        text = replaceOne(text, "\"electrostatic_grid\":"+fixed, "\"electrostatic_grid\":"+axes(c.mesh.fft)+
+                ",\"electrostatic_grid_target\":"+axes(c.mesh.target));
+    }
     if(c.subcells>1) {
         text=replaceOne(text,"\"lane_coordinate\":\"dr-0.5\"","\"lane_coordinate\":\"N*dr-bin-0.5\"");
         text=replaceOne(text,"\"taper\":0","\"taper\":0,\"subcells_per_unit\":"+std::to_string(c.subcells));

@@ -47,7 +47,7 @@ public:
      * Get whether charge spreading should be done in fixed point.
      */
     bool useFixedPointChargeSpreading() const {
-        return cc.getUseDoublePrecision();
+        return (cc.getUseDoublePrecision() || dynamic_cast<CudaContext&>(cc).getPlatformData().deterministicForces);
     }
     /**
      * The ESP reciprocal-space kernel is implemented and validated on CUDA.
@@ -55,6 +55,9 @@ public:
     bool supportsEsp() const {
         return true;
     }
+    bool getCompactKernelSource(std::string& source) const;
+    bool getGridBrickKernelSource(std::string& source, std::string& convolution) const;
+    bool getMutualSolverKernelSource(std::string& source) const;
 };
 
 /**
@@ -63,7 +66,7 @@ public:
 class CudaCalcHippoNonbondedForceKernel : public CommonCalcHippoNonbondedForceKernel {
 public:
     CudaCalcHippoNonbondedForceKernel(const std::string& name, const Platform& platform, CudaContext& cu, const System& system) :
-            CommonCalcHippoNonbondedForceKernel(name, platform, cu, system) {
+            CommonCalcHippoNonbondedForceKernel(name, platform, cu, system), cu(cu) {
     }
     /**
      * Initialize the kernel.
@@ -76,7 +79,7 @@ public:
      * Get whether charge spreading should be done in fixed point.
      */
     bool useFixedPointChargeSpreading() const {
-        return cc.getUseDoublePrecision();
+        return (cc.getUseDoublePrecision() || cu.getPlatformData().deterministicForces);
     }
     /**
      * Sort the atom grid indices.
@@ -88,6 +91,8 @@ public:
     bool supportsEspDispersion() const {
         return true;
     }
+    bool getCompactKernelSource(std::string& infrastructure, std::string& field, std::string& nonbonded, std::string& pairInteraction) const;
+    bool getGridBrickKernelSource(std::string& multipole, std::string& dispersion, std::string& convolution) const;
 private:
     class SortTrait : public ComputeSortImpl::SortTrait {
         int getDataSize() const {return 8;}
@@ -100,6 +105,7 @@ private:
         const char* getSortKey() const {return "value.y";}
     };
     ComputeSort sort;
+    CudaContext& cu;
 };
 
 } // namespace OpenMM

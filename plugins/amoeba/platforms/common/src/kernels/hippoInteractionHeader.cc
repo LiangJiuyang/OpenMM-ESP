@@ -94,7 +94,21 @@ DEVICE void rotateQuadrupoleToQI(real qXX, real qXY, real qXZ, real qYY, real qY
     *qiQZZ = -*qiQXX-*qiQYY;
 }
 
-DEVICE void computeOverlapDampingFactors(real alphaI, real alphaJ, real r,
+#ifndef HIPPO_DAMPING_FUNCTION
+#define HIPPO_DAMPING_FUNCTION(name) DEVICE void name
+#endif
+
+// The damping functions for a pair of densities divide by powers of the difference between the exponents.  If its ratio to their
+// mean is smaller than this, use the limit for equal exponents, evaluated at the mean.  Its error is of second order.  In single
+// precision, a larger value would replace more rounding errors, but make the energy less accurate.  Rounding errors mostly cancel
+// in the sum over all pairs.  The error of the limit does not, because it has the same sign for all of them.
+#if defined(USE_MIXED_PRECISION) || defined(USE_DOUBLE_PRECISION)
+#define HIPPO_EQUAL_EXPONENTS 5e-4
+#else
+#define HIPPO_EQUAL_EXPONENTS 1e-2f
+#endif
+
+HIPPO_DAMPING_FUNCTION(computeOverlapDampingFactors)(real alphaI, real alphaJ, real r,
                                   real* fdampI1, real* fdampI3, real* fdampI5, real* fdampI7, real* fdampI9,
                                   real* fdampJ1, real* fdampJ3, real* fdampJ5, real* fdampJ7, real* fdampJ9,
                                   real* fdampIJ1, real* fdampIJ3, real* fdampIJ5, real* fdampIJ7, real* fdampIJ9, real* fdampIJ11) {
@@ -127,12 +141,52 @@ DEVICE void computeOverlapDampingFactors(real alphaI, real alphaJ, real r,
     *fdampI5 = 1 - (1 + arI + arI2*(one/2) + arI3*(one/6))*expARI;
     *fdampI7 = 1 - (1 + arI + arI2*(one/2) + arI3*(one/6) + arI4*(one/30))*expARI;
     *fdampI9 = 1 - (1 + arI + arI2*(one/2) + arI3*(one/6) + arI4*(four/105) + arI5*(one/210))*expARI;
+    mixed arJ = arI;
+    mixed arJ2 = arI2;
+    mixed arJ3 = arI3;
+    mixed arJ4 = arI4;
+    mixed arJ5 = arI5;
+    mixed arJ6 = arI6;
+    mixed expARJ = expARI;
     if (alphaIValue == alphaJValue) {
         *fdampJ1 = *fdampI1;
         *fdampJ3 = *fdampI3;
         *fdampJ5 = *fdampI5;
         *fdampJ7 = *fdampI7;
         *fdampJ9 = *fdampI9;
+    }
+    else {
+        arJ = alphaJValue*radius;
+        arJ2 = arJ*arJ;
+        arJ3 = arJ2*arJ;
+        arJ4 = arJ2*arJ2;
+        arJ5 = arJ3*arJ2;
+        arJ6 = arJ3*arJ3;
+#ifdef USE_MIXED_PRECISION
+        expARJ = exp(-arJ);
+#else
+        expARJ = EXP(-arJ);
+#endif
+        *fdampJ1 = 1 - (1 + arJ*(one/2))*expARJ;
+        *fdampJ3 = 1 - (1 + arJ + arJ2*(one/2))*expARJ;
+        *fdampJ5 = 1 - (1 + arJ + arJ2*(one/2) + arJ3*(one/6))*expARJ;
+        *fdampJ7 = 1 - (1 + arJ + arJ2*(one/2) + arJ3*(one/6) + arJ4*(one/30))*expARJ;
+        *fdampJ9 = 1 - (1 + arJ + arJ2*(one/2) + arJ3*(one/6) + 4*arJ4*(one/105) + arJ5*(one/210))*expARJ;
+    }
+    if (fabs(alphaIValue-alphaJValue) <= HIPPO_EQUAL_EXPONENTS*0.5f*(alphaIValue+alphaJValue)) {
+        if (alphaIValue != alphaJValue) {
+            arI = 0.5f*(arI+arJ);
+            arI2 = arI*arI;
+            arI3 = arI2*arI;
+            arI4 = arI2*arI2;
+            arI5 = arI3*arI2;
+            arI6 = arI3*arI3;
+#ifdef USE_MIXED_PRECISION
+            expARI = exp(-arI);
+#else
+            expARI = EXP(-arI);
+#endif
+        }
         mixed arI7 = arI4*arI3;
         mixed arI8 = arI4*arI4;
         *fdampIJ1 = 1 - (1 + arI*(eleven/16) + arI2*(three/16) + arI3*(one/48))*expARI;
@@ -143,28 +197,12 @@ DEVICE void computeOverlapDampingFactors(real alphaI, real alphaJ, real r,
         *fdampIJ11 = 1 - (1 + arI + arI2*(one/2) + arI3*(one/6) + arI4*(one/24) + arI5*(one/120) + arI6*(one/720) + arI7*(one/5040) + arI8*(one/45360))*expARI;
     }
     else {
-        mixed arJ = alphaJValue*radius;
-        mixed arJ2 = arJ*arJ;
-        mixed arJ3 = arJ2*arJ;
-        mixed arJ4 = arJ2*arJ2;
-        mixed arJ5 = arJ3*arJ2;
-        mixed arJ6 = arJ3*arJ3;
-#ifdef USE_MIXED_PRECISION
-        mixed expARJ = exp(-arJ);
-#else
-        mixed expARJ = EXP(-arJ);
-#endif
         mixed aI2 = alphaIValue*alphaIValue;
         mixed aJ2 = alphaJValue*alphaJValue;
         mixed A = aJ2/(aJ2-aI2);
         mixed B = aI2/(aI2-aJ2);
         mixed A2expARI = A*A*expARI;
         mixed B2expARJ = B*B*expARJ;
-        *fdampJ1 = 1 - (1 + arJ*(one/2))*expARJ;
-        *fdampJ3 = 1 - (1 + arJ + arJ2*(one/2))*expARJ;
-        *fdampJ5 = 1 - (1 + arJ + arJ2*(one/2) + arJ3*(one/6))*expARJ;
-        *fdampJ7 = 1 - (1 + arJ + arJ2*(one/2) + arJ3*(one/6) + arJ4*(one/30))*expARJ;
-        *fdampJ9 = 1 - (1 + arJ + arJ2*(one/2) + arJ3*(one/6) + 4*arJ4*(one/105) + arJ5*(one/210))*expARJ;
         *fdampIJ1 = 1 - (1 + 2*B + arI*(one/2))*A2expARI -
                         (1 + 2*A + arJ*(one/2))*B2expARJ;
         *fdampIJ3 = 1 - (1 + arI + arI2*(one/2))*A2expARI -
@@ -189,12 +227,72 @@ DEVICE void computeOverlapDampingFactors(real alphaI, real alphaJ, real r,
                          (1 + arJ + arJ2*(four/9) + arJ3*(one/9) + arJ4*(one/63) + arJ5*(one/945))*2*A*B2expARJ;
     }
 }
+#if defined(HIPPO_WATER_DAMPING) || defined(HIPPO_PME_DAMPING)
+DEVICE void computeOverlapDampingFactors(real alphaI, real alphaJ, real r,
+                                  real* fdampI1, real* fdampI3, real* fdampI5, real* fdampI7, real* fdampI9,
+                                  real* fdampJ1, real* fdampJ3, real* fdampJ5, real* fdampJ7, real* fdampJ9,
+                                  real* fdampIJ1, real* fdampIJ3, real* fdampIJ5, real* fdampIJ7, real* fdampIJ9, real* fdampIJ11) {
+#ifdef HIPPO_PME_DAMPING
+    if (hippoPmeWater(alphaI, alphaJ, r, 47.075f, 47.909f)) {
+        float mean = 0.5f*(alphaI+alphaJ);
+        float x = mean*r;
+        float ex = EXP(-x);
+        int unlike = alphaI != alphaJ;
+        float xi = alphaI*r, xj = alphaJ*r;
+        hippoPmePoint(xi, unlike ? EXP(-xi) : ex, fdampI1, fdampI3, fdampI5, fdampI7, fdampI9);
+        if (unlike)
+            hippoPmePoint(xj, EXP(-xj), fdampJ1, fdampJ3, fdampJ5, fdampJ7, fdampJ9);
+        else {
+            *fdampJ1 = *fdampI1; *fdampJ3 = *fdampI3; *fdampJ5 = *fdampI5;
+            *fdampJ7 = *fdampI7; *fdampJ9 = *fdampI9;
+        }
+        *fdampIJ1 = hippoPmeDensity0(unlike, x, ex);
+        *fdampIJ3 = hippoPmeDensity1(unlike, x, ex);
+        *fdampIJ5 = hippoPmeDensity2(unlike, x, ex);
+        *fdampIJ7 = hippoPmeDensity3(unlike, x, ex);
+        *fdampIJ9 = hippoPmeDensity4(unlike, x, ex);
+        *fdampIJ11 = hippoPmeDensity5(unlike, x, ex);
+        return;
+    }
+#else
+    int i, j, bin;
+    float t;
+    if (hippoWaterInterval(r, alphaI, alphaJ, 47.075f, 47.909f, &i, &j, &bin, &t)) {
+        const unsigned int* pointI = hippoWaterRow(0, i, bin, 5);
+        *fdampI1 = hippoWaterFactor(pointI, 5, 0, t);
+        *fdampI3 = hippoWaterFactor(pointI, 5, 1, t);
+        *fdampI5 = hippoWaterFactor(pointI, 5, 2, t);
+        *fdampI7 = hippoWaterFactor(pointI, 5, 3, t);
+        *fdampI9 = hippoWaterFactor(pointI, 5, 4, t);
+        const unsigned int* pointJ = hippoWaterRow(0, j, bin, 5);
+        *fdampJ1 = hippoWaterFactor(pointJ, 5, 0, t);
+        *fdampJ3 = hippoWaterFactor(pointJ, 5, 1, t);
+        *fdampJ5 = hippoWaterFactor(pointJ, 5, 2, t);
+        *fdampJ7 = hippoWaterFactor(pointJ, 5, 3, t);
+        *fdampJ9 = hippoWaterFactor(pointJ, 5, 4, t);
+        const unsigned int* pair = hippoWaterRow(HIPPO_WATER_PAIR_OFFSET, i+j, bin, 8);
+        *fdampIJ1 = hippoWaterFactor(pair, 8, 0, t);
+        *fdampIJ3 = hippoWaterFactor(pair, 8, 1, t);
+        *fdampIJ5 = hippoWaterFactor(pair, 8, 2, t);
+        *fdampIJ7 = hippoWaterFactor(pair, 8, 3, t);
+        *fdampIJ9 = hippoWaterFactor(pair, 8, 4, t);
+        *fdampIJ11 = hippoWaterFactor(pair, 8, 5, t);
+        return;
+    }
+#endif
+    computeOverlapDampingFactorsAccurate(alphaI, alphaJ, r, fdampI1, fdampI3, fdampI5, fdampI7, fdampI9, fdampJ1,
+            fdampJ3, fdampJ5, fdampJ7, fdampJ9, fdampIJ1, fdampIJ3, fdampIJ5, fdampIJ7, fdampIJ9, fdampIJ11);
+}
+#endif
 
-DEVICE void computeDispersionDampingFactors(real alphaI, real alphaJ, real r, real* fdamp, real* ddamp) {
+
+HIPPO_DAMPING_FUNCTION(computeDispersionDampingFactors)(real alphaI, real alphaJ, real r, real* fdamp, real* ddamp) {
     // Nearly equal damping exponents cause large cancellation. Promote inputs
     // before products; keep the real parameter buffers and output pointers.
-    const mixed alphaIValue = (mixed) alphaI;
-    const mixed alphaJValue = (mixed) alphaJ;
+    mixed alphaIValue = (mixed) alphaI;
+    mixed alphaJValue = (mixed) alphaJ;
+    if (fabs(alphaIValue-alphaJValue) <= HIPPO_EQUAL_EXPONENTS*0.5f*(alphaIValue+alphaJValue))
+        alphaIValue = alphaJValue = 0.5f*(alphaIValue+alphaJValue);
     const mixed radius = (mixed) r;
 
     mixed arI = alphaIValue*radius;
@@ -243,13 +341,41 @@ DEVICE void computeDispersionDampingFactors(real alphaI, real alphaJ, real r, re
     }
     *fdamp = 1.5f*fdamp5 - 0.5f*fdamp3;
 }
+#if defined(HIPPO_WATER_DAMPING) || defined(HIPPO_PME_DAMPING)
+DEVICE void computeDispersionDampingFactors(real alphaI, real alphaJ, real r, real* fdamp, real* ddamp) {
+#ifdef HIPPO_PME_DAMPING
+    if (hippoPmeWater(alphaI, alphaJ, r, 47.075f, 47.909f)) {
+        float mean = 0.5f*(alphaI+alphaJ);
+        float x = mean*r;
+        float ex = EXP(-x);
+        int unlike = alphaI != alphaJ;
+        *fdamp = hippoPmeDensity6(unlike, x, ex);
+        *ddamp = mean*hippoPmeDensity7(unlike, x, ex);
+        return;
+    }
+#else
+    int i, j, bin;
+    float t;
+    if (hippoWaterInterval(r, alphaI, alphaJ, 47.075f, 47.909f, &i, &j, &bin, &t)) {
+        const unsigned int* pair = hippoWaterRow(HIPPO_WATER_PAIR_OFFSET, i+j, bin, 8);
+        *fdamp = hippoWaterFactor(pair, 8, 6, t);
+        *ddamp = hippoWaterFactor(pair, 8, 7, t);
+        return;
+    }
+#endif
+    computeDispersionDampingFactorsAccurate(alphaI, alphaJ, r, fdamp, ddamp);
+}
+#endif
 
-DEVICE void computeRepulsionDampingFactors(real pauliAlphaI, real pauliAlphaJ, real r,
+
+HIPPO_DAMPING_FUNCTION(computeRepulsionDampingFactors)(real pauliAlphaI, real pauliAlphaJ, real r,
             real* fdamp1, real* fdamp3, real* fdamp5, real* fdamp7, real* fdamp9, real* fdamp11) {
     // Nearly equal damping exponents cause large cancellation. Promote inputs
     // before products; keep the real parameter buffers and output pointers.
-    const mixed pauliAlphaIValue = (mixed) pauliAlphaI;
-    const mixed pauliAlphaJValue = (mixed) pauliAlphaJ;
+    mixed pauliAlphaIValue = (mixed) pauliAlphaI;
+    mixed pauliAlphaJValue = (mixed) pauliAlphaJ;
+    if (fabs(pauliAlphaIValue-pauliAlphaJValue) <= HIPPO_EQUAL_EXPONENTS*0.5f*(pauliAlphaIValue+pauliAlphaJValue))
+        pauliAlphaIValue = pauliAlphaJValue = 0.5f*(pauliAlphaIValue+pauliAlphaJValue);
     const mixed radius = (mixed) r;
 
     mixed r2 = radius*radius;
@@ -330,3 +456,30 @@ DEVICE void computeRepulsionDampingFactors(real pauliAlphaI, real pauliAlphaJ, r
     *fdamp9 = pre*(fexp*fexp4 + 4*fexp1*fexp3 + 3*fexp2*fexp2);
     *fdamp11 = pre*(fexp*fexp5 + 5*fexp1*fexp4 + 10*fexp2*fexp3);
 }
+#if defined(HIPPO_WATER_DAMPING) || defined(HIPPO_PME_DAMPING)
+DEVICE void computeRepulsionDampingFactors(real pauliAlphaI, real pauliAlphaJ, real r,
+            real* fdamp1, real* fdamp3, real* fdamp5, real* fdamp7, real* fdamp9, real* fdamp11) {
+#ifdef HIPPO_PME_DAMPING
+    if (hippoPmeWater(pauliAlphaI, pauliAlphaJ, r, 43.097f, 46.450f)) {
+        hippoPmePauli(pauliAlphaI != pauliAlphaJ, 0.25f*(pauliAlphaI+pauliAlphaJ), r,
+                fdamp1, fdamp3, fdamp5, fdamp7, fdamp9, fdamp11);
+        return;
+    }
+#else
+    int i, j, bin;
+    float t;
+    if (hippoWaterInterval(r, pauliAlphaI, pauliAlphaJ, 43.097f, 46.450f, &i, &j, &bin, &t)) {
+        const unsigned int* pair = hippoWaterRow(HIPPO_WATER_PAULI_OFFSET, i+j, bin, 6);
+        *fdamp1 = hippoWaterFactor(pair, 6, 0, t);
+        *fdamp3 = hippoWaterFactor(pair, 6, 1, t);
+        *fdamp5 = hippoWaterFactor(pair, 6, 2, t);
+        *fdamp7 = hippoWaterFactor(pair, 6, 3, t);
+        *fdamp9 = hippoWaterFactor(pair, 6, 4, t);
+        *fdamp11 = hippoWaterFactor(pair, 6, 5, t);
+        return;
+    }
+#endif
+    computeRepulsionDampingFactorsAccurate(pauliAlphaI, pauliAlphaJ, r, fdamp1, fdamp3, fdamp5, fdamp7, fdamp9,
+            fdamp11);
+}
+#endif

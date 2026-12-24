@@ -12,8 +12,8 @@ The file pyproject.toml, the files in standalone/ and the files under
 platforms/{common,cuda,opencl,hip} and
 plugins/*/platforms/{common,cuda,opencl,hip} use the GNU Lesser General
 Public License, version 3 or later (LGPL-3.0-or-later). The same license
-applies to the coefficient files in wrappers/python/openmm/app/ that the
-plugin installs.
+applies to tools/esp/fixed_charge_*.txt and to the coefficient files in
+wrappers/python/openmm/app/ that the plugin installs.
 
 OpenMM
 ------
@@ -37,11 +37,18 @@ A copy of the license is in LICENSES/Apache-2.0.txt. Each * matches only a
 filename within the indicated directory.
 
     tools/esp/amoeba_large_mutual.py
+    tools/esp/benchmark_hippo_damping.py
     tools/esp/espbench.py
+    tools/esp/fixed_charge_c2.py
+    tools/esp/fixed_charge_direct.py
+    tools/esp/fixed_charge_p5.py
     tools/esp/hippo_plain_coefficients_reference.json
+    tools/esp/hippo_pme_damping.py
+    tools/esp/hippo_water_damping.py
     tools/esp/reproduce_hippo_c3.py
     tools/esp/select_candidates.py
     tools/esp/smoke.py
+    tools/esp/test_fixed_charge_esp_water.py
     tools/esp/test_hippo_c3_coefficients.py
     tools/esp/test_hippo_c3_reproduction.py
     tools/esp/test_hippo_damping.py
@@ -49,6 +56,7 @@ filename within the indicated directory.
     tools/esp/test_hippo_p6_coefficients.py
     tools/esp/test_hippo_p6_runtime.py
     tools/esp/test_hippo_plain_coefficients.py
+    tools/esp/test_hippo_pme_profiles.py
     tools/esp/test_hippo_presets.py
     tools/esp/working_points.py
     tools/esp/hippo_c3/*.py

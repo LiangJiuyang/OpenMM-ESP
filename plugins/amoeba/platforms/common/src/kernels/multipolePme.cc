@@ -19,6 +19,14 @@
 #define ESP_ITER_SPREAD_BLOCK_SCAN_SIZE 1024
 #define ESP_ITER_SPREAD_NUM_SCAN_BLOCKS ((ESP_ITER_SPREAD_NUM_BINS+ESP_ITER_SPREAD_SCAN_BLOCK_SIZE-1)/ESP_ITER_SPREAD_SCAN_BLOCK_SIZE)
 DEVICE inline real espHorner(GLOBAL const real* RESTRICT coeffs, int offset, int order, real x) {
+#ifdef ESP_SUBCELLS
+    // The space between two grid points is divided into parts with separate polynomials.  Their variable goes from -0.5 to 0.5.
+
+    const real scaled = x*ESP_SUBCELLS;
+    const int subcell = min((int) scaled, ESP_SUBCELLS-1);
+    offset = offset*ESP_SUBCELLS + subcell*order;
+    x = scaled - subcell - (real) 0.5;
+#endif
     real value = (real) coeffs[offset];
     for (int i = 1; i < order; i++)
         value = value*x + (real) coeffs[offset+i];

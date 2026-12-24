@@ -34,6 +34,8 @@
 #include "lepton/Operation.h"
 #include "lepton/Parser.h"
 #include "lepton/ParsedExpression.h"
+#include <algorithm>
+#include <limits>
 
 using namespace OpenMM;
 using namespace std;
@@ -541,6 +543,10 @@ void CommonCalcCustomNonbondedForceKernel::initInteractionGroups(const CustomNon
         interactionGroupData.copyTo(filteredGroupData);
         int numTiles = groupData.size()/32;
         numGroupTiles.upload(&numTiles);
+        groupListPositions.initialize(cc, cc.getPosq().getSize(), cc.getPosq().getElementSize(), "groupListPositions");
+        rebuildGroupList.initialize<int>(cc, 1, "rebuildGroupList");
+        cc.clearBuffer(groupListPositions);
+        cc.clearBuffer(rebuildGroupList);
     }
 
     // Create the kernel.
@@ -615,6 +621,8 @@ void CommonCalcCustomNonbondedForceKernel::initInteractionGroups(const CustomNon
     defines["CUTOFF_SQUARED"] = cc.doubleToString(cutoff*cutoff);
     double paddedCutoff = cc.getNonbondedUtilities().padCutoff(cutoff);
     defines["PADDED_CUTOFF_SQUARED"] = cc.doubleToString(paddedCutoff*paddedCutoff);
+    defines["PADDING"] = cc.doubleToString(paddedCutoff-cutoff);
+    defines["NUM_ATOMS"] = cc.intToString(cc.getNumAtoms());
     defines["PADDED_NUM_ATOMS"] = cc.intToString(cc.getPaddedNumAtoms());
     defines["TILE_SIZE"] = "32";
     defines["NUM_TILES"] = cc.intToString(numTileSets);
@@ -627,6 +635,7 @@ void CommonCalcCustomNonbondedForceKernel::initInteractionGroups(const CustomNon
         defines["PARAMETER_SIZE_IS_EVEN"] = "1";
     ComputeProgram program = cc.compileProgram(cc.replaceStrings(CommonKernelSources::customNonbondedGroups, replacements), defines);
     interactionGroupKernel = program->createKernel("computeInteractionGroups");
+    checkNeighborListKernel = program->createKernel("checkNeighborList");
     prepareNeighborListKernel = program->createKernel("prepareToBuildNeighborList");
     buildNeighborListKernel = program->createKernel("buildNeighborList");
     numGroupThreadBlocks = cc.getNonbondedUtilities().getNumForceThreadBlocks();
@@ -691,22 +700,41 @@ double CommonCalcCustomNonbondedForceKernel::execute(ContextImpl& context, bool 
             if (useNeighborList) {
                 // Initialize kernels for building the interaction group neighbor list.
 
-                prepareNeighborListKernel->addArg(cc.getNonbondedUtilities().getRebuildNeighborList());
+                checkNeighborListKernel->addArg(cc.getPosq());
+                checkNeighborListKernel->addArg(groupListPositions);
+                checkNeighborListKernel->addArg(rebuildGroupList);
+                checkNeighborListKernel->addArg();
+                checkNeighborListKernel->addArg();
+                prepareNeighborListKernel->addArg(rebuildGroupList);
                 prepareNeighborListKernel->addArg(numGroupTiles);
-                buildNeighborListKernel->addArg(cc.getNonbondedUtilities().getRebuildNeighborList());
+                prepareNeighborListKernel->addArg();
+                buildNeighborListKernel->addArg(rebuildGroupList);
                 buildNeighborListKernel->addArg(numGroupTiles);
                 buildNeighborListKernel->addArg(cc.getPosq());
                 buildNeighborListKernel->addArg(interactionGroupData);
                 buildNeighborListKernel->addArg(filteredGroupData);
                 for (int i = 0; i < 5; i++)
                     buildNeighborListKernel->addArg(); // Periodic box information will be set just before it is executed.
+                buildNeighborListKernel->addArg(groupListPositions);
+                buildNeighborListKernel->addArg();
             }
         }
         int forceThreadBlockSize = max(32, cc.getNonbondedUtilities().getForceThreadBlockSize());
         if (useNeighborList) {
-            // Rebuild the neighbor list, if necessary.
+            // Rebuild the neighbor list, if necessary.  Changing the box changes the distances between atoms even if none of
+            // them moves.
 
+            Vec3 box[3];
+            cc.getPeriodicBoxVectors(box[0], box[1], box[2]);
+            const bool forceRebuild = (groupListCheck == 0 || !equal(box, box+3, groupListBox));
+            copy(box, box+3, groupListBox);
+            groupListCheck = (groupListCheck == numeric_limits<int>::max() ? 1 : groupListCheck+1);
+            checkNeighborListKernel->setArg(3, groupListCheck);
+            checkNeighborListKernel->setArg(4, (int) forceRebuild);
+            prepareNeighborListKernel->setArg(2, groupListCheck);
+            buildNeighborListKernel->setArg(11, groupListCheck);
             setPeriodicBoxArgs(cc, buildNeighborListKernel, 5);
+            checkNeighborListKernel->execute(cc.getNumAtoms());
             prepareNeighborListKernel->execute(1, 1);
             buildNeighborListKernel->execute(numGroupThreadBlocks*forceThreadBlockSize, forceThreadBlockSize);
         }

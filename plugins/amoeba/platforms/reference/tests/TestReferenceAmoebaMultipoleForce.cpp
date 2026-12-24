@@ -32,7 +32,7 @@
 #include "openmm/VerletIntegrator.h"
 
 void runPlatformTests() {
-    // ESPKernel is not implemented on the Reference (and CPU) platform: it must be rejected, never silently
+    // The ESP kernels are not implemented on the Reference (and CPU) platform: they must be rejected, never silently
     // replaced by PME.
     System system;
     AmoebaMultipoleForce* force = new AmoebaMultipoleForce();
@@ -44,16 +44,18 @@ void runPlatformTests() {
     force->setNonbondedMethod(AmoebaMultipoleForce::PME);
     force->setPolarizationType(AmoebaMultipoleForce::Direct);
     force->setCutoffDistance(0.7);
-    force->setReciprocalSpaceKernelType(AmoebaMultipoleForce::ESPKernel);
     system.addForce(force);
-    VerletIntegrator integrator(0.001);
-    bool threw = false;
-    try {
-        Context context(system, integrator, platform);
+    for (AmoebaMultipoleForce::ReciprocalSpaceKernelType kernel : {AmoebaMultipoleForce::ESPKernel, AmoebaMultipoleForce::ESPC5Kernel}) {
+        force->setReciprocalSpaceKernelType(kernel);
+        VerletIntegrator integrator(0.001);
+        bool threw = false;
+        try {
+            Context context(system, integrator, platform);
+        }
+        catch (const OpenMMException& e) {
+            threw = true;
+            ASSERT(string(e.what()).find("not supported on the Reference platform") != string::npos);
+        }
+        ASSERT(threw);
     }
-    catch (const OpenMMException& e) {
-        threw = true;
-        ASSERT(string(e.what()).find("not supported on the Reference platform") != string::npos);
-    }
-    ASSERT(threw);
 }

@@ -1192,6 +1192,55 @@ void testInteractionGroupWithCutoff() {
     }
 }
 
+/**
+ * A force with interaction groups can be computed less often than the other forces.  It has to notice that atoms have moved
+ * since then, also if the main neighbor list was already rebuilt for the other forces.
+ */
+void testInteractionGroupsInOtherForceGroup() {
+    const int gridSize = 15, numParticles = gridSize*gridSize*gridSize;
+    const double spacing = 0.37, boxSize = gridSize*spacing, cutoff = 0.9;
+    System system;
+    system.setDefaultPeriodicBoxVectors(Vec3(boxSize, 0, 0), Vec3(0, boxSize, 0), Vec3(0, 0, boxSize));
+    NonbondedForce* nonbonded = new NonbondedForce();
+    nonbonded->setNonbondedMethod(NonbondedForce::CutoffPeriodic);
+    nonbonded->setCutoffDistance(cutoff);
+    CustomNonbondedForce* custom = new CustomNonbondedForce("(0.9-r)^2");
+    custom->setNonbondedMethod(CustomNonbondedForce::CutoffPeriodic);
+    custom->setCutoffDistance(cutoff);
+    custom->setForceGroup(1);
+    set<int> group1, group2;
+    vector<Vec3> positions;
+    OpenMM_SFMT::SFMT sfmt;
+    init_gen_rand(0, sfmt);
+    for (int i = 0; i < numParticles; i++) {
+        system.addParticle(40.0);
+        nonbonded->addParticle(0.0, 0.34, 1.0);
+        custom->addParticle();
+        (i < numParticles/4 ? group1 : group2).insert(i);
+        positions.push_back(Vec3(i/(gridSize*gridSize), (i/gridSize)%gridSize, i%gridSize)*spacing);
+    }
+    custom->addInteractionGroup(group1, group2);
+    system.addForce(nonbonded);
+    system.addForce(custom);
+    VerletIntegrator integrator(0.001);
+    Context context(system, integrator, platform);
+    for (int i = 0; i < 6; i++) {
+        for (Vec3& pos : positions)
+            pos += Vec3(genrand_real2(sfmt)-0.5, genrand_real2(sfmt)-0.5, genrand_real2(sfmt)-0.5)*0.2;
+        context.setPositions(positions);
+        for (int j = 0; j < i%3; j++)
+            context.getState(State::Forces, false, 1);
+        State state = context.getState(State::Forces | State::Energy, false, 2);
+        VerletIntegrator integrator2(0.001);
+        Context context2(system, integrator2, platform);
+        context2.setPositions(positions);
+        State expected = context2.getState(State::Forces | State::Energy, false, 2);
+        ASSERT_EQUAL_TOL(expected.getPotentialEnergy(), state.getPotentialEnergy(), 1e-5);
+        for (int j = 0; j < numParticles; j++)
+            ASSERT_EQUAL_VEC(expected.getForces()[j], state.getForces()[j], 1e-3);
+    }
+}
+
 void testMultipleCutoffs() {
     System system;
     system.addParticle(1.0);
@@ -1584,6 +1633,7 @@ int main(int argc, char* argv[]) {
         testInteractionGroupLongRangeCorrection();
         testInteractionGroupTabulatedFunction();
         testInteractionGroupWithCutoff();
+        testInteractionGroupsInOtherForceGroup();
         testMultipleCutoffs();
         testMultipleSwitches();
         testIllegalVariable();

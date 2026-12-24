@@ -72,7 +72,7 @@ void HipKernel::addPrimitiveArg(const void* value, int size) {
 }
 
 void HipKernel::addEmptyArg() {
-    primitiveArgs.push_back(make_double4(0, 0, 0, 0));
+    primitiveArgs.emplace_back(0, 0, 0, 0);
     arrayArgs.push_back(NULL);
 }
 
@@ -83,7 +83,7 @@ void HipKernel::setArrayArg(int index, ArrayInterface& value) {
 
 void HipKernel::setPrimitiveArg(int index, const void* value, int size) {
     ASSERT_VALID_INDEX(index, primitiveArgs);
-    if (size > sizeof(double4))
+    if (size > sizeof(primitiveArgs[index]))
         throw OpenMMException("Unsupported value type for kernel argument");
     memcpy(&primitiveArgs[index], value, size);
     arrayArgs[index] = NULL;

@@ -112,7 +112,7 @@ KERNEL void computeExclusionParameters(GLOBAL real4* RESTRICT posq, GLOBAL real*
  * This kernel is executed by a single thread block.
  */
 KERNEL void computePlasmaCorrection(GLOBAL real* RESTRICT chargeBuffer, GLOBAL mixed* RESTRICT energyBuffer,
-        real alpha, real volume) {
+        real plasmaScale, real volume) {
     LOCAL real temp[WORK_GROUP_SIZE];
     real sum = 0;
     for (unsigned int index = LOCAL_ID; index < CHARGE_BUFFER_SIZE; index += LOCAL_SIZE)
@@ -125,6 +125,6 @@ KERNEL void computePlasmaCorrection(GLOBAL real* RESTRICT chargeBuffer, GLOBAL m
     }
     if (LOCAL_ID == 0) {
         real totalCharge = temp[0];
-        energyBuffer[0] -= totalCharge*totalCharge/(8*EPSILON0*volume*alpha*alpha);
+        energyBuffer[0] -= totalCharge*totalCharge*plasmaScale/volume;
     }
 }

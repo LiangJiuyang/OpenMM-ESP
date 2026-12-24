@@ -80,7 +80,8 @@ public:
      * @param forceGroup       the force group in which the interaction should be calculated
      * @param useNeighborList  specifies whether a neighbor list should be used to optimize this interaction.  This should
      *                         be viewed as only a suggestion.  Even when it is false, a neighbor list may be used anyway.
-     * @param supportsPairList specifies whether this interaction can work with a neighbor list that uses a separate pair list
+     * @param supportsPairList specifies whether this interaction can work with a neighbor list that uses a separate pair list.
+     *                         This must be false if the kernel computes anything for excluded pairs.
      */
     void addInteraction(bool usesCutoff, bool usesPeriodic, bool usesExclusions, double cutoffDistance,
                         const std::vector<std::vector<int> >& exclusionList, const std::string& kernel,
@@ -179,37 +180,67 @@ public:
      * Get the array containing the center of each atom block.
      */
     CudaArray& getBlockCenters() {
+        shareNeighborList();
         return blockCenter;
     }
     /**
      * Get the array containing the dimensions of each atom block.
      */
     CudaArray& getBlockBoundingBoxes() {
+        shareNeighborList();
         return blockBoundingBox;
     }
     /**
      * Get the array whose first element contains the number of tiles with interactions.
      */
     CudaArray& getInteractionCount() {
+        shareNeighborList();
         return interactionCount;
     }
     /**
      * Get the array containing tiles with interactions.
      */
     CudaArray& getInteractingTiles() {
+        shareNeighborList();
         return interactingTiles;
     }
     /**
      * Get the array containing the atoms in each tile with interactions.
      */
     CudaArray& getInteractingAtoms() {
+        shareNeighborList();
         return interactingAtoms;
     }
     /**
      * Get the array containing single pairs in the neighbor list.
      */
     CudaArray& getSinglePairs() {
+        shareNeighborList();
         return singlePairs;
+    }
+    /**
+     * Ask the neighbor list to record which atom pairs of each tile are within the padded cutoff.
+     * This must be called before initialize().
+     */
+    bool requestInteractionMasks() {
+        useInteractionMasks = true;
+        return true;
+    }
+    /**
+     * Get the array containing the masks requested by requestInteractionMasks().
+     */
+    CudaArray& getInteractionMasks() {
+        shareNeighborList();
+        return interactionMasks;
+    }
+    /**
+     * Allow the default kernel to round the force of every pair in a force group.  This is required for using the interaction
+     * masks in that kernel.
+     */
+    void allowRoundedForces(int forceGroup, bool hasLargeForces) {
+        roundedForceGroups |= 1<<forceGroup;
+        if (hasLargeForces)
+            largeForceGroups |= 1<<forceGroup;
     }
     /**
      * Get the array containing exclusion flags.
@@ -240,6 +271,7 @@ public:
      * on the most recent call to prepareInteractions().
      */
     CudaArray& getRebuildNeighborList() {
+        shareNeighborList();
         return rebuildNeighborList;
     }
     /**
@@ -292,10 +324,40 @@ public:
      * changed in very unusual circumstances.
      */
     void setKernelSource(const std::string& source);
+    /**
+     * Set the launch size for the current custom interaction kernel before its first use.
+     * Other kernels sharing the nonbonded utilities retain their normal buffer budget.
+     */
+    void setInteractionKernelBlockSize(int blockSize);
+    /** Prefer individual pairs over sparsely populated tiles when computing this group. */
+    void preferSinglePairs(int forceGroup) {
+        singlePairGroups |= (1u << forceGroup);
+    }
 private:
     class KernelSet;
     class BlockSortTrait;
     void initParamArgs();
+    /**
+     * This is called when anything outside this class asks for the arrays that describe the neighbor list.  From then on,
+     * prepareInteractions() always leaves them up to date.
+     */
+    void shareNeighborList() {
+        neighborListIsShared = true;
+        if (checkIsPending) {
+            // The arrays must describe the current positions, even if the list itself could still be used.
+
+            forceRebuildNeighborList = true;
+            finishCheck();
+        }
+    }
+    /**
+     * Rebuild the neighbor list.
+     */
+    void buildNeighborList(KernelSet& kernels);
+    /**
+     * Wait for the result of the check started by prepareInteractions(), and rebuild the neighbor list if it is necessary.
+     */
+    void finishCheck();
     CudaContext& context;
     std::map<int, KernelSet> groupKernels;
     CudaArray exclusionTiles;
@@ -304,6 +366,9 @@ private:
     CudaArray exclusionRowIndices;
     CudaArray interactingTiles;
     CudaArray interactingAtoms;
+    CudaArray interactionMasks;
+    CudaArray exclusionMasks;
+    CudaArray tileCounter;
     CudaArray interactionCount;
     CudaArray singlePairs;
     CudaArray singlePairCount;
@@ -320,7 +385,7 @@ private:
     ComputeSort blockSorter;
     CUevent downloadCountEvent;
     unsigned int* pinnedCountBuffer;
-    std::vector<void*> forceArgs, findBlockBoundsArgs, computeSortKeysArgs, sortBoxDataArgs, findInteractingBlocksArgs;
+    std::vector<void*> forceArgs, checkArgs, findBlockBoundsArgs, computeSortKeysArgs, sortBoxDataArgs, findInteractingBlocksArgs;
     std::vector<std::vector<int> > atomExclusions;
     std::vector<ComputeParameterInfo> parameters;
     std::vector<ComputeParameterInfo> arguments;
@@ -333,6 +398,12 @@ private:
     unsigned int maxTiles, maxSinglePairs, tilesAfterReorder;
     long long numTiles;
     std::string kernelSource;
+    unsigned int singlePairGroups = 0;
+    int interactionKernelBlockSize;
+    bool useInteractionMasks = false, useMaskedLoop = false, useExclusionMasks = false;
+    bool neighborListIsShared = false, checkIsPending = false, neighborListWasRebuilt = false;
+    int checkIndex = 1, checkGroups = 0, interactionMasksArg = 0, roundedForceGroups = 0, largeForceGroups = 0;
+    Vec3 neighborListBox[3];
 };
 
 /**
@@ -344,6 +415,7 @@ public:
     bool hasForces;
     std::string source;
     CUfunction forceKernel, energyKernel, forceEnergyKernel;
+    CUfunction checkNeighborListKernel;
     CUfunction findBlockBoundsKernel;
     CUfunction computeSortKeysKernel;
     CUfunction sortBoxDataKernel;

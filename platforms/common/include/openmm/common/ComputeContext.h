@@ -528,6 +528,18 @@ public:
      */
     virtual int findLegalFFTDimension(int minimum);
     /**
+     * Get the best size for a dimension of a grid that is used by GridConvolution if it can be chosen freely.  It is a legal size,
+     * but not always the smallest one.
+     */
+    virtual int findFastGridDimension(int minimum);
+    /**
+     * Get how much data, in bytes, a sequence of kernels should process at a time so that it stays in the cache of the device from
+     * one kernel to the next.  This returns 0 if dividing the work in this way does not make it faster.
+     */
+    virtual double getCacheBlockSize() const {
+        return 0;
+    }
+    /**
      * This should be called by the Integrator from its own initialize() method.
      * It ensures all contexts are fully initialized.
      */

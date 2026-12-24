@@ -1,7 +1,6 @@
 """Portable HIPPO ESP presets and a scoped CUDA Context factory.
 
-The default selects the P5 configurations measured on the two benchmark water
-systems. See docs/esp/HIPPO_P5_PRESETS.md for the validation scope.
+The integrated factory selects PME-accuracy P5 meshes from the periodic cell. See docs/esp/HIPPO_P5_PRESETS.md for the validation scope.
 """
 
 from collections.abc import Mapping
@@ -61,14 +60,18 @@ def _verify_resources(resources):
             raise ValueError('HIPPO ESP preset coefficient SHA-256 mismatch: '+path.name)
 
 
-def _preset(system, preset):
+def _preset(system, preset, accuracy=None, *, automatic_mesh=False):
     if not isinstance(preset, str):
         raise TypeError('preset must be a string')
     manifest = json.loads((_DATA_DIR/'manifest.json').read_text())
     if manifest.get('schema_version') != 1:
         raise ValueError('unsupported HIPPO ESP preset manifest schema')
     presets = manifest['presets']
-    if preset == 'auto':
+    if automatic_mesh:
+        # Both scalar/window functions are geometry independent. The native kernel
+        # selects and compensates each axis when it initializes the Context.
+        preset = 'H-21k-P5'
+    elif preset == 'auto':
         preset = manifest['default_presets'].get(str(system.getNumParticles()))
         if preset is None:
             raise ValueError('auto HIPPO ESP presets recognize only 21480 or 171840 particles; '
@@ -76,12 +79,24 @@ def _preset(system, preset):
     if preset not in presets:
         raise ValueError('unknown HIPPO ESP preset '+repr(preset)+'; choose from '+', '.join(presets))
     selected = presets[preset]
+    if accuracy is None:
+        accuracy = 'pme' if preset in manifest['pme_accuracy'] else 'high'
+    if accuracy == 'pme':
+        standard = manifest['pme_accuracy'].get(preset)
+        if standard is None:
+            raise ValueError('PME accuracy is characterized for H-21k-P5 and H-171k-P5')
+        selected = standard
+    elif accuracy != 'high':
+        raise ValueError("accuracy must be 'high' or 'pme'")
     if 'geometry' in selected and system.getNumParticles() != selected['particles']:
         raise ValueError('the periodic replica preset requires exactly 1374720 particles')
     resources = []
     root = _DATA_DIR.resolve()
-    for channel in ('coulomb', 'dispersion'):
-        entry = selected[channel]
+    entries = [selected['coulomb'], selected['dispersion']]
+    if automatic_mesh and accuracy == 'pme':
+        tight = presets['H-21k-P5']
+        entries.extend((tight['coulomb'], tight['dispersion']))
+    for entry in entries:
         filename = entry['file']
         if not isinstance(filename, str) or Path(filename).name != filename:
             raise ValueError('HIPPO ESP coefficient paths must be relative resource filenames')
@@ -92,14 +107,17 @@ def _preset(system, preset):
     _verify_resources(resources)
     environment = {
         'OPENMM_HIPPO_C3_COEFFICIENTS':str(resources[0][0]),
-        'OPENMM_HIPPO_C3_GRID':str(selected['coulomb_mesh']),
+        'OPENMM_HIPPO_C3_GRID':'auto' if automatic_mesh else str(selected['coulomb_mesh']),
         'OPENMM_HIPPO_C3_NEAR_MODE':'table',
         'OPENMM_HIPPO_D6_C3_COEFFICIENTS':str(resources[1][0]),
         'OPENMM_HIPPO_D6_C3_EVALUATOR':'hermite',
         'OPENMM_HIPPO_NEAR_CACHE':'equal',
         'OPENMM_HIPPO_NEAR_NARROW':'1',
     }
-    return selected, manifest['shared_settings'], environment, resources
+    if automatic_mesh:
+        environment['OPENMM_HIPPO_C3_TIGHT_COEFFICIENTS'] = str(resources[2][0]) if accuracy == 'pme' else ''
+        environment['OPENMM_HIPPO_D6_C3_TIGHT_COEFFICIENTS'] = str(resources[3][0]) if accuracy == 'pme' else ''
+    return dict(selected, accuracy=accuracy, automatic_mesh=automatic_mesh), manifest['shared_settings'], environment, resources
 
 
 @contextmanager
@@ -140,9 +158,16 @@ def _configure(force, selected, settings):
                 'setEwaldErrorTolerance', 'setExtrapolationCoefficients')
     if not hasattr(force, 'ESPKernel') or any(not callable(getattr(force, name, None)) for name in required):
         raise TypeError('the HIPPO force lacks the ESP API; use the integrated build or openmmesp factory')
+    if selected['automatic_mesh']:
+        order, nx, ny, nz = force.getESPParameters()
+        if order not in (0, 5):
+            raise ValueError('automatic HIPPO C3 uses a width-five window; choose a named preset for another order')
     force.setPMEParameters(0, 0, 0, 0)
     force.setDPMEParameters(0, 0, 0, 0)
     force.setReciprocalSpaceKernelType(force.ESPKernel)
+    if selected['automatic_mesh']:
+        force.setESPParameters(5, nx, ny, nz)
+        return
     g = selected['coulomb_mesh']
     force.setESPParameters(selected['coulomb_order'], g, g, g)
     g = selected['dispersion_mesh']
@@ -154,10 +179,24 @@ def _configure(force, selected, settings):
 
 
 def _create_hippo_esp_context(system, integrator, preset='auto', properties=None,
-                             *, convert_force=None, hippo_force_type=None, cast_force=None):
+                             *, accuracy='high', convert_force=None, hippo_force_type=None, cast_force=None, automatic_mesh=False):
+    # The integrated factory and the plugin pass the requested tier, including None for the preset default.
     properties = _properties(properties)
-    selected, settings, environment, resources = _preset(system, preset)
+    selected, settings, environment, resources = _preset(system, preset, accuracy, automatic_mesh=automatic_mesh)
+    if selected['accuracy'] == 'pme':
+        if properties.setdefault('HippoDamping', 'Standard').lower() != 'standard':
+            raise ValueError("accuracy='pme' requires HippoDamping='Standard'. Use accuracy='high' for Auto or Accurate.")
+    elif properties.get('HippoDamping', '').lower() == 'standard':
+        raise ValueError("select accuracy='pme' to use Standard damping in a preset")
     platform = openmm.Platform.getPlatformByName('CUDA')
+    if selected['accuracy'] == 'high':
+        # The default of the platform is Standard.
+        properties.setdefault('HippoDamping', 'Accurate')
+    if properties['HippoDamping'].lower() not in ('accurate', 'auto', 'standard'):
+        raise ValueError('HippoDamping must be Accurate, Auto or Standard')
+    if 'HippoDamping' not in platform.getPropertyNames():
+        # Official OpenMM does not have this property. The kernels of the plugin read the setting from the environment.
+        environment['OPENMM_HIPPO_DAMPING'] = properties.pop('HippoDamping').capitalize()
     unknown = set(properties).difference(platform.getPropertyNames())
     if unknown:
         raise ValueError('unknown CUDA properties: '+', '.join(sorted(unknown)))
@@ -199,15 +238,24 @@ def _create_hippo_esp_context(system, integrator, preset='auto', properties=None
     return _HippoEspContext(system, integrator, platform, properties, environment, resources)
 
 
-def create_hippo_esp_context(system, integrator, preset='auto', properties=None):
+def create_hippo_esp_context(system, integrator, preset='auto', properties=None, *, accuracy=None):
     """Create a CUDA mixed-precision Context using a periodic HIPPO ESP preset.
 
-    The default selects P5 for 21,480 or 171,840 particles. Explicit names
-    H-21k and H-171k select the earlier P6 configurations. A particle count
-    lookup does not certify accuracy for a new system. The factory uses the
-    caller's integrator and scopes the controls to creation and reinitialization.
+    With preset='auto', the default accuracy='pme' selects width-five C3
+    Coulomb and dispersion meshes from the box, cutoff and Ewald tolerance.
+    The cutoff, switching distance and polarization model are taken from the
+    force. Pass accuracy='high' for the finer C3 profile. Explicitly named
+    presets reproduce their benchmark settings.
+
+    This selects ESP with the preset's window order on the System's HIPPO force.
+    The coefficients of the preset belong only to the returned Context. Another
+    Context of this System, or of a copy loaded from XML, uses the plain window
+    of the same order, which is much less accurate. Call this function again, or
+    select order seven and automatic meshes with force.setESPParameters(7, 0, 0, 0)
+    and force.setDispersionESPParameters(0, 0, 0).
     """
-    return _create_hippo_esp_context(system, integrator, preset, properties)
+    return _create_hippo_esp_context(system, integrator, preset, properties, accuracy=accuracy,
+                                    automatic_mesh=(preset == 'auto'))
 
 
 createHippoEspContext = create_hippo_esp_context

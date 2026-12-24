@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.24)
 project(OpenMMEsp LANGUAGES CXX)
 
 if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64)$")
-    message(FATAL_ERROR "OpenMM ESP 0.1 targets Linux x86-64 with CUDA 12")
+    message(FATAL_ERROR "openmm-esp requires Linux x86-64 and CUDA 12")
 endif()
 
 find_package(Python 3.11 REQUIRED COMPONENTS Interpreter Development.Module NumPy)
@@ -48,6 +48,13 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     "${ESP_C3_COEFFICIENTS}/manifest.json"
     ${ESP_SOURCE_INPUTS}
     "${ESP_SOURCE_ROOT}/platforms/common/src/kernels/pme.cc"
+    "${ESP_SOURCE_ROOT}/platforms/common/include/openmm/common/GridBricks.h"
+    "${ESP_SOURCE_ROOT}/platforms/common/include/openmm/common/GridConvolution.h"
+    "${ESP_SOURCE_ROOT}/platforms/common/src/GridBricks.cpp"
+    "${ESP_SOURCE_ROOT}/platforms/common/src/GridConvolution.cpp"
+    "${ESP_SOURCE_ROOT}/platforms/cuda/src/kernels/gridBricks.cu"
+    "${ESP_SOURCE_ROOT}/platforms/cuda/src/kernels/gridConvolution.cu"
+    "${ESP_SOURCE_ROOT}/platforms/cuda/src/kernels/scalarBricks.cu"
     "${CMAKE_CURRENT_SOURCE_DIR}/prepare_sources.py")
 execute_process(
     COMMAND "${Python_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/prepare_sources.py"
@@ -77,7 +84,6 @@ target_include_directories(_esp_native PRIVATE
     "${OPENMM_SDK}/include"
     "${OPENMM_SDK}/include/openmm/cuda"
     "${OPENMM_SDK}/include/openmm/reference"
-    "${ESP_AMOEBA_SOURCE}/platforms/common/src"
     "${ESP_SOURCE_ROOT}/libraries/jama/include"
     "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_link_libraries(_esp_native PRIVATE

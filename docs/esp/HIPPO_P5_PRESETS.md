@@ -1,73 +1,73 @@
 # HIPPO P5 ESP presets
 
-`openmmesp.create_hippo_esp_context` selects the measured P5 configuration
-for the two characterized periodic HIPPO water systems. It uses the caller's
-integrator. The factory `openmm.app.create_hippo_esp_context` of the integrated
-build needs `accuracy="high"` for these configurations.
+The function `openmmesp.create_hippo_esp_context` creates a CUDA `Context` for periodic HIPPO with C³ ESP. The splitting functions and the spreading windows have three continuous derivatives. Both windows have order five. The function converts the HIPPO force of the `System` and uses the integrator of the caller. The parameters and the coefficient files are the same as in the [integrated build](https://github.com/LiangJiuyang/OpenMM-ESP/blob/main/docs/esp/HIPPO_P5_PRESETS.md).
 
-| Preset | Particles | Coulomb mesh | Dispersion mesh | Selection |
-|---|---:|---:|---:|---|
-| `H-21k-P5` | 21,480 | 90³ | 42³ | Automatic or explicit |
-| `H-171k-P5` | 171,840 | 180³ | 84³ | Automatic or explicit |
-| `H-1375k-periodic-clone-P5` | 1,374,720 | 360³ | 168³ | Explicit for the exact 2×2×2 replica |
+```python
+from openmmesp import create_hippo_esp_context
 
-Both spreading orders are five. Coulomb uses C3 splitting and a piecewise
-quartic C3 window with 256 subcells per grid interval. The Coulomb bandwidths
-are c_s = 14.471 and c_w = 12.432, with reciprocal cutoff q = 18.
-The native near-field lookup is linear on 4,096 intervals and uses the
-compact bn1/bn2 pack. Dispersion uses independent C3 splitting and spreading,
-a degree-10 spreading polynomial with c_w = 8, seventh-degree Hermite scalar
-evaluation, and one thread per z stencil lane. Neither window uses a
-multiplicative taper.
+context = create_hippo_esp_context(system, integrator)
+```
 
-All three presets use single-device CUDA mixed precision, a 0.7 nm cutoff,
-a 0.6 nm switching distance, Ewald tolerance 1e-5, and OPT coefficients
-[0.042, 0.635, 0.414]. The 1e-4 force target describes measured relative RMS
-error against a converged reference. The factory identifies benchmark sizes
-by particle count and does not evaluate a new system's error.
+## Accuracy settings
 
-| System | Largest whole-system force RRMS | Largest induced-dipole RRMS |
+The argument `accuracy` accepts two values:
+
+- `"pme"` is the default. It requires the [damping setting](#damping-functions) `Standard`.
+- `"high"` uses finer meshes and different coefficients of the splitting functions. Its default damping setting is `Accurate`. It also accepts `Auto`, but not `Standard`.
+
+With `preset="auto"`, the function retains the cutoff, the switching distance, the Ewald error tolerance and the extrapolation coefficients of the force. It selects the meshes from the box, the cutoff and the tolerance. At a tolerance of 10⁻⁵, the following numbers of mesh points per cutoff distance are the minimum before the solver selects a suitable FFT size.
+
+| Accuracy | Electrostatic interactions | Dispersion |
 |---|---:|---:|
-| H-21k | 9.636e-5 | 2.770e-5 |
-| H-171k | 9.681e-5 | 2.795e-5 |
-| H-171k×8 | 9.932e-5 | 2.896e-5 |
+| `"pme"` | 5.4 | 3.4 |
+| `"high"` | 10.2 | 4.8 |
 
-Each maximum uses five held-out configurations. The periodic replica uses the
-corresponding tiled reference. The
-worst individual replica block has force RRMS 1.017e-4. Exact resources and
-their hashes ship in `hippo_esp_presets/manifest.json`. The earlier P6
-profiles remain accessible with the explicit names `H-21k` and `H-171k`.
+The meshes do not change after the `Context` has been created. If the box vectors become longer by more than about 10%, call `system.setDefaultPeriodicBoxVectors()` with the current box vectors and create a new `Context`.
 
-## Complete-MD research benchmarks
+## Named presets
 
-Each case used one H100 PCIe, CUDA mixed precision, 1 fs, and one timed
-segment of 5,000 steps after 1,000 warm-up steps. Both PME baselines use
-Ewald tolerance 1e-5. PME 0.7 nm matches the ESP cutoff. At 1.0 nm the
-short-range switch interval also changes.
+A named preset selects fixed meshes. It also sets the cutoff to 0.7 nm, the switching distance to 0.6 nm, the tolerance to 10⁻⁵ and the extrapolation coefficients to [0.042, 0.635, 0.414]. Use the named presets to reproduce the benchmarks of these water boxes. The table lists the electrostatic mesh and the dispersion mesh.
 
-| Particles | ESP (ms/step) | PME 0.7 nm (ms/step) | PME 1.0 nm (ms/step) | 0.7 nm PME / ESP | 1.0 nm PME / ESP |
-|---:|---:|---:|---:|---:|---:|
-| 21,480 | 3.771 | 4.497 | 5.194 | 1.19× | 1.38× |
-| 171,840 | 15.720 | 26.478 | 27.974 | 1.68× | 1.78× |
-| 1,374,720 | 112.881 | 214.325 | 217.471 | 1.90× | 1.93× |
+| Preset | Atoms | `accuracy="pme"` | `accuracy="high"` |
+|---|---:|---:|---:|
+| `H-21k-P5` | 21,480 | 48³ / 30³ | 90³ / 42³ |
+| `H-171k-P5` | 171,840 | 96³ / 60³ | 180³ / 84³ |
+| `H-1375k-periodic-clone-P5` | 1,374,720 | — | 360³ / 168³ |
 
-PME and ESP evaluated the damping functions in double precision here. Official
-OpenMM 8.5.0 uses single precision for them. At 0.7 nm its PME took 3.123 and
-21.180 ms/step for the two smaller boxes, with a force error of 8.7e-4 instead of 5.5e-5.
+The first two presets use `accuracy="pme"` by default. The third preset is defined for the exact 2×2×2 replica of the second box and has only the finer meshes. The earlier [P6 presets](HIPPO_P6_PRESETS.md) are available as `H-21k` and `H-171k`.
 
-## Installed-build validation
+## Errors
 
-Both builds of 18 November 2026 ran on one H100 PCIe. Each row uses
-five held-out configurations for relative RMS error and one 100-step,
-1 fs constrained MD run with state-preserving Context reinitialization
-at step 50.
+The table gives the largest relative RMS error over ten configurations at a cutoff of 0.7 nm and a tolerance of 10⁻⁵. All runs used mixed precision on an H100 PCIe. The ESP runs used the integrated build and the PME runs the official wheels. The reference is converged PME in double precision. The plugin computes the [same forces](../../standalone/README.md#validation) within the rounding error.
 
-| Build | System | Largest whole-system force RRMS | Largest induced-dipole RRMS |
+| Water box | Method | Forces | Induced dipoles |
 |---|---|---:|---:|
-| Integrated | H-21k | 9.6357e-05 | 2.7703e-05 |
-| Integrated | H-171k | 9.6813e-05 | 2.7947e-05 |
-| Standalone | H-21k | 9.6358e-05 | 2.7703e-05 |
-| Standalone | H-171k | 9.6813e-05 | 2.7947e-05 |
+| 21,480 atoms | `accuracy="pme"` | 3.66e-4 | 1.38e-4 |
+| 21,480 atoms | `accuracy="high"` | 9.64e-5 | 2.77e-5 |
+| 21,480 atoms | PME, OpenMM 8.5.0 | 8.67e-4 | 2.42e-4 |
+| 171,840 atoms | `accuracy="pme"` | 3.66e-4 | 1.37e-4 |
+| 171,840 atoms | `accuracy="high"` | 9.68e-5 | 2.79e-5 |
+| 171,840 atoms | PME, OpenMM 8.5.0 | 8.59e-4 | 2.50e-4 |
 
-The largest relative constraint residual was 3.45e-9.
-The measurements of the periodic replica above use the research executable.
+Verify the forces of other systems against converged PME. The guide of the integrated build reports [further systems and trajectories](https://github.com/LiangJiuyang/OpenMM-ESP/blob/main/docs/esp/HIPPO_P5_PRESETS.md#c3-at-official-pme-accuracy).
+
+## Damping functions
+
+HIPPO modifies the interactions at short distances with damping functions. In mixed precision, one of three settings selects how they are evaluated.
+
+- `Standard` is the default of the plugin. It uses single-precision expansions for pairs of water atoms at distances from 0.078 to 1.5 nm. It uses double precision for all other pairs.
+- `Accurate` uses double precision for all pairs. Its force errors are nearly the same as those of `Standard`. It is considerably slower on GPUs with low double-precision throughput such as the L40S and the RTX PRO 6000 Blackwell.
+- `Auto` uses compensated single-precision polynomials for pairs of water atoms at distances from 0.078 to 0.72 nm. This requires a GPU that reports a ratio of single-precision to double-precision throughput of at least 16. It uses double precision in all other cases.
+
+The official CUDA platform does not have a property for this setting. `create_hippo_esp_context` therefore accepts it in the argument `properties` and passes it to the kernels of the plugin:
+
+```python
+context = create_hippo_esp_context(
+    system, integrator, accuracy="high", properties={"HippoDamping": "Auto"})
+```
+
+For a `Context` that is created directly, set the environment variable `OPENMM_HIPPO_DAMPING` to one of the three names before you create it.
+
+## Reuse of a System
+
+The coefficients of a preset belong only to the `Context` that the function returns. They are not part of the `System` or its XML file. Call the function again after you load a `System`. Any other `Context` of the same `System` uses a plain window of order five, which is less accurate. To use such a `System` with `ESPC5Kernel`, restore the automatic meshes with `force.setESPParameters(0, 0, 0, 0)` and `force.setDispersionESPParameters(0, 0, 0)`.

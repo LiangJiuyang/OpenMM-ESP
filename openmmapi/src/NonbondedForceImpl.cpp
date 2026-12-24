@@ -32,6 +32,7 @@
 #endif
 #include "openmm/OpenMMException.h"
 #include "openmm/internal/ContextImpl.h"
+#include "openmm/internal/EspFallback.h"
 #include "openmm/internal/Messages.h"
 #include "openmm/internal/NonbondedForceImpl.h"
 #include "openmm/kernels.h"
@@ -55,6 +56,23 @@ NonbondedForceImpl::~NonbondedForceImpl() {
 }
 
 void NonbondedForceImpl::initialize(ContextImpl& context) {
+    const bool supportsEsp = (context.getPlatform().getName() == "CUDA");
+    if (owner.getReciprocalSpaceKernelType() != NonbondedForce::PMEKernel && (supportsEsp || !EspFallback::isActive())) {
+        if (!supportsEsp)
+            throw OpenMMException("NonbondedForce: ESP requires the CUDA platform");
+        if (owner.getNonbondedMethod() != NonbondedForce::PME && owner.getNonbondedMethod() != NonbondedForce::LJPME)
+            throw OpenMMException("NonbondedForce: ESP requires PME or LJPME");
+        if (!(owner.getEwaldErrorTolerance() >= 1e-5) || !std::isfinite(owner.getEwaldErrorTolerance()))
+            throw OpenMMException("NonbondedForce: this ESP profile requires an Ewald tolerance of 1e-5 or looser");
+        if (!(owner.getCutoffDistance() > 0) || !std::isfinite(owner.getCutoffDistance()))
+            throw OpenMMException("NonbondedForce: ESP requires a finite positive cutoff");
+        double alpha, dalpha;
+        int nx, ny, nz, dx, dy, dz;
+        owner.getPMEParameters(alpha, nx, ny, nz);
+        owner.getLJPMEParameters(dalpha, dx, dy, dz);
+        if (alpha != 0 || dalpha != 0 || nx || ny || nz || dx || dy || dz)
+            throw OpenMMException("NonbondedForce: ESP requires automatic PME and LJPME parameters");
+    }
     kernel = context.getPlatform().createKernel(CalcNonbondedForceKernel::Name(), context);
 
     // Check for errors in the specification of exceptions.

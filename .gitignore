@@ -8,3 +8,6 @@ build?
 # Local installation and Python environment
 /install/
 /.venv/
+
+# Local Doxygen output
+/wrappers/python/src/swig_doxygen/doxygen/doxygen.out

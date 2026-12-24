@@ -30,7 +30,7 @@ int main(int argc, char** argv) {
         auto dispersion = hippoD6C3::configure(&owner, electrostatics);
         std::vector<float> direct[6], correction[6];
         hippoC3::buildNativeTables(*electrostatics, 4096, direct, correction);
-        std::cout << hippoD6C3::coulombEvidence(hippoC3::evidence(*electrostatics,true), dispersion);
+        std::cout << hippoD6C3::coulombEvidence(hippoC3::evidence(*electrostatics,"mixed"), dispersion);
         return 0;
     } catch (const std::exception& error) {
         std::cerr << error.what();
@@ -41,7 +41,8 @@ int main(int argc, char** argv) {
 
 
 def main():
-    manifest = json.loads((DATA/"manifest.json").read_text())["presets"]
+    settings = json.loads((DATA/"manifest.json").read_text())
+    manifest = settings["presets"]
     with tempfile.TemporaryDirectory(prefix="hippo-p5-coefficients-") as tmp:
         helper = Path(tmp)/"load_profile.cpp"
         exe = Path(tmp)/"load_profile"
@@ -69,10 +70,21 @@ def main():
             assert record["spread_order"]==5 and record["subcells_per_unit"]==256
             assert record["reciprocal_q_cut"]==18 and record["c_s"]==14.471
             assert record["fourier_policy"]=="bandlimited_at_independent_reciprocal_q_cut_over_rc"
+        for name, row in settings["pme_accuracy"].items():
+            charge, disp = (DATA/row[channel]["file"] for channel in ("coulomb","dispersion"))
+            for path, channel in ((charge, "coulomb"), (disp, "dispersion")):
+                assert sha256(path.read_bytes()).hexdigest() == row[channel]["sha256"]
+            g = row["coulomb_mesh"]
+            result = subprocess.run([str(exe),str(charge),str(g),str(disp)], check=True, capture_output=True, text=True, timeout=12)
+            record = json.loads(result.stdout)
+            assert record["electrostatic_grid"] == [g]*3 and record["dispersion_grid"] == [row["dispersion_mesh"]]*3
+            assert record["reciprocal_q_cut"] == row["reciprocal_q_cut"] and record["c_s"] == row["coulomb_c_s"]
+            crossed = subprocess.run([str(exe),str(charge),str(g),paths[name][1]], capture_output=True, text=True, timeout=12)
+            assert crossed.returncode != 0 and "unsupported paired C3" in crossed.stderr
         invalid = subprocess.run([str(exe),paths["H-171k-P5"][0],"180",paths["H-21k-P5"][1]],
                                  capture_output=True,text=True,timeout=12)
         assert invalid.returncode!=0 and "unsupported paired C3" in invalid.stderr
-    print("Three P5 coefficient pairs and an incompatible pairing checked without a Context")
+    print("High and PME accuracy mesh pairs, resource hashes and incompatible pairings checked")
 
 
 if __name__=="__main__":

@@ -66,7 +66,7 @@ HippoNonbondedForce::ReciprocalSpaceKernelType HippoNonbondedForce::getReciproca
 }
 
 void HippoNonbondedForce::setReciprocalSpaceKernelType(HippoNonbondedForce::ReciprocalSpaceKernelType type) {
-    if (type < PMEKernel || type > ESPKernel)
+    if (type < PMEKernel || type > ESPC5Kernel)
         throw OpenMMException("HippoNonbondedForce: Illegal value for reciprocal-space kernel type");
     reciprocalSpaceKernelType = type;
 }

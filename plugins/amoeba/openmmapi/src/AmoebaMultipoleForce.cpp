@@ -65,7 +65,7 @@ AmoebaMultipoleForce::ReciprocalSpaceKernelType AmoebaMultipoleForce::getRecipro
 }
 
 void AmoebaMultipoleForce::setReciprocalSpaceKernelType(AmoebaMultipoleForce::ReciprocalSpaceKernelType type) {
-    if (type < 0 || type > 1)
+    if (type != PMEKernel && type != ESPKernel && type != ESPC5Kernel)
         throw OpenMMException("AmoebaMultipoleForce: Illegal value for reciprocal space kernel type");
     reciprocalSpaceKernelType = type;
 }

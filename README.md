@@ -1,8 +1,10 @@
 # Standalone AMOEBA and HIPPO ESP for OpenMM
 
-This branch builds the `openmm-esp` plugin. It adds fast Ewald summation with prolates (ESP) for periodic AMOEBA and HIPPO systems to the official OpenMM 8.5.0 CUDA 12 wheels on Linux x86-64. The [integrated build](https://github.com/LiangJiuyang/OpenMM-ESP/tree/main) is faster. It also has the C⁵ kernel for AMOEBA and ESP for fixed charges.
+This branch builds the plugin `openmm-esp`. It adds Ewald summation with prolates (ESP) for periodic AMOEBA and HIPPO systems to the official OpenMM 8.5.0 CUDA 12 wheels on Linux x86-64. The plugin uses the ESP solvers of the [integrated build](https://github.com/LiangJiuyang/OpenMM-ESP/tree/main), including C⁵ ESP. The integrated build also contains ESP for fixed charges and faster PME kernels for AMOEBA and HIPPO.
 
-Building needs a C++17 compiler and a CUDA 12 toolkit:
+With the plugin, a full MD step is 3.3–8.2× faster for AMOEBA and 1.9–2.7× faster for HIPPO than with the PME of OpenMM 8.5.0. ESP matches the force accuracy of this PME for AMOEBA and exceeds it for HIPPO. The [guide](standalone/README.md#performance) gives the systems and the timings.
+
+The build requires a C++17 compiler and a CUDA 12 toolkit:
 
 ```sh
 git clone --branch standalone-esp-plugin https://github.com/LiangJiuyang/OpenMM-ESP.git
@@ -11,21 +13,22 @@ python -m pip install "openmm[cuda12]==8.5.0"
 python -m pip install .
 ```
 
-Replace the PME force of the `System` before you create the context:
+Replace the PME force of the `System` before you create the `Context`:
 
 ```python
 import openmm
 from openmmesp import replace_forces
 
-replace_forces(system)
+for force in replace_forces(system, tolerance=1e-5):
+    force.setReciprocalSpaceKernelType(force.ESPC5Kernel)
 context = openmm.Context(
     system, integrator, openmm.Platform.getPlatformByName("CUDA"),
     {"Precision": "mixed"},
 )
 ```
 
-- [Installation and API guide](standalone/README.md): settings, validation, timings and citation
-- [HIPPO P5 presets](docs/esp/HIPPO_P5_PRESETS.md): settings and measured errors for water boxes of 21,480 and 171,840 atoms
+- [Installation and API guide](standalone/README.md): kernels, settings, timings, validation and citation
+- [HIPPO presets](docs/esp/HIPPO_P5_PRESETS.md): meshes, damping settings and errors of the presets with C³ ESP
 
 ## OpenMM
 

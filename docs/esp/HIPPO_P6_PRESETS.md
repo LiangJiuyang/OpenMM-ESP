@@ -1,9 +1,9 @@
 # HIPPO P6 ESP presets
 
 The names `H-21k` and `H-171k` select earlier P6 configurations for two water
-boxes. The [P5 presets](HIPPO_P5_PRESETS.md) are faster and more accurate. Use
-the P6 presets to repeat earlier calculations. The installed package contains
-their coefficients and settings.
+boxes. The [P5 presets](HIPPO_P5_PRESETS.md) are faster. With `accuracy="high"`
+they are also more accurate. Use the P6 presets to repeat earlier calculations.
+The installed package contains their coefficients and settings.
 
 ```python
 # Integrated OpenMM build
@@ -40,8 +40,8 @@ Hermite evaluator is selected explicitly. The equal L1/shared-memory cache hint
 and narrow packed near path are enabled together. Explicit PME/DPME parameters
 are reset to zero before the public ESP order/grid setters are applied.
 
-`properties` defaults to `Precision="mixed"`, `UseCpuPme="false"` and
-`DeviceIndex="0"`. A caller's single device index, such as `"2"`, and unrelated
+`properties` defaults to `Precision="mixed"`, `UseCpuPme="false"`,
+`DeviceIndex="0"` and `HippoDamping="Accurate"`. A caller's single device index, such as `"2"`, and unrelated
 CUDA properties are retained. Double/single precision, CPU PME, multiple-device
 or empty device selections are rejected before changing the force. A missing,
 corrupt or path-escaping coefficient resource is also rejected before mutation.
@@ -58,6 +58,7 @@ The factory temporarily sets these controls while the C++ kernels initialize:
 | OPENMM_HIPPO_D6_C3_EVALUATOR | hermite |
 | OPENMM_HIPPO_NEAR_CACHE | equal |
 | OPENMM_HIPPO_NEAR_NARROW | 1 |
+| OPENMM_HIPPO_DAMPING (plugin only) | Value of `HippoDamping` |
 
 One reentrant lock is shared by the integrated and standalone module imports and
 scopes their environment changes. Every previous value, including
@@ -88,9 +89,8 @@ research build to 9e-8 (relative RMS).
 
 The packaged `hippo_esp_presets/manifest.json` lists the resource names, SHA-256
 hashes, settings and measured errors. The integrated package installs the module
-and resources under `openmm.app`. The standalone wheel installs its own version
-as `openmmesp.presets` with its files under `openmmesp/hippo_esp_presets`. It has no
-`accuracy` option and no files for the PME-accuracy meshes.
+and resources under `openmm.app`. The standalone wheel installs the same module
+as `openmmesp.presets` with its files under `openmmesp/hippo_esp_presets`.
 
 This test needs no GPU:
 

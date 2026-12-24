@@ -172,6 +172,15 @@ void mismatchingReadbackIsRejected() {
     require(driver.gets == 2 && driver.sets == 1, "readback mismatch sequence mismatch");
 }
 
+void fixedCacheIgnoresThePreference() {
+    FakeDriver driver;
+    driver.current = 0;
+    driver.ignoreSet = true;
+    const auto result = hippoNearCache::applyPolicy("equal", driver);
+    require(result.before == 0 && result.after == 0 && !result.changed, "a fixed cache must keep its configuration");
+    require(driver.gets == 2 && driver.sets == 1, "fixed cache call sequence mismatch");
+}
+
 void encodingProducesStructuredJsonWithBoolean() {
     const hippoNearCache::PolicyResult result = {"l1", 1, 2, true};
     require(hippoNearCache::encode(result) ==
@@ -205,6 +214,7 @@ int main() {
         {"setter failure", setterFailurePreventsReadbackAndReportsCode},
         {"readback failure", readbackFailureIsRejected},
         {"readback mismatch", mismatchingReadbackIsRejected},
+        {"fixed cache", fixedCacheIgnoresThePreference},
         {"JSON encoding", encodingProducesStructuredJsonWithBoolean},
         {"JSON string escaping", encodingEscapesJsonStringCharacters}
     };

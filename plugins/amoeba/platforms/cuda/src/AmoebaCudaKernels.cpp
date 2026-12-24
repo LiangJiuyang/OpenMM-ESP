@@ -106,12 +106,90 @@ void CudaCalcHippoNonbondedForceKernel::initialize(const System& system, const H
         if (hippoNearCache::reportSettings())
             std::cerr << "HIPPO_NEAR_OPT_CACHE " << hippoNearCache::encode(result) << std::endl;
     }
+#ifdef OPENMM_ESP_STANDALONE
+    // The official CUDA platform does not have this property.  create_hippo_esp_context() sets the variable.
+    const char* dampingSetting = std::getenv("OPENMM_HIPPO_DAMPING");
+    const string damping = (dampingSetting == nullptr ? "Standard" : dampingSetting);
+    if (damping != "Accurate" && damping != "Auto" && damping != "Standard")
+        throw OpenMMException("Illegal HippoDamping value: "+damping+" (expected Accurate, Auto or Standard)");
+#else
+    const auto& properties = cu.getPlatformData().propertyValues;
+    auto dampingProperty = properties.find(CudaPlatform::CudaHippoDamping());
+    const string damping = (dampingProperty == properties.end() ? "" : dampingProperty->second);
+#endif
+    const bool splitMixed = cu.getUseMixedPrecision() && force.getNonbondedMethod() == HippoNonbondedForce::PME;
+    useStandardDamping = (splitMixed && damping == "Standard");
+    if (splitMixed && damping == "Auto") {
+        int floatToDoubleRatio;
+        CHECK_RESULT(cuDeviceGetAttribute(&floatToDoubleRatio, CU_DEVICE_ATTRIBUTE_SINGLE_TO_DOUBLE_PRECISION_PERF_RATIO,
+                                          cu.getDevice()), "Error querying device FP64 throughput");
+        useWaterDamping = (floatToDoubleRatio >= 16);
+    }
+    // SM 12.0 has low FP64 throughput. Use the mixed Hermite evaluator for the
+    // standard ESP tier and schedule its pair and field kernels independently.
+    bool tuneEsp = useStandardDamping && cu.getComputeCapability() == 12.0 &&
+            force.getReciprocalSpaceKernelType() != HippoNonbondedForce::PMEKernel;
+    useBlackwellStandardEsp = tuneEsp;
     CommonCalcHippoNonbondedForceKernel::initialize(system, force);
+    if (tuneEsp) {
+#ifndef OPENMM_ESP_STANDALONE
+        cu.getNonbondedUtilities().setInteractionKernelBlockSize(64);
+#endif
+        fieldThreadBlockSize = 128;
+    }
     if (usePeriodic) {
         ContextSelector selector(cc);
         CudaContext& cu = dynamic_cast<CudaContext&>(cc);
         sort = cu.createSort(new SortTrait(), cc.getNumAtoms());
     }
+}
+
+bool CudaCalcAmoebaMultipoleForceKernel::getCompactKernelSource(string& source) const {
+    // These kernels are written for single precision interactions.
+
+    CudaContext& cu = dynamic_cast<CudaContext&>(cc);
+    if (cu.getUseDoublePrecision() || cu.getPlatformData().deterministicForces)
+        return false;
+    source = CudaAmoebaKernelSources::compactTiles+CudaAmoebaKernelSources::amoebaPairInteraction+CudaAmoebaKernelSources::amoebaCompact;
+    return true;
+}
+
+bool CudaCalcAmoebaMultipoleForceKernel::getGridBrickKernelSource(string& source, string& convolution) const {
+    CudaContext& cu = dynamic_cast<CudaContext&>(cc);
+    if (cu.getUseDoublePrecision() || cu.getPlatformData().deterministicForces)
+        return false;
+    source = CudaKernelSources::gridBricks+CudaAmoebaKernelSources::multipoleBricks;
+    convolution = CudaKernelSources::gridBricks+CudaKernelSources::gridConvolution;
+    return true;
+}
+
+bool CudaCalcAmoebaMultipoleForceKernel::getMutualSolverKernelSource(string& source) const {
+    CudaContext& cu = dynamic_cast<CudaContext&>(cc);
+    if (cu.getUseDoublePrecision() || cu.getPlatformData().deterministicForces)
+        return false;
+    source = CudaAmoebaKernelSources::amoebaMutualSolver;
+    return true;
+}
+
+bool CudaCalcHippoNonbondedForceKernel::getCompactKernelSource(string& infrastructure, string& field, string& nonbonded, string& pairInteraction) const {
+    // These kernels are written for single precision interactions.
+
+    if (cu.getUseDoublePrecision() || cu.getPlatformData().deterministicForces)
+        return false;
+    infrastructure = CudaAmoebaKernelSources::compactTiles;
+    field = CudaAmoebaKernelSources::hippoCompactField;
+    nonbonded = CudaAmoebaKernelSources::hippoCompactNonbonded;
+    pairInteraction = CudaAmoebaKernelSources::hippoPairInteraction;
+    return true;
+}
+
+bool CudaCalcHippoNonbondedForceKernel::getGridBrickKernelSource(string& multipole, string& dispersion, string& convolution) const {
+    if (cu.getUseDoublePrecision() || cu.getPlatformData().deterministicForces)
+        return false;
+    multipole = CudaKernelSources::gridBricks+CudaAmoebaKernelSources::multipoleBricks;
+    dispersion = CudaKernelSources::gridBricks+CudaKernelSources::scalarBricks;
+    convolution = CudaKernelSources::gridBricks+CudaKernelSources::gridConvolution;
+    return true;
 }
 
 void CudaCalcHippoNonbondedForceKernel::sortGridIndex() {

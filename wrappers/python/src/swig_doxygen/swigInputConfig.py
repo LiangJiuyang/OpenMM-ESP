@@ -460,6 +460,8 @@ UNITS = {
 ("LCPOForce", "setParticleParameters") : (None, (None, "unit.nanometer", None, None, None, "unit.nanometer**-2")),
 ("MonteCarloBarostat", "getFrequency") : (None, ()),
 ("MonteCarloAnisotropicBarostat", "getFrequency") : (None, ()),
+("NonbondedForce", "getReciprocalSpaceKernelType") : (None, ()),
+("NonbondedForce", "getESPParameters") : (None, (None, None, None, None)),
 ("NonbondedForce", "getPMEParameters") : (None, ("unit.nanometer**-1", None, None, None)),
 ("NonbondedForce", "setPMEParameters") : (None, ("unit.nanometer**-1", None, None, None)),
 ("NonbondedForce", "addException") : (None, (None, None, "unit.elementary_charge*unit.elementary_charge", "unit.nanometer", "unit.kilojoule_per_mole")),

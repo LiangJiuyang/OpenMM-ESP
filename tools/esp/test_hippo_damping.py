@@ -184,6 +184,22 @@ def reference(case):
 
 def extract(source_dir, filename, function):
     source = (source_dir/KERNELS/filename).read_text()
+    source = source.replace("HIPPO_DAMPING_FUNCTION("+function+")", "DEVICE void "+function)
+    return function_body(source, function)
+
+
+def threshold_definition(source_dir):
+    """The preprocessor block with the limit for nearly equal exponents.  Both files must contain the same one."""
+    blocks = set()
+    for filename in {name for name, unused in FUNCTIONS}:
+        source = (source_dir/KERNELS/filename).read_text()
+        blocks.update(re.findall(r"#if [^\n]*\n#define HIPPO_EQUAL_EXPONENTS .*?#endif\n", source, re.S))
+    if len(blocks) > 1:
+        raise ValueError("The kernels define different limits for nearly equal exponents")
+    return "".join(blocks)
+
+
+def function_body(source, function):
     match = re.search(r"DEVICE\s+void\s+"+function+r"\s*\(", source)
     if match is None:
         raise ValueError("Missing scalar damping helper: "+function)
@@ -197,19 +213,30 @@ def extract(source_dir, filename, function):
     return source[match.start():end]
 
 
-def measure(source_dir, cases):
-    helpers = "\n".join(extract(source_dir, *item) for item in FUNCTIONS)
+def standard_helpers(source_dir):
+    directory = source_dir/KERNELS
+    # Emulate CUDA storage qualifiers and retain the actual shader fallback and dispatch.
+    helpers = ["#define __device__\n#define __constant__\n#define __noinline__",
+               (directory/"hippoPmeDamping.cc").read_text()]
+    for filename, name in FUNCTIONS:
+        analytic = extract(source_dir, filename, name)
+        helpers.append(analytic.replace("DEVICE void "+name+"(", "HIPPO_DAMPING_FUNCTION("+name+")(", 1))
+        helpers.append(function_body((directory/filename).read_text(), name))
+    return "\n".join(helpers)
+
+
+def measure(source_dir, cases, standard=False, single=False):
+    helpers = standard_helpers(source_dir) if standard else "\n".join(extract(source_dir, *item) for item in FUNCTIONS)
+    helpers = threshold_definition(source_dir)+helpers
     program = r"""
 #include <cmath>
 #include <iomanip>
 #include <iostream>
 #define DEVICE
-#define USE_MIXED_PRECISION 1
 #define EXP(x) ::expf(static_cast<float>(x))
 using real = float;
-using mixed = double;
 using std::exp;
-"""+helpers+r"""
+"""+("using mixed = float;\n" if single else "#define USE_MIXED_PRECISION 1\nusing mixed = double;\n")+helpers+r"""
 int main() {
     std::cout << std::setprecision(17);
     char kind;
@@ -259,6 +286,32 @@ int main() {
     return rows
 
 
+class HippoStandardDampingTest(unittest.TestCase):
+    def test_water_and_analytic_fallback(self):
+        cases = []
+        for kind, pair in (("E", (47.075, 47.909)), ("R", (43.097, 46.450))):
+            for ai, aj in (pair, pair[::-1], (pair[0], pair[0]), (pair[1], pair[1]), (pair[0], pair[1]+.001)):
+                for radius in (.07, 5/64, .09, .096, .13, .18, .25, .3, .4, .55, .7, .72, .8, .9, 1.05, 1.2, 1.35, 1.5-1e-6, 1.5, 1.6):
+                    cases.append(Case(kind, "water", float32(ai), float32(aj), float32(radius)))
+        standard = measure(SOURCE_DIR, cases, standard=True)
+        accurate = measure(SOURCE_DIR, cases)
+        for case, row, fallback in zip(cases, standard, accurate):
+            tags = (47.075, 47.909) if case.kind == "E" else (43.097, 46.45)
+            types = tuple(map(float32, tags))
+            if not (5/64 <= case.radius < 1.5 and case.alpha_i in types and case.alpha_j in types):
+                self.assertEqual(row, fallback, case)
+                continue
+            if case.kind == "R" and case.radius > .71:
+                # Long cutoffs must not fall back to double precision.
+                self.assertNotEqual(row, fallback, case)
+            for group, target in reference(case).items():
+                offset = {"mutual": 0, "overlap": 2, "dispersion": 18, "repulsion": 0}[group]
+                for value, expected in zip(row[offset:offset+len(target)], target):
+                    # At 0.9 nm the repulsion energy is less than 1e-11 of its value at 0.2 nm.
+                    tolerance = (7e-6 if case.radius <= .9 else 2e-4)*abs(expected) if group == "repulsion" else 3e-6
+                    self.assertLessEqual(abs(value-expected), tolerance, (group, case, value, expected))
+
+
 class HippoMixedDampingTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -294,6 +347,41 @@ class HippoMixedDampingTest(unittest.TestCase):
 
     def test_repulsion(self):
         self.check_helper("repulsion")
+
+
+class HippoNearlyEqualExponentsTest(unittest.TestCase):
+    """The formulas for different exponents lose all digits if the exponents differ only by rounding."""
+
+    def check(self, differences, limits, single):
+        cases = []
+        for kind, alpha in (("E", 47.075), ("R", 43.097)):
+            for difference in differences:
+                for pair in ((alpha, alpha*(1+difference)), (alpha*(1+difference), alpha)):
+                    for radius in (.096, .15, .2, .3, .5, .7):
+                        cases.append(Case(kind, "%g" % difference, *map(float32, pair), float32(radius)))
+        worst = {}
+        for case, row in zip(cases, measure(SOURCE_DIR, cases, single=single)):
+            for group, target in reference(case).items():
+                offset = {"mutual": 0, "overlap": 2, "dispersion": 18, "repulsion": 0}[group]
+                for value, expected in zip(row[offset:offset+len(target)], target):
+                    self.assertTrue(math.isfinite(value), (group, case, value))
+                    # The damping functions are of order one.  Repulsion decays with the distance.
+                    error = abs(value-expected)/(abs(expected) if group == "repulsion" else 1)
+                    worst[group] = max(worst.get(group, (0,)), (error, case, value, expected))
+        for group, limit in limits.items():
+            self.assertLessEqual(worst[group][0], limit, (group, worst[group]))
+
+    def test_mixed_precision(self):
+        self.check((1e-7, 1e-6, 1e-5, 1e-4, 4.9e-4, 5.1e-4, 1e-3, 5e-3),
+                   {"mutual": 1e-6, "overlap": 1e-6, "dispersion": 1e-5, "repulsion": 2e-5}, False)
+
+    def test_single_precision(self):
+        self.check((1e-7, 1e-5, 1e-3, 5e-3, 9e-3),
+                   {"mutual": 1e-4, "overlap": 1e-4, "dispersion": 1e-3, "repulsion": 2e-3}, True)
+
+    def test_undamped(self):
+        for row in measure(SOURCE_DIR, [Case("E", "zero", 0.0, 0.0, float32(.3))]):
+            self.assertTrue(all(math.isfinite(value) for value in row), row)
 
 
 if __name__ == "__main__":

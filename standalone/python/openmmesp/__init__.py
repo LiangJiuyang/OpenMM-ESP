@@ -6,7 +6,7 @@ import math
 import openmm
 
 if version("openmm") != "8.5.0" or version("openmm-cuda-12") != "8.5.0":
-    raise ImportError("openmm-esp 0.1 requires the OpenMM 8.5.0 CUDA 12 wheels")
+    raise ImportError("openmm-esp requires the OpenMM 8.5.0 CUDA 12 wheels")
 
 from . import esp_native as _native
 
@@ -72,17 +72,21 @@ def _cast_hippo_esp_force(force):
     return HippoEspForce.cast(force) if HippoEspForce.isinstance(force) else None
 
 
-def create_hippo_esp_context(system, integrator, preset="auto", properties=None):
-    """Create a CUDA Context with a periodic HIPPO ESP preset.
+def create_hippo_esp_context(system, integrator, preset="auto", properties=None, *, accuracy=None):
+    """Create a mixed-precision CUDA Context with a periodic HIPPO ESP preset.
 
     Only the System's HIPPO force is converted. AMOEBA and all other forces are
-    preserved. Auto recognizes 21480/171840 particles; other systems require an
-    explicit preset and independent qualification. See the packaged manifest and
-    docs/esp/HIPPO_P5_PRESETS.md for accuracy and validation scope.
+    preserved. With preset="auto", the meshes are selected from the box, the
+    cutoff and the Ewald tolerance of the force. The default accuracy="pme" is
+    close to the accuracy of PME. Use accuracy="high" for finer meshes. Explicitly
+    named presets reproduce their benchmark settings. The properties can contain
+    HippoDamping. It is Standard for accuracy="pme" and Accurate (default) or Auto
+    for all other presets. See docs/esp/HIPPO_P5_PRESETS.md for the accuracy and
+    the validation scope.
     """
     from .presets import _create_hippo_esp_context
-    return _create_hippo_esp_context(system, integrator, preset, properties,
-                                    convert_force=convert_force, hippo_force_type=HippoEspForce,
+    return _create_hippo_esp_context(system, integrator, preset, properties, accuracy=accuracy,
+                                    automatic_mesh=(preset == "auto"), convert_force=convert_force, hippo_force_type=HippoEspForce,
                                     cast_force=_cast_hippo_esp_force)
 
 

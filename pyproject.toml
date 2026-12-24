@@ -4,7 +4,7 @@ build-backend = "scikit_build_core.build"
 
 [project]
 name = "openmm-esp"
-version = "0.1.0"
+version = "0.2.0"
 description = "AMOEBA and HIPPO ESP forces for stock OpenMM"
 requires-python = ">=3.11"
 dependencies = ["openmm[cuda12]==8.5.0"]

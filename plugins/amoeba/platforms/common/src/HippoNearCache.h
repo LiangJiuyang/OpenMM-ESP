@@ -57,7 +57,9 @@ PolicyResult applyPolicy(const std::string& policy, Driver& driver) {
         throw std::runtime_error(
             "cuCtxGetCacheConfig readback failed for policy " + policy +
             " with CUDA error code " + std::to_string(readbackStatus));
-    if (after != target)
+    // A device whose L1 cache and shared memory have fixed sizes ignores the preference and always reports
+    // CU_FUNC_CACHE_PREFER_NONE (0).  The preference affects only the speed, so this is not an error.
+    if (after != target && after != 0)
         throw std::runtime_error(
             "cuCtxGetCacheConfig readback mismatch for policy " + policy +
             ": expected " + std::to_string(target) +

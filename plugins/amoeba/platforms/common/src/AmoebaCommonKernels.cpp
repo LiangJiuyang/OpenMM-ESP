@@ -40,6 +40,7 @@
 #include "jama_lu.h"
 #include <cctype>
 #include "AmoebaEspPswf.h"
+#include "AmoebaC5Coefficients.h"
 
 #include <algorithm>
 #include <chrono>
@@ -2020,11 +2021,16 @@ static vector<float> computeEspInverseModuli(int n, int order, const pswf::Prola
     return moduli;
 }
 
-void buildEspAmoebaDirectTables(const pswf::EspCoefficients& espCoeffs, double cutoff, int numTablePoints,
+// The largest distance between grid points for ESP.
+double getEspGridSpacing(const AmoebaMultipoleForce& force) {
+    if (force.getReciprocalSpaceKernelType() == AmoebaMultipoleForce::ESPC5Kernel)
+        return force.getCutoffDistance()/amoebaC5::PointsPerCutoff;
+    return M_PI*force.getCutoffDistance()/pswf::get_prolate_c(force.getEwaldErrorTolerance());
+}
+
+void buildEspAmoebaDirectTables(const std::function<EspDirectScales (double)>& computeScales, double cutoff, int numTablePoints,
         vector<float>& bn0EnergyTable, vector<float>& bn1ScaleTable, vector<float>& bn2ScaleTable, vector<float>& bn3ScaleTable,
         vector<float>* bn4ScaleTable, vector<float>* bn5ScaleTable) {
-    pswf::Prolate0Fun pfun(espCoeffs.c_s);
-    const double c0 = espCoeffs.c0;
     const double dx = cutoff/numTablePoints;
     bn0EnergyTable.resize(numTablePoints+4);
     bn1ScaleTable.resize(numTablePoints+4);
@@ -2048,7 +2054,7 @@ void buildEspAmoebaDirectTables(const pswf::EspCoefficients& espCoeffs, double c
                 (*bn5ScaleTable)[i] = 0.0f;
             continue;
         }
-        const EspDirectScales scales = computeEspDirectScalesUpTo5(pfun, c0, x);
+        const EspDirectScales scales = computeScales(x);
         bn0EnergyTable[i] = (float) scales.f0;
         bn1ScaleTable[i] = (float) scales.f1;
         bn2ScaleTable[i] = (float) scales.f2;
@@ -2275,6 +2281,17 @@ public:
         if (charge1 != charge2 || thole1 != thole2 || damping1 != damping2 || polarity1 != polarity2 || axis1 != axis2) {
             return false;
         }
+
+        // The atoms that define the axes must be at the same positions within their molecules.  With ZThenX, the Y atom is
+        // optional and determines the chirality.
+
+        const bool usesZ = (axis1 != AmoebaMultipoleForce::NoAxisType);
+        const bool usesX = (usesZ && axis1 != AmoebaMultipoleForce::ZOnly);
+        const bool usesY = (usesX && axis1 != AmoebaMultipoleForce::Bisector && (multipole31 >= 0 || multipole32 >= 0));
+        if ((usesZ && multipole11-particle1 != multipole12-particle2) || (usesX && multipole21-particle1 != multipole22-particle2) ||
+                (usesY && multipole31-particle1 != multipole32-particle2)) {
+            return false;
+        }
         for (int i = 0; i < (int) dipole1.size(); ++i) {
             if (dipole1[i] != dipole2[i]) {
                 return false;
@@ -2288,15 +2305,25 @@ public:
         return true;
     }
     int getNumParticleGroups() {
-        return 7*force.getNumMultipoles();
+        return AmoebaMultipoleForce::CovalentEnd*force.getNumMultipoles();
     }
     void getParticlesInGroup(int index, vector<int>& particles) {
-        int particle = index/7;
-        int type = index-7*particle;
+        int particle = index/AmoebaMultipoleForce::CovalentEnd;
+        int type = index-AmoebaMultipoleForce::CovalentEnd*particle;
         force.getCovalentMap(particle, AmoebaMultipoleForce::CovalentType(type), particles);
+
+        // The order of a covalent map has no meaning, and it can differ between identical molecules.  (ForceField builds the
+        // maps from sets.)  Sort the particles, so that these molecules are still recognized as identical.  Otherwise atoms
+        // cannot be reordered to form compact blocks.
+
+        sort(particles.begin(), particles.end());
+
+        // The map does not contain the particle it belongs to.  Without it, the atoms of a molecule might not be connected.
+
+        particles.push_back(particle);
     }
     bool areGroupsIdentical(int group1, int group2) {
-        return ((group1%7) == (group2%7));
+        return ((group1%AmoebaMultipoleForce::CovalentEnd) == (group2%AmoebaMultipoleForce::CovalentEnd));
     }
 private:
     const AmoebaMultipoleForce& force;
@@ -3596,7 +3623,9 @@ void CommonCalcAmoebaMultipoleForceKernel::initialize(const System& system, cons
         inducedFieldPolar.initialize(cc, 3*paddedNumAtoms, sizeof(long long), "inducedFieldPolar");
     }
     usePME = (force.getNonbondedMethod() == AmoebaMultipoleForce::PME);
-    useESP = (usePME && force.getReciprocalSpaceKernelType() == AmoebaMultipoleForce::ESPKernel);
+    useESP = (usePME && force.getReciprocalSpaceKernelType() != AmoebaMultipoleForce::PMEKernel);
+    const bool useC5 = (useESP && force.getReciprocalSpaceKernelType() == AmoebaMultipoleForce::ESPC5Kernel);
+    const int espSubcells = (useC5 ? amoebaC5::Subcells : 1);
     pswf::EspCoefficients espCoeffs;
     bool haveEspCoeffs = false;
     const bool useDoubleDirectPolyCoeffs = cc.getUseDoublePrecision();
@@ -3606,21 +3635,25 @@ void CommonCalcAmoebaMultipoleForceKernel::initialize(const System& system, cons
         if (cc.getUseDoublePrecision())
             throw OpenMMException("AMOEBA ESP reciprocal-space backend currently supports CUDA single and mixed precision, not double precision.");
         const double espTolerance = force.getEwaldErrorTolerance();
-        if (!isfinite(espTolerance) || espTolerance < 5e-7 || espTolerance > 0.1)
-            throw OpenMMException("AmoebaMultipoleForce: ESP requires an Ewald error tolerance between 5e-7 and 0.1");
-        const int espP = pswf::select_amoeba_esp_order_from_tolerance(force.getEwaldErrorTolerance());
-        espCoeffs = pswf::build_esp_coefficients_with_P(force.getEwaldErrorTolerance(), espP,
-                                                        getAmoebaEspMaxPolyOrder(),
-                                                        getAmoebaEspMinSpreadPolyOrder(),
-                                                        getAmoebaEspMinSpreadDerPolyOrder(),
-                                                        getAmoebaEspMinSplitFourierChebOrder(),
-                                                        getAmoebaEspSpreadDerivativeFitMode(),
-                                                        getAmoebaEspMaxSpreadPolyOrder(),
-                                                        getAmoebaEspMaxSpreadDerPolyOrder());
+        if (!isfinite(espTolerance) || espTolerance < (useC5 ? 1e-5 : 5e-7) || espTolerance > 0.1)
+            throw OpenMMException(useC5 ? "AmoebaMultipoleForce: C5 ESP requires an Ewald error tolerance between 1e-5 and 0.1" :
+                                          "AmoebaMultipoleForce: ESP requires an Ewald error tolerance between 5e-7 and 0.1");
+        if (useC5)
+            espCoeffs = amoebaC5::createCoefficients();
+        else
+            espCoeffs = pswf::build_esp_coefficients_with_P(force.getEwaldErrorTolerance(),
+                                                            pswf::select_amoeba_esp_order_from_tolerance(force.getEwaldErrorTolerance()),
+                                                            getAmoebaEspMaxPolyOrder(),
+                                                            getAmoebaEspMinSpreadPolyOrder(),
+                                                            getAmoebaEspMinSpreadDerPolyOrder(),
+                                                            getAmoebaEspMinSplitFourierChebOrder(),
+                                                            getAmoebaEspSpreadDerivativeFitMode(),
+                                                            getAmoebaEspMaxSpreadPolyOrder(),
+                                                            getAmoebaEspMaxSpreadDerPolyOrder());
         if (shouldDebugAmoebaEspCoeffOrders()) {
             std::cerr << std::setprecision(10)
                       << "AMOEBA_ESP_COEFFS tol=" << force.getEwaldErrorTolerance()
-                      << " P=" << espP
+                      << " P=" << espCoeffs.P
                       << " spread_poly_order=" << espCoeffs.spread_poly_order
                       << " spread_der_poly_order=" << espCoeffs.spread_der_poly_order
                       << " spread_der2_poly_order=" << espCoeffs.spread_der2_poly_order
@@ -3638,7 +3671,7 @@ void CommonCalcAmoebaMultipoleForceKernel::initialize(const System& system, cons
         espSpreadDer2PolyOrder = espCoeffs.spread_der2_poly_order;
         espSpreadDer3PolyOrder = espCoeffs.spread_der3_poly_order;
         espSplitChebOrder = espCoeffs.split_fourier_cheb_order;
-        const std::string espDirectPolyPreset = getAmoebaEspDirectPolyPreset();
+        const std::string espDirectPolyPreset = (useC5 ? "" : getAmoebaEspDirectPolyPreset());
         if (!espDirectPolyPreset.empty()) {
             std::string normalizedPreset = espDirectPolyPreset;
             for (char& c : normalizedPreset)
@@ -3683,7 +3716,7 @@ void CommonCalcAmoebaMultipoleForceKernel::initialize(const System& system, cons
             }
         }
         else {
-            useEspDirectPolyBn123 = shouldUseAmoebaEspDirectPolyBn123();
+            useEspDirectPolyBn123 = (!useC5 && shouldUseAmoebaEspDirectPolyBn123());
             useEspDirectPolyPackedBn123 = (useEspDirectPolyBn123 && shouldUseAmoebaEspDirectPolyPackedBn123());
             useEspDirectPolyChebyshev = (useEspDirectPolyBn123 && shouldUseAmoebaEspDirectPolyChebyshev());
             espDirectPolyNumSegments = (useEspDirectPolyBn123 ? getAmoebaEspDirectPolyNumSegments() : 0);
@@ -3844,16 +3877,15 @@ void CommonCalcAmoebaMultipoleForceKernel::initialize(const System& system, cons
             companionPmeGridY = cc.findLegalFFTDimension(tmpGridY);
             companionPmeGridZ = cc.findLegalFFTDimension(tmpGridZ);
             if (useESP) {
-                const double c = pswf::get_prolate_c(force.getEwaldErrorTolerance());
-                const double spacing = M_PI*force.getCutoffDistance()/c;
-                const int minGrid = 2*pswf::select_amoeba_esp_order_from_tolerance(force.getEwaldErrorTolerance());
+                const double spacing = getEspGridSpacing(force);
+                const int minGrid = 2*espOrder;
                 Vec3 a, b, cvec;
                 system.getDefaultPeriodicBoxVectors(a, b, cvec);
                 // A plane wave of wavenumber k has k.v/(2 pi) cycles along the cell vector v, so resolving the band |k| <= c/rc
                 // needs N >= |v|/spacing along each vector; the diagonal component under-resolves tilted (triclinic) cells.
-                gridSizeX = cc.findLegalFFTDimension(max((int) ceil(sqrt(a.dot(a))/spacing), minGrid));
-                gridSizeY = cc.findLegalFFTDimension(max((int) ceil(sqrt(b.dot(b))/spacing), minGrid));
-                gridSizeZ = cc.findLegalFFTDimension(max((int) ceil(sqrt(cvec.dot(cvec))/spacing), minGrid));
+                gridSizeX = cc.findFastGridDimension(max((int) ceil(sqrt(a.dot(a))/spacing), minGrid));
+                gridSizeY = cc.findFastGridDimension(max((int) ceil(sqrt(b.dot(b))/spacing), minGrid));
+                gridSizeZ = cc.findFastGridDimension(max((int) ceil(sqrt(cvec.dot(cvec))/spacing), minGrid));
             }
             else {
                 gridSizeX = companionPmeGridX;
@@ -3872,13 +3904,12 @@ void CommonCalcAmoebaMultipoleForceKernel::initialize(const System& system, cons
         if (useESP && shouldLogAmoebaEspParams()) {
             const double tol = force.getEwaldErrorTolerance();
             const double cutoff = force.getCutoffDistance();
-            const double c = pswf::get_prolate_c(tol);
-            const double spacing = M_PI*cutoff/c;
+            const double spacing = getEspGridSpacing(force);
             std::cerr << "[AMOEBA_ESP_PARAMS]"
                       << " tol=" << tol
                       << " cutoff_nm=" << cutoff
                       << " P=" << espOrder
-                      << " c=" << c
+                      << " c=" << espCoeffs.c_s
                       << " spacing_nm=" << spacing
                       << " grid=" << gridSizeX << "x" << gridSizeY << "x" << gridSizeZ
                       << " pme_companion_grid=" << companionPmeGridX << "x" << companionPmeGridY << "x" << companionPmeGridZ
@@ -4212,6 +4243,16 @@ void CommonCalcAmoebaMultipoleForceKernel::initialize(const System& system, cons
             }
         }
     }
+    string compactSource;
+    useCompactPairs = (usePME && gk == NULL && polarizationType != AmoebaMultipoleForce::Extrapolated && !useEspDirectPolyBn123 &&
+            cc.getNumContexts() == 1 && !debugDirectDecompEnabled && !debugDirectForceDecompEnabled &&
+            getCompactKernelSource(compactSource) && nb.requestInteractionMasks());
+    if (useCompactPairs)
+        createCompactKernels(compactSource, defines, force.getCutoffDistance());
+    string solverSource;
+    useMutualSolver = (useCompactPairs && polarizationType == AmoebaMultipoleForce::Mutual && getMutualSolverKernelSource(solverSource));
+    if (useMutualSolver)
+        createMutualSolverKernels(solverSource, defines);
     const int electrostaticsBaseDebugArgIndex = (usePME ? 24 : 14) + (useESP ? 6 + (useEspDirectPolyBn123 ? (useEspDirectPolyPackedBn123 ? 1 : 3) : 0) : 0);
     if (debugDirectDecompEnabled) {
         const int debugDirectElementSize = ((cc.getUseDoublePrecision() || cc.getUseMixedPrecision()) ? (int) sizeof(double) : (int) sizeof(float));
@@ -4244,8 +4285,6 @@ void CommonCalcAmoebaMultipoleForceKernel::initialize(const System& system, cons
                 shouldUseAmoebaEspGromacsCachedFieldRecover());
         pmeGrid1.initialize(cc, gridSizeX*gridSizeY*gridSizeZ, 2*elementSize, "pmeGrid1");
         pmeGrid2.initialize(cc, gridSizeX*gridSizeY*gridSizeZ, 2*elementSize, "pmeGrid2");
-        if (useESP)
-            pmeGrid3.initialize(cc, gridSizeX*gridSizeY*gridSizeZ, 2*elementSize, "pmeGrid3");
         if (useFixedPointChargeSpreading()) {
             pmeGridLong.initialize(cc, 2*gridSizeX*gridSizeY*gridSizeZ, sizeof(long long), "pmeGridLong");
             cc.addAutoclearBuffer(pmeGridLong);
@@ -4259,10 +4298,10 @@ void CommonCalcAmoebaMultipoleForceKernel::initialize(const System& system, cons
             espInvModuliX.initialize(cc, gridSizeX, sizeof(float), "espInvModuliX");
             espInvModuliY.initialize(cc, gridSizeY, sizeof(float), "espInvModuliY");
             espInvModuliZ.initialize(cc, gridSizeZ, sizeof(float), "espInvModuliZ");
-            espSpreadCoeffs.initialize(cc, espOrder*espSpreadPolyOrder, sizeof(float), "espSpreadCoeffs");
-            espSpreadDerCoeffs.initialize(cc, espOrder*espSpreadDerPolyOrder, sizeof(float), "espSpreadDerCoeffs");
-            espSpreadDer2Coeffs.initialize(cc, espOrder*espSpreadDer2PolyOrder, sizeof(float), "espSpreadDer2Coeffs");
-            espSpreadDer3Coeffs.initialize(cc, espOrder*espSpreadDer3PolyOrder, sizeof(float), "espSpreadDer3Coeffs");
+            espSpreadCoeffs.initialize(cc, espOrder*espSubcells*espSpreadPolyOrder, sizeof(float), "espSpreadCoeffs");
+            espSpreadDerCoeffs.initialize(cc, espOrder*espSubcells*espSpreadDerPolyOrder, sizeof(float), "espSpreadDerCoeffs");
+            espSpreadDer2Coeffs.initialize(cc, espOrder*espSubcells*espSpreadDer2PolyOrder, sizeof(float), "espSpreadDer2Coeffs");
+            espSpreadDer3Coeffs.initialize(cc, espOrder*espSubcells*espSpreadDer3PolyOrder, sizeof(float), "espSpreadDer3Coeffs");
             espSplitChebCoeffs.initialize(cc, espSplitChebOrder, sizeof(float), "espSplitChebCoeffs");
             if (useEspInducedGeometryCache) {
                 inducedGridIndexCache.initialize<mm_int4>(cc, numMultipoles, "inducedGridIndexCache");
@@ -4276,7 +4315,6 @@ void CommonCalcAmoebaMultipoleForceKernel::initialize(const System& system, cons
         pmePhip.initialize(cc, 10*numMultipoles, elementSize, "pmePhip");
         pmePhidp.initialize(cc, 20*numMultipoles, elementSize, "pmePhidp");
         pmeCphi.initialize(cc, 10*numMultipoles, elementSize, "pmeCphi");
-        fft = cc.createFFT(gridSizeX, gridSizeY, gridSizeZ, false);
 
         // Create the PME kernels.
 
@@ -4302,6 +4340,8 @@ void CommonCalcAmoebaMultipoleForceKernel::initialize(const System& system, cons
             pmeDefines["ESP_DER_POLY_ORDER"] = cc.intToString(espSpreadDerPolyOrder);
             pmeDefines["ESP_DER2_POLY_ORDER"] = cc.intToString(espSpreadDer2PolyOrder);
             pmeDefines["ESP_DER3_POLY_ORDER"] = cc.intToString(espSpreadDer3PolyOrder);
+            if (espSubcells > 1)
+                pmeDefines["ESP_SUBCELLS"] = cc.intToString(espSubcells);
             pmeDefines["ESP_CHEB_ORDER"] = cc.intToString(espSplitChebOrder);
             pmeDefines["ESP_ARG_SCALE"] = cc.doubleToString(2.0*M_PI*force.getCutoffDistance()/espCoeffs.c_s);
             pmeDefines["ESP_SELF_CHARGE_SCALE"] = cc.doubleToString(getAmoebaEspSelfChargeMultiplier()*espCoeffs.psi0/(2.0*espCoeffs.c0*force.getCutoffDistance()));
@@ -4742,6 +4782,16 @@ void CommonCalcAmoebaMultipoleForceKernel::initialize(const System& system, cons
                 }
             }
         }
+        string brickSource, convolutionSource;
+        GridBricks::Window window;
+        window.order = espOrder;
+        window.coefficients = {espCoeffs.spread_coeffs, espCoeffs.spread_der_coeffs, espCoeffs.spread_der2_coeffs, espCoeffs.spread_der3_coeffs};
+        window.subcells = espSubcells;
+        if (useESP && !useFixedPointChargeSpreading() && cc.getNumContexts() == 1 &&
+                GridBricks::supportsGrid(espOrder, 2, gridSizeX, gridSizeY, gridSizeZ) && getGridBrickKernelSource(brickSource, convolutionSource))
+            createGridBrickKernels(brickSource, convolutionSource, window);
+        if (!gridConvolution)
+            fft = cc.createFFT(gridSizeX, gridSizeY, gridSizeZ, false);
         pmeFixedForceKernel = program->createKernel("computeFixedMultipoleForceAndEnergy");
         pmeFixedForceKernel->addArg(cc.getPosq());
         pmeFixedForceKernel->addArg(cc.getLongForceBuffer());
@@ -4909,14 +4959,29 @@ void CommonCalcAmoebaMultipoleForceKernel::initialize(const System& system, cons
             espSpreadDer2Coeffs.upload(espCoeffs.spread_der2_coeffs);
             espSpreadDer3Coeffs.upload(espCoeffs.spread_der3_coeffs);
             espSplitChebCoeffs.upload(toFloatVector(espCoeffs.split_fourier_cheb_coeffs));
-            pswf::Prolate0Data pdataW = pswf::prolate0_prepare(espCoeffs.c_w);
-            const bool useAliasedModuli = shouldUseAmoebaEspAliasedModuli();
-            const int moduliDerivativeOrder = getAmoebaEspDiagnosticModuliDerivativeOrder();
-            espInvModuliX.upload(computeEspInverseModuli(gridSizeX, espOrder, pdataW, espCoeffs.c_w, espCoeffs.lambda_w, moduliDerivativeOrder, useAliasedModuli));
-            espInvModuliY.upload(computeEspInverseModuli(gridSizeY, espOrder, pdataW, espCoeffs.c_w, espCoeffs.lambda_w, moduliDerivativeOrder, useAliasedModuli));
-            espInvModuliZ.upload(computeEspInverseModuli(gridSizeZ, espOrder, pdataW, espCoeffs.c_w, espCoeffs.lambda_w, moduliDerivativeOrder, useAliasedModuli));
+            std::function<EspDirectScales (double)> computeScales;
+            if (useC5) {
+                espInvModuliX.upload(amoebaC5::computeInverseModuli(gridSizeX, espCoeffs));
+                espInvModuliY.upload(amoebaC5::computeInverseModuli(gridSizeY, espCoeffs));
+                espInvModuliZ.upload(amoebaC5::computeInverseModuli(gridSizeZ, espCoeffs));
+                computeScales = [](double x) {
+                    const std::array<double, 6> scales = amoebaC5::evaluateDirectScales(x);
+                    return EspDirectScales {scales[0], scales[1], scales[2], scales[3], scales[4], scales[5]};
+                };
+            }
+            else {
+                pswf::Prolate0Data pdataW = pswf::prolate0_prepare(espCoeffs.c_w);
+                const bool useAliasedModuli = shouldUseAmoebaEspAliasedModuli();
+                const int moduliDerivativeOrder = getAmoebaEspDiagnosticModuliDerivativeOrder();
+                espInvModuliX.upload(computeEspInverseModuli(gridSizeX, espOrder, pdataW, espCoeffs.c_w, espCoeffs.lambda_w, moduliDerivativeOrder, useAliasedModuli));
+                espInvModuliY.upload(computeEspInverseModuli(gridSizeY, espOrder, pdataW, espCoeffs.c_w, espCoeffs.lambda_w, moduliDerivativeOrder, useAliasedModuli));
+                espInvModuliZ.upload(computeEspInverseModuli(gridSizeZ, espOrder, pdataW, espCoeffs.c_w, espCoeffs.lambda_w, moduliDerivativeOrder, useAliasedModuli));
+                std::shared_ptr<pswf::Prolate0Fun> pfun = std::make_shared<pswf::Prolate0Fun>(espCoeffs.c_s);
+                const double c0 = espCoeffs.c0;
+                computeScales = [=](double x) { return computeEspDirectScalesUpTo5(*pfun, c0, x); };
+            }
             vector<float> bn0EnergyTable, bn1ScaleTable, bn2ScaleTable, bn3ScaleTable, bn4ScaleTable, bn5ScaleTable;
-            buildEspAmoebaDirectTables(espCoeffs, force.getCutoffDistance(), EspRealNumTablePoints, bn0EnergyTable, bn1ScaleTable, bn2ScaleTable, bn3ScaleTable, &bn4ScaleTable, &bn5ScaleTable);
+            buildEspAmoebaDirectTables(computeScales, force.getCutoffDistance(), EspRealNumTablePoints, bn0EnergyTable, bn1ScaleTable, bn2ScaleTable, bn3ScaleTable, &bn4ScaleTable, &bn5ScaleTable);
             espBn0EnergyTable.upload(bn0EnergyTable);
             espBn1ScaleTable.upload(bn1ScaleTable);
             espBn2ScaleTable.upload(bn2ScaleTable);
@@ -4929,6 +4994,13 @@ void CommonCalcAmoebaMultipoleForceKernel::initialize(const System& system, cons
             }
             espBn4ScaleTable.upload(bn4ScaleTable);
             espBn5ScaleTable.upload(bn5ScaleTable);
+            if (useCompactPairs) {
+                // The field depends on the first three functions.  The others are needed only for the forces.
+
+                for (const vector<float>* table : {&bn1ScaleTable, &bn2ScaleTable, &bn3ScaleTable, &bn0EnergyTable, &bn4ScaleTable, &bn5ScaleTable})
+                    compactTables.addFunction(EspRealNumTablePoints, [&](int i) { return (*table)[i]; });
+                compactTables.upload();
+            }
             if (useEspDirectPolyBn123) {
                 const pswf::EspDirectPolyBasis basis = (useEspDirectPolyChebyshev ? pswf::EspDirectPolyBasis::Chebyshev : pswf::EspDirectPolyBasis::Monomial);
                 if (useEspDirectPolyPackedBn123) {
@@ -4970,6 +5042,242 @@ void CommonCalcAmoebaMultipoleForceKernel::initialize(const System& system, cons
     cc.getNonbondedUtilities().setUsePadding(false);
     cc.addForce(new ForceInfo(force));
     registerMultiGpuKernel();
+}
+
+void CommonCalcAmoebaMultipoleForceKernel::createCompactKernels(const string& source, map<string, string> defines, double cutoff) {
+    NonbondedUtilities& nb = cc.getNonbondedUtilities();
+    compactPosDamp.initialize<mm_float4>(cc, cc.getPaddedNumAtoms(), "compactPosDamp");
+    compactMoments.initialize<mm_float4>(cc, 3*cc.getPaddedNumAtoms(), "compactMoments");
+    defines["THREAD_BLOCK_SIZE"] = cc.intToString((int) CompactBlockSize);
+    defines["CUBIC_SEGMENTS"] = cc.intToString((int) CubicTables::NumSegments);
+    if (useESP)
+        compactTables.initialize(cc, 6, "compactTables");
+
+    // Every launch of a kernel uses a different counter to hand out tiles, so they can all be reset at the start of the
+    // evaluation.  Only a calculation that hardly converges needs more than this.  The last one counts the stored pairs.
+
+    const int numTileCounters = min(maxInducedIterations, 500)+3;
+    compactTileCounters.initialize<int>(cc, numTileCounters, "compactTileCounters");
+    defines["NUM_TILE_COUNTERS"] = cc.intToString(numTileCounters);
+    if (polarizationType != AmoebaMultipoleForce::Direct)
+        storedPairs.initialize(cc, cutoff);
+    defines["STORE_COEFFICIENTS"] = (storedPairs.getStoreCoefficients() ? "1" : "0");
+    const string names[] = {"computeCompactFixedField", "computeCompactInducedField", "computeCompactElectrostatics", "computeCompactElectrostatics"};
+    for (int i = 0; i < NumCompactKernels; i++) {
+        if (i == CompactInducedField && polarizationType == AmoebaMultipoleForce::Direct)
+            continue;
+        if (i == CompactElectrostaticsEnergy)
+            defines["INCLUDE_ENERGY"] = "1";
+        const bool storePairs = (i == CompactFixedField && polarizationType != AmoebaMultipoleForce::Direct);
+        if (storePairs)
+            defines["STORE_PAIRS"] = "1";
+        ComputeProgram program = cc.compileProgram(source, defines);
+        defines.erase("STORE_PAIRS");
+        if (i == CompactFixedField) {
+            packAtomsKernel = program->createKernel("packAmoebaAtoms");
+            packAtomsKernel->addArg(cc.getPosq());
+            packAtomsKernel->addArg(dampingAndThole);
+            packAtomsKernel->addArg(labDipoles);
+            packAtomsKernel->addArg(labQuadrupoles);
+            packAtomsKernel->addArg(compactPosDamp);
+            packAtomsKernel->addArg(compactMoments);
+            packAtomsKernel->addArg(compactTileCounters);
+        }
+        ComputeKernel kernel = program->createKernel(names[i]);
+        vector<ArrayInterface*> args;
+        if (i == CompactFixedField)
+            args = {&field, &fieldPolar, &compactPosDamp, &compactMoments, &covalentFlags, &polarizationGroupFlags};
+        else if (i == CompactInducedField)
+            args = {&inducedField, &inducedFieldPolar, &compactPosDamp, &dampingAndThole, &inducedDipole, &inducedDipolePolar};
+        else
+            args = {&cc.getLongForceBuffer(), &torque, &cc.getEnergyBuffer(), &compactPosDamp, &compactMoments, &inducedDipole,
+                    &inducedDipolePolar, &covalentFlags, &polarizationGroupFlags};
+        for (ArrayInterface* arg : args)
+            kernel->addArg(*arg);
+        kernel->addArg(compactTileCounters);
+        compactTileArgIndex[i] = args.size()+1;
+        kernel->addArg();
+        kernel->addArg(nb.getExclusions());
+        kernel->addArg(nb.getExclusionTiles());
+        kernel->addArg(nb.getInteractingTiles());
+        kernel->addArg(nb.getInteractingAtoms());
+        kernel->addArg(nb.getInteractionMasks());
+        kernel->addArg(nb.getInteractionCount());
+        for (int j = 0; j < 6; j++)
+            kernel->addArg();
+        if (useESP)
+            kernel->addArg(compactTables.getArray());
+        if (storePairs || i == CompactInducedField)
+            storedPairs.addArgs(kernel);
+        if (storePairs)
+            kernel->addArg();
+        compactKernels[i] = kernel;
+    }
+}
+
+void CommonCalcAmoebaMultipoleForceKernel::executeCompactKernel(int index) {
+    ComputeKernel& kernel = compactKernels[index];
+    const int firstArg = compactTileArgIndex[index];
+    if (nextTileCounter == compactTileCounters.getSize()-1) {
+        // All of them have been used.  Reset them, except for the one that counts the stored pairs.
+
+        compactTileCounters.uploadSubArray(vector<int>(nextTileCounter, 0).data(), 0, nextTileCounter);
+        nextTileCounter = 0;
+    }
+    kernel->setArg(firstArg, nextTileCounter++);
+    kernel->setArg(firstArg+7, (int) cc.getNonbondedUtilities().getInteractingTiles().getSize());
+    setPeriodicBoxArgs(cc, kernel, firstArg+8);
+    if (index == CompactFixedField && polarizationType != AmoebaMultipoleForce::Direct)
+        kernel->setArg(firstArg+13+(useESP ? 1 : 0)+3, storedPairs.prepare(cc));
+    int numBlocks = cc.getNumThreadBlocks();
+    if (index == CompactElectrostaticsEnergy)
+        numBlocks = min(numBlocks, (int) cc.getEnergyBuffer().getSize()/CompactBlockSize);
+    kernel->execute(numBlocks*CompactBlockSize, CompactBlockSize);
+}
+
+void CommonCalcAmoebaMultipoleForceKernel::createMutualSolverKernels(const string& source, map<string, string> defines) {
+    const int elementSize = prevErrors.getElementSize();
+    mutualPartialSums.initialize(cc, (MaxPrevDIISDipoles+1)*cc.getNumThreadBlocks(), elementSize, "mutualPartialSums");
+    mutualFinishedBlocks.initialize<int>(cc, 1, "mutualFinishedBlocks");
+    cc.clearBuffer(mutualFinishedBlocks);
+    mutualErrors.initialize<mm_float2>(cc, max(1, min(maxInducedIterations, 256)), "mutualErrors"); // For the last iterations
+    cc.clearBuffer(mutualErrors);
+    defines["NUM_STORED_ERRORS"] = cc.intToString(mutualErrors.getSize());
+    defines["MAX_PREV_DIIS_DIPOLES"] = cc.intToString(MaxPrevDIISDipoles);
+    defines["SOLVER_BLOCK_SIZE"] = cc.intToString(MutualSolverBlockSize);
+    ComputeProgram program = cc.compileProgram(source, defines);
+    recordMutualDipolesKernel = program->createKernel("recordMutualDipoles");
+    recordMutualDipolesKernel->addArg(field);
+    recordMutualDipolesKernel->addArg(fieldPolar);
+    recordMutualDipolesKernel->addArg(inducedField);
+    recordMutualDipolesKernel->addArg(inducedFieldPolar);
+    recordMutualDipolesKernel->addArg(polarizability);
+    recordMutualDipolesKernel->addArg(inducedDipole);
+    recordMutualDipolesKernel->addArg(inducedDipolePolar);
+    recordMutualDipolesKernel->addArg(prevDipoles);
+    recordMutualDipolesKernel->addArg(prevDipolesPolar);
+    recordMutualDipolesKernel->addArg(prevErrors);
+    recordMutualDipolesKernel->addArg(mutualPartialSums);
+    recordMutualDipolesKernel->addArg(diisMatrix);
+    recordMutualDipolesKernel->addArg(diisCoefficients);
+    recordMutualDipolesKernel->addArg(mutualErrors);
+    recordMutualDipolesKernel->addArg(mutualFinishedBlocks);
+    recordMutualDipolesKernel->addArg();
+}
+
+bool CommonCalcAmoebaMultipoleForceKernel::computeMutualDipoles() {
+    // Waiting for the errors after every iteration would leave the GPU idle most of that time.  The number of iterations
+    // hardly changes between evaluations, so only start waiting when the smallest number that was needed for the last ones
+    // has been reached.  If this turns out to be more than necessary, the dipoles usually just are more accurate than
+    // requested.  The error does not always decrease, though, so only the current one decides if another iteration is needed.
+
+    const int firstCheck = min(mutualIterations[0], mutualIterations[1]);
+    const int numBlocks = min(cc.getNumThreadBlocks(), (cc.getNumAtoms()+MutualSolverBlockSize-1)/MutualSolverBlockSize);
+    const int numStoredErrors = mutualErrors.getSize();
+    mm_float2* errors = (mm_float2*) cc.getPinnedBuffer();
+    auto hasConverged = [&] (int iteration) {
+        const mm_float2 error = errors[iteration%numStoredErrors];
+        return (48.033324*sqrt(max(error.x, error.y)/cc.getNumAtoms()) < inducedEpsilon);
+    };
+    bool converged = false;
+    updateInducedFieldKernel->setArg(0, inducedDipole);
+    updateInducedFieldKernel->setArg(1, inducedDipolePolar);
+    updateInducedFieldKernel->setArg(2, prevDipoles);
+    updateInducedFieldKernel->setArg(3, prevDipolesPolar);
+    for (int i = 0; i < maxInducedIterations; i++) {
+        computeInducedField();
+        recordMutualDipolesKernel->setArg(15, i);
+        recordMutualDipolesKernel->execute(numBlocks*MutualSolverBlockSize, MutualSolverBlockSize);
+        inducedFieldIsClear = true;
+        if (i+1 >= firstCheck || i+1 == maxInducedIterations) {
+            mutualErrors.download(errors, false);
+            syncEvent->enqueue();
+            if (gridBricks) {
+                // The iteration has probably converged.  Assume that, and compute the final potential while waiting.
+
+                gridBricks->executeGather(brickInducedPotentialKernel);
+            }
+            syncEvent->wait();
+            converged = hasConverged(i);
+            if (converged) {
+                int required = max(0, i+1-numStoredErrors);
+                while (!hasConverged(required))
+                    required++;
+                mutualIterations[1] = mutualIterations[0];
+                mutualIterations[0] = required+1;
+                break;
+            }
+        }
+        updateInducedFieldKernel->setArg(5, min(i+1, (int) MaxPrevDIISDipoles));
+        updateInducedFieldKernel->execute(3*cc.getNumAtoms(), 256);
+    }
+    if (!converged)
+        mutualIterations[0] = mutualIterations[1] = 0;
+    if (storedPairs.shouldUpdateSize()) {
+        vector<int> counters;
+        compactTileCounters.download(counters);
+        storedPairs.updateSize((unsigned int) counters.back());
+    }
+    return (converged && gridBricks);
+}
+
+void CommonCalcAmoebaMultipoleForceKernel::createGridBrickKernels(const string& source, const string& convolutionSource, const GridBricks::Window& window) {
+    const bool useGridConvolution = (GridConvolution::supportsSize(gridSizeX) && GridConvolution::supportsSize(gridSizeY) &&
+            GridConvolution::supportsSize(gridSizeZ) && !shouldDebugAmoebaEspGrid() && !shouldDebugAmoebaEspInducedGrid());
+    gridBricks.reset(new GridBricks(cc, cc.getNumAtoms(), gridSizeX, gridSizeY, gridSizeZ, window, {{2, 1}, {1, 2}},
+            useGridConvolution ? cc.getCacheBlockSize() : 0));
+    if (useGridConvolution) {
+        // The function used for splitting the interaction is zero beyond this limit.
+
+        const double bandLimit = (shouldUseAmoebaEspEwaldSplit() ? numeric_limits<double>::infinity() : 1/espArgScale);
+        gridConvolution.reset(new GridConvolution(cc, *gridBricks, convolutionSource, false, bandLimit));
+    }
+    map<string, string> defines = gridBricks->getDefines();
+    defines["GRID_TYPE"] = "real2";
+    defines["ESP_SELF_DIPOLE_FIELD_SCALE"] = cc.doubleToString(espSelfDipoleFieldScale);
+    ComputeProgram program = cc.compileProgram(gridBricks->getWindowSource()+source, defines);
+    gridBricks->createKernels(program, cc.getPosq());
+    brickSpreadFixedKernel = program->createKernel("spreadFixedMultipoles");
+    brickSpreadFixedKernel->addArg();
+    brickSpreadFixedKernel->addArg(cc.getPosq());
+    brickSpreadFixedKernel->addArg(fracDipoles);
+    brickSpreadFixedKernel->addArg(fracQuadrupoles);
+    brickSpreadFixedKernel->addArg(gridBricks->getBrickGrid());
+    gridBricks->addAtomArgs(brickSpreadFixedKernel);
+    brickSpreadInducedKernel = program->createKernel("spreadInducedDipoles");
+    brickSpreadInducedKernel->addArg();
+    brickSpreadInducedKernel->addArg(inducedDipole);
+    brickSpreadInducedKernel->addArg(inducedDipolePolar);
+    brickSpreadInducedKernel->addArg(gridBricks->getBrickGrid());
+    gridBricks->addAtomArgs(brickSpreadInducedKernel);
+    brickFixedPotentialKernel = program->createKernel("gatherFixedPotential");
+    brickFixedPotentialKernel->addArg(pmeGrid1);
+    brickFixedPotentialKernel->addArg(pmePhi);
+    brickFixedPotentialKernel->addArg(field);
+    brickFixedPotentialKernel->addArg(fieldPolar);
+    brickFixedPotentialKernel->addArg(labDipoles);
+    gridBricks->addAtomArgs(brickFixedPotentialKernel);
+    if (polarizationType != AmoebaMultipoleForce::Direct) {
+        brickInducedFieldKernel = program->createKernel("gatherInducedField");
+        brickInducedFieldKernel->addArg(pmeGrid1);
+        brickInducedFieldKernel->addArg(inducedField);
+        brickInducedFieldKernel->addArg(inducedFieldPolar);
+        brickInducedFieldKernel->addArg(inducedDipole);
+        brickInducedFieldKernel->addArg(inducedDipolePolar);
+        gridBricks->addAtomArgs(brickInducedFieldKernel);
+    }
+    brickInducedPotentialKernel = program->createKernel("gatherInducedPotential");
+    brickInducedPotentialKernel->addArg(pmeGrid1);
+    brickInducedPotentialKernel->addArg(pmePhid);
+    brickInducedPotentialKernel->addArg(pmePhip);
+    brickInducedPotentialKernel->addArg(pmePhidp);
+    gridBricks->addAtomArgs(brickInducedPotentialKernel);
+    for (int i = 0; i < 3; i++) {
+        brickSpreadInducedKernel->addArg();
+        brickFixedPotentialKernel->addArg();
+        if (brickInducedFieldKernel != NULL)
+            brickInducedFieldKernel->addArg();
+    }
 }
 
 void CommonCalcAmoebaMultipoleForceKernel::initializeScaleFactors() {
@@ -5319,6 +5627,10 @@ double CommonCalcAmoebaMultipoleForceKernel::execute(ContextImpl& context, bool 
     // Compute the lab frame moments.
 
     computeMomentsKernel->execute(cc.getNumAtoms());
+    if (useCompactPairs) {
+        packAtomsKernel->execute(cc.getNumAtoms());
+        nextTileCounter = 0;
+    }
     int startTileIndex = nb.getStartTileIndex();
     int numTileIndices = nb.getNumTiles();
     int numForceThreadBlocks = nb.getNumForceThreadBlocks();
@@ -5492,7 +5804,25 @@ double CommonCalcAmoebaMultipoleForceKernel::execute(ContextImpl& context, bool 
                 pmeInducedForceKernel->setArg(18, debugReciprocalQQEnergy);
             }
         }
-        if (useEspInducedGeometryCache)
+        if (gridBricks) {
+            mm_float4 recipBox[3];
+            for (int i = 0; i < 3; i++) {
+                recipBox[i] = mm_float4((float) recipBoxVectors[i].x, (float) recipBoxVectors[i].y, (float) recipBoxVectors[i].z, 0);
+                brickSpreadInducedKernel->setArg(9+i, recipBox[i]);
+                brickFixedPotentialKernel->setArg(10+i, recipBox[i]);
+                if (brickInducedFieldKernel != NULL)
+                    brickInducedFieldKernel->setArg(10+i, recipBox[i]);
+            }
+            mm_float4 box[] = {mm_float4(a[0], a[1], a[2], 0), mm_float4(b[0], b[1], b[2], 0), mm_float4(c[0], c[1], c[2], 0)};
+            gridBricks->sortAtoms(box, recipBox);
+            if (gridConvolution) {
+                const Vec3 vectors[] = {a, b, c};
+                gridConvolution->updateMultiplier(vectors, pmeGrid2, [&]() {
+                    pmeConvolutionKernel->execute(gridSizeX*gridSizeY*gridSizeZ, 256);
+                });
+            }
+        }
+        else if (useEspInducedGeometryCache)
             updateInducedReciprocalGeometryCacheKernel->execute(cc.getNumAtoms());
 
         // Reciprocal space calculation.
@@ -5518,7 +5848,16 @@ double CommonCalcAmoebaMultipoleForceKernel::execute(ContextImpl& context, bool 
             };
             auto runFixedRecipSource = [&]() {
                 pmeTransformMultipolesKernel->execute(cc.getNumAtoms());
-                if (useCartesianQuadrupoleRecip) {
+                if (gridBricks) {
+                    // With a GridConvolution, spreading and the transforms are both done later.
+
+                    if (!gridConvolution) {
+                        gridBricks->executeSpread(brickSpreadFixedKernel);
+                        gridBricks->sumBricks(pmeGrid1, GridBricks::RealPartOfComplexGrid);
+                        fft->execFFT(pmeGrid1, pmeGrid2, true);
+                    }
+                }
+                else if (useCartesianQuadrupoleRecip) {
                     executeAmoebaEspFixedSpreadKernel(pmeSpreadFixedMultipolesKernel, cc.getNumAtoms());
                     if (useFixedPointChargeSpreading())
                         pmeFinishSpreadChargeKernel->execute(pmeGrid1.getSize());
@@ -5559,7 +5898,10 @@ double CommonCalcAmoebaMultipoleForceKernel::execute(ContextImpl& context, bool 
                 }
             }
             auto runFixedRecipConvolution = [&]() {
-                pmeConvolutionKernel->execute(gridSizeX*gridSizeY*gridSizeZ, 256);
+                if (gridConvolution)
+                    gridConvolution->spreadAndExecute(brickSpreadFixedKernel, pmeGrid1, true);
+                else
+                    pmeConvolutionKernel->execute(gridSizeX*gridSizeY*gridSizeZ, 256);
             };
             if (profilePmeActive)
                 profileFixedRecipConvolution += timeAndSync(cc, runFixedRecipConvolution);
@@ -5591,14 +5933,18 @@ double CommonCalcAmoebaMultipoleForceKernel::execute(ContextImpl& context, bool 
             auto runFixedRecipTarget = [&]() {
                 if (useCartesianQuadrupoleRecip) {
                     auto runIfft = [&]() {
-                        fft->execFFT(pmeGrid2, pmeGrid1, false);
+                        if (!gridConvolution)
+                            fft->execFFT(pmeGrid2, pmeGrid1, false);
                     };
                     if (profilePmeActive)
                         profileFixedRecipTargetIfft += timeAndSync(cc, runIfft);
                     else
                         runIfft();
                     auto runRecover = [&]() {
-                        pmeFixedPotentialKernel->execute(cc.getNumAtoms());
+                        if (gridBricks)
+                            gridBricks->executeGather(brickFixedPotentialKernel);
+                        else
+                            pmeFixedPotentialKernel->execute(cc.getNumAtoms());
                     };
                     if (profilePmeActive)
                         profileFixedRecipTargetPotentialRecover += timeAndSync(cc, runRecover);
@@ -5620,14 +5966,18 @@ double CommonCalcAmoebaMultipoleForceKernel::execute(ContextImpl& context, bool 
                 }
                 else {
                     auto runIfft = [&]() {
-                        fft->execFFT(pmeGrid2, pmeGrid1, false);
+                        if (!gridConvolution)
+                            fft->execFFT(pmeGrid2, pmeGrid1, false);
                     };
                     if (profilePmeActive)
                         profileFixedRecipTargetIfft += timeAndSync(cc, runIfft);
                     else
                         runIfft();
                     auto runRecover = [&]() {
-                        pmeFixedPotentialKernel->execute(cc.getNumAtoms());
+                        if (gridBricks)
+                            gridBricks->executeGather(brickFixedPotentialKernel);
+                        else
+                            pmeFixedPotentialKernel->execute(cc.getNumAtoms());
                     };
                     if (profilePmeActive)
                         profileFixedRecipTargetPotentialRecover += timeAndSync(cc, runRecover);
@@ -5805,9 +6155,13 @@ double CommonCalcAmoebaMultipoleForceKernel::execute(ContextImpl& context, bool 
         // Direct space calculation.
 
         auto runFixedDirectField = [&]() {
-            setPeriodicBoxArgs(cc, computeFixedFieldKernel, 10);
-            computeFixedFieldKernel->setArg(15, maxTiles);
-            computeFixedFieldKernel->execute(numForceThreadBlocks*fixedFieldThreads, fixedFieldThreads);
+            if (useCompactPairs)
+                executeCompactKernel(CompactFixedField);
+            else {
+                setPeriodicBoxArgs(cc, computeFixedFieldKernel, 10);
+                computeFixedFieldKernel->setArg(15, maxTiles);
+                computeFixedFieldKernel->execute(numForceThreadBlocks*fixedFieldThreads, fixedFieldThreads);
+            }
             if (debugStages) cerr << "AMOEBA_PME_STAGE inside_fixed_direct_after_compute_fixed_field" << endl;
         };
         auto runRecordInducedDipoles = [&]() {
@@ -5863,13 +6217,21 @@ double CommonCalcAmoebaMultipoleForceKernel::execute(ContextImpl& context, bool 
             // initial induced dipoles are broadcast to secondary contexts.
             setInducedReciprocalAtomRange(0, cc.getNumAtoms());
             auto runInitialInducedClear = [&]() {
+                if (gridBricks)
+                    return;
                 if (useFixedPointChargeSpreading())
                     cc.clearBuffer(pmeGridLong);
                 else
                     cc.clearBuffer(pmeGrid1);
             };
             auto runInitialInducedSpreadKernel = [&]() {
-                if (useEspInducedGeometryCache) {
+                if (gridBricks) {
+                    if (!gridConvolution) {
+                        gridBricks->executeSpread(brickSpreadInducedKernel);
+                        gridBricks->sumBricks(pmeGrid1, GridBricks::ComplexGrid);
+                    }
+                }
+                else if (useEspInducedGeometryCache) {
                     if (useEspGromacsCachedSpread) {
                         AmoebaEspGromacsCachedLaunchInfo launch = getAmoebaEspGromacsCachedLaunchInfo(recipAtomCount, espOrder);
                         if (launch.totalThreads > 0)
@@ -5886,7 +6248,8 @@ double CommonCalcAmoebaMultipoleForceKernel::execute(ContextImpl& context, bool 
                     pmeFinishSpreadChargeKernel->execute(pmeGrid1.getSize());
             };
             auto runInitialInducedFFT = [&]() {
-                fft->execFFT(pmeGrid1, pmeGrid2, true);
+                if (!gridConvolution)
+                    fft->execFFT(pmeGrid1, pmeGrid2, true);
             };
             if (profilePmeActive) {
                 double clearTime = timeAndSync(cc, runInitialInducedClear);
@@ -5907,17 +6270,23 @@ double CommonCalcAmoebaMultipoleForceKernel::execute(ContextImpl& context, bool 
                 runInitialInducedFFT();
             }
             auto runInitialInducedConvolution = [&]() {
-                pmeConvolutionKernel->execute(gridSizeX*gridSizeY*gridSizeZ, 256);
+                if (gridConvolution)
+                    gridConvolution->spreadAndExecute(brickSpreadInducedKernel, pmeGrid1);
+                else
+                    pmeConvolutionKernel->execute(gridSizeX*gridSizeY*gridSizeZ, 256);
             };
             if (profilePmeActive)
                 profileInitialInducedConvolution += timeAndSync(cc, runInitialInducedConvolution);
             else
                 runInitialInducedConvolution();
             auto runInitialInducedTargetIfft = [&]() {
-                fft->execFFT(pmeGrid2, pmeGrid1, false);
+                if (!gridConvolution)
+                    fft->execFFT(pmeGrid2, pmeGrid1, false);
             };
             auto runInitialInducedTargetRecover = [&]() {
-                if (useEspInducedGeometryCache)
+                if (gridBricks)
+                    gridBricks->executeGather(brickInducedPotentialKernel);
+                else if (useEspInducedGeometryCache)
                     executeAmoebaEspInducedRecoverKernel(pmeInducedPotentialCachedKernel, cc.getNumAtoms());
                 else
                     pmeInducedPotentialKernel->execute(cc.getNumAtoms());
@@ -5935,7 +6304,11 @@ double CommonCalcAmoebaMultipoleForceKernel::execute(ContextImpl& context, bool 
             }
             setInducedReciprocalAtomRange(savedRecipAtomStart, savedRecipAtomCount);
         };
-        if (!multiGpuPrimaryOwnedDipoles || isPrimaryContext) {
+        const bool skipInitialInducedReciprocal = (gridBricks && polarizationType == AmoebaMultipoleForce::Mutual && maxInducedIterations > 0);
+        if (skipInitialInducedReciprocal) {
+            // The iteration starts by computing the same thing.
+        }
+        else if (!multiGpuPrimaryOwnedDipoles || isPrimaryContext) {
             if (doPmeProfile)
                 profileInitialInducedReciprocal += timeAndSync(cc, runInitialInducedReciprocal);
             else
@@ -5974,7 +6347,11 @@ double CommonCalcAmoebaMultipoleForceKernel::execute(ContextImpl& context, bool 
         
         if (polarizationType == AmoebaMultipoleForce::Extrapolated)
             computeExtrapolatedDipoles();
-        for (int i = 0; i < maxInducedIterations; i++) {
+        const bool runMutualSolver = (useMutualSolver && !profilePmeActive && !debugStages);
+        bool finalPotentialIsComputed = false;
+        if (runMutualSolver)
+            finalPotentialIsComputed = computeMutualDipoles();
+        for (int i = 0; i < maxInducedIterations && !runMutualSolver; i++) {
             if (debugStages) cerr << "AMOEBA_PME_STAGE before_compute_induced_field iter=" << i << endl;
             computeInducedField();
             if (debugStages) cerr << "AMOEBA_PME_STAGE after_compute_induced_field iter=" << i << endl;
@@ -6015,13 +6392,16 @@ double CommonCalcAmoebaMultipoleForceKernel::execute(ContextImpl& context, bool 
                 break;
         }
         if (useESP && useEspInducedGeometryCache && polarizationType == AmoebaMultipoleForce::Mutual &&
-                shouldUseAmoebaEspFusedIterativeField()) {
+                shouldUseAmoebaEspFusedIterativeField() && !finalPotentialIsComputed) {
             // The fused iterative kernel writes only the reciprocal field needed
             // by DIIS.  The final reciprocal force still consumes the full
             // potential derivative arrays, so recover them once from the last
             // inverse-FFT grid before evaluating forces.
             auto runFinalInducedPotentialRecover = [&]() {
-                executeAmoebaEspInducedRecoverKernel(pmeInducedPotentialCachedKernel, cc.getNumAtoms());
+                if (gridBricks)
+                    gridBricks->executeGather(brickInducedPotentialKernel);
+                else
+                    executeAmoebaEspInducedRecoverKernel(pmeInducedPotentialCachedKernel, cc.getNumAtoms());
             };
             if (profilePmeActive)
                 profileIterativeRecipTargetRecover += timeAndSync(cc, runFinalInducedPotentialRecover);
@@ -6047,6 +6427,10 @@ double CommonCalcAmoebaMultipoleForceKernel::execute(ContextImpl& context, bool 
             if (debugDirectForceDecompEnabled) {
                 cc.clearBuffer(debugDirectForceDecomp);
                 electrostaticsKernel->setArg(electrostaticsDebugDirectForceDecompArgIndex, debugDirectForceDecomp);
+            }
+            if (useCompactPairs) {
+                executeCompactKernel(includeEnergy ? CompactElectrostaticsEnergy : CompactElectrostatics);
+                return;
             }
             setPeriodicBoxArgs(cc, electrostaticsKernel, 11);
             electrostaticsKernel->setArg(16, maxTiles);
@@ -6479,6 +6863,10 @@ void CommonCalcAmoebaMultipoleForceKernel::computeInducedField() {
                 cc.clearBuffer(inducedFieldPolar);
         };
         auto runDirectFieldClearFused = [&]() {
+            if (inducedFieldIsClear) {
+                inducedFieldIsClear = false;
+                return;
+            }
             if (!skipInducedFieldClear)
                 cc.clearBuffer(inducedField);
             if (!skipInducedFieldPolarClear)
@@ -6501,7 +6889,10 @@ void CommonCalcAmoebaMultipoleForceKernel::computeInducedField() {
 #endif
         };
         auto runDirectFieldKernel = [&]() {
-            computeInducedFieldKernel->execute(numForceThreadBlocks*inducedFieldThreads, inducedFieldThreads);
+            if (useCompactPairs)
+                executeCompactKernel(CompactInducedField);
+            else
+                computeInducedFieldKernel->execute(numForceThreadBlocks*inducedFieldThreads, inducedFieldThreads);
         };
         if (profilePmeActive) {
             const double clearFieldTime = useFusedDirectClear ? timeAndSync(cc, runDirectFieldClearFused) : timeAndSync(cc, runDirectFieldClearField);
@@ -6559,13 +6950,15 @@ void CommonCalcAmoebaMultipoleForceKernel::computeInducedField() {
         auto runReciprocalField = [&]() {
             const int gridElements = gridSizeX*gridSizeY*gridSizeZ;
             auto runClear = [&]() {
+                if (gridBricks)
+                    return;
                 if (useFixedPointChargeSpreading())
                     cc.clearBuffer(pmeGridLong);
                 else
                     cc.clearBuffer(pmeGrid1);
             };
             auto runBuildIterativeSpreadBins = [&]() {
-                if (!useEspBinnedIterSpread)
+                if (!useEspBinnedIterSpread || gridBricks)
                     return;
                 if (espIterSpreadBinsValid)
                     return;
@@ -6586,6 +6979,13 @@ void CommonCalcAmoebaMultipoleForceKernel::computeInducedField() {
                 espIterSpreadBinsValid = true;
             };
             auto runSpreadKernel = [&]() {
+                if (gridBricks) {
+                    if (!gridConvolution) {
+                        gridBricks->executeSpread(brickSpreadInducedKernel);
+                        gridBricks->sumBricks(pmeGrid1, GridBricks::ComplexGrid);
+                    }
+                    return;
+                }
                 if (useEspBinnedIterSpread && useESP) {
                     ComputeKernel binnedKernel = binnedIterSpreadKernel;
                     if (binnedKernel != NULL) {
@@ -6652,10 +7052,14 @@ void CommonCalcAmoebaMultipoleForceKernel::computeInducedField() {
                 }
             };
             auto runFFT = [&]() {
-                fft->execFFT(pmeGrid1, pmeGrid2, true);
+                if (!gridConvolution)
+                    fft->execFFT(pmeGrid1, pmeGrid2, true);
             };
             auto runConvolution = [&]() {
-                pmeConvolutionKernel->execute(gridElements, 256);
+                if (gridConvolution)
+                    gridConvolution->spreadAndExecute(brickSpreadInducedKernel, pmeGrid1);
+                else
+                    pmeConvolutionKernel->execute(gridElements, 256);
             };
             auto runDebugConvolutionSnapshot = [&]() {
                 if (!dumpInducedDebug)
@@ -6673,7 +7077,8 @@ void CommonCalcAmoebaMultipoleForceKernel::computeInducedField() {
                 printVectorSlice("am_esp_induced_conv[0:8]=", convHost, 8);
             };
             auto runTargetIfft = [&]() {
-                fft->execFFT(pmeGrid2, pmeGrid1, false);
+                if (!gridConvolution)
+                    fft->execFFT(pmeGrid2, pmeGrid1, false);
             };
             auto runDebugRecoveredGridSnapshot = [&]() {
                 if (!dumpInducedDebug)
@@ -6694,7 +7099,9 @@ void CommonCalcAmoebaMultipoleForceKernel::computeInducedField() {
                 const bool useFusedIterativeField = useESP && useEspInducedGeometryCache &&
                         polarizationType == AmoebaMultipoleForce::Mutual && shouldUseAmoebaEspFusedIterativeField();
                 if (useFusedIterativeField) {
-                    if (useEspGromacsCachedFieldRecover) {
+                    if (gridBricks)
+                        gridBricks->executeGather(brickInducedFieldKernel);
+                    else if (useEspGromacsCachedFieldRecover) {
                         AmoebaEspGromacsCachedLaunchInfo launch = getAmoebaEspGromacsCachedFieldLaunchInfo(recipAtomCount, espOrder);
                         if (launch.totalThreads > 0)
                             pmeInducedFieldCachedGromacsKernel->execute(launch.totalThreads, launch.blockSize);
@@ -6715,7 +7122,9 @@ void CommonCalcAmoebaMultipoleForceKernel::computeInducedField() {
                     pmePhid.download(phidBeforeHost.data());
                     pmePhip.download(phipBeforeHost.data());
                 }
-                if (useEspInducedGeometryCache)
+                if (gridBricks)
+                    gridBricks->executeGather(brickInducedPotentialKernel);
+                else if (useEspInducedGeometryCache)
                     executeAmoebaEspInducedRecoverKernel(pmeInducedPotentialCachedKernel, cc.getNumAtoms());
                 else
                     pmeInducedPotentialKernel->execute(cc.getNumAtoms());
@@ -7200,8 +7609,10 @@ void CommonCalcAmoebaMultipoleForceKernel::ensureMultipolesValid(ContextImpl& co
                 }
         }
     }
-    if (!multipolesAreValid)
+    if (!multipolesAreValid) {
+        ContextDeselector deselector(cc);
         context.calcForcesAndEnergy(false, false, context.getIntegrator().getIntegrationForceGroups());
+    }
 }
 
 void CommonCalcAmoebaMultipoleForceKernel::getLabFramePermanentDipoles(ContextImpl& context, vector<Vec3>& dipoles) {
@@ -7951,6 +8362,7 @@ void CommonCalcAmoebaVdwForceKernel::initialize(const System& system, const Amoe
     bool useCutoff = (force.getNonbondedMethod() != AmoebaVdwForce::NoCutoff);
     nonbonded->addInteraction(useCutoff, useCutoff, true, force.getCutoffDistance(), exclusions,
         cc.replaceStrings(CommonAmoebaKernelSources::amoebaVdwForce2, replacements), 0);
+    nonbonded->allowRoundedForces(0, false);
     
     // Create the other kernels.
     

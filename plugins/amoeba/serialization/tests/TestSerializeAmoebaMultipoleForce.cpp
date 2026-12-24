@@ -53,14 +53,14 @@ static void getCovalentTypes(std::vector<std::string>& covalentTypes) {
     covalentTypes.push_back("PolarizationCovalent14");
 }
 
-void testSerialization() {
+void testSerialization(AmoebaMultipoleForce::ReciprocalSpaceKernelType kernel) {
     // Create a Force.
 
     AmoebaMultipoleForce force1;
     force1.setForceGroup(3);
     force1.setName("custom name");
     force1.setNonbondedMethod(AmoebaMultipoleForce::NoCutoff);
-    force1.setReciprocalSpaceKernelType(AmoebaMultipoleForce::ESPKernel);
+    force1.setReciprocalSpaceKernelType(kernel);
     force1.setCutoffDistance(0.9);
     force1.setAEwald(0.544);
     //force1.setPmeBSplineOrder(4);
@@ -200,7 +200,8 @@ void testSerialization() {
 int main() {
     try {
         registerAmoebaSerializationProxies();
-        testSerialization();
+        testSerialization(AmoebaMultipoleForce::ESPKernel);
+        testSerialization(AmoebaMultipoleForce::ESPC5Kernel);
     }
     catch(const exception& e) {
         cout << "exception: " << e.what() << endl;

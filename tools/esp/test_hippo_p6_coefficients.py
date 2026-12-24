@@ -13,7 +13,6 @@ import os
 from pathlib import Path
 import shlex
 import subprocess
-import sys
 import tempfile
 from test_hippo_c3_coefficients import compiler_identity
 
@@ -129,7 +128,7 @@ def main():
             q=subprocess.run([str(probe),'--load-coulomb',str(bad)],env=env,capture_output=True,text=True,timeout=30)
             assert q.returncode!=0 and 'FP32 range' in q.stderr,'FP32 overflow guard regressed'
             print(name+': narrow table '+actual['narrow']+'; loaded H7 buffers, strict gates and source adapters checked')
-    print('PASS: '+args.compiler_profile+' P6/H7 presets, 12 cache and 13 pack contracts; no GPU Context or execution')
+    print('PASS: '+args.compiler_profile+' P6/H7 presets, 13 cache and 13 pack contracts; no GPU Context or execution')
     print('Compiler context: '+json.dumps(dict(command=cxx,identity=identity,flags=flags),sort_keys=True))
 
 if __name__=='__main__': main()
