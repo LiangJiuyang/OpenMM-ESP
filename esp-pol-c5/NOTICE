@@ -13,10 +13,11 @@ AMOEBA, HIPPO and fixed-charge systems. The files were modified in 2026.
 The AMOEBA and HIPPO solvers started from two development versions of
 OpenMM.
 
-    AMOEBA ESP by Libin Lu
+    AMOEBA ESP by Jiuyang Liang and Libin Lu
     6a61bfc7fd672e95e51846a6318eef143abd300f
 
-    HIPPO ESP by Libin Lu, with contributions by Xuanzhao Gao
+    HIPPO ESP by Jiuyang Liang and Libin Lu, with contributions by
+    Xuanzhao Gao
     ca879135539c1fc77f9d5059dc3e7fe3333e9053
 
 GROMACS ESP by Libin Lu
