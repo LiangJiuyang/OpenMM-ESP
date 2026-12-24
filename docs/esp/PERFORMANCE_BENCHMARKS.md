@@ -13,7 +13,7 @@ The following table lists the benchmarks of this page. MD denotes molecular dyna
 
 The December measurements used the current kernels or kernels of the same speed. The November measurements used earlier versions of the kernels.
 
-At a cutoff of 0.7 nm and matched accuracy, an MD step of AMOEBA was 3.4–8.4× faster with C⁵ ESP and 4.0–12.0× faster with `ESPKernel` than with the PME of OpenMM 8.5.0. An MD step of HIPPO was 1.9–2.7× faster with the default ESP preset, and the force error of ESP was smaller. C⁵ ESP for HIPPO has a force error below 10⁻⁴. A step with C⁵ ESP was 1.4–3.3× faster than with the PME of this fork at this accuracy. It was 1.6–2.2× faster than with the PME of OpenMM 8.5.0, whose force error is 13 times that of C⁵ ESP. For fixed charges on the RTX PRO 6000 Blackwell, an evaluation with ESP was 1.7–2.1× faster than with the PME or LJPME of this fork at matched force and energy errors.
+At a cutoff of 0.7 nm and matched accuracy, an MD step of AMOEBA was 3.4–8.4× faster with C⁵ ESP and 4.0–12.0× faster with `ESPKernel` than with the PME of OpenMM 8.5.0. An MD step of HIPPO was 1.9–2.7× faster with the default ESP preset, and the force error of ESP was smaller. With this preset at a cutoff of 0.55 nm it was 2.2–3.2× faster than with this PME at 0.7 nm. C⁵ ESP for HIPPO has a force error below 10⁻⁴. A step with C⁵ ESP was 1.4–3.3× faster than with the PME of this fork at this accuracy. It was 1.6–2.2× faster than with the PME of OpenMM 8.5.0, whose force error is 13 times that of C⁵ ESP. For fixed charges on the RTX PRO 6000 Blackwell, an evaluation with ESP was 1.7–2.1× faster than with the PME or LJPME of this fork at matched force and energy errors.
 
 ## Definitions and methods
 
@@ -370,6 +370,44 @@ Water boxes of other sizes require the same mesh spacing. It is about 0.101 nm f
 A shorter cutoff has little effect on the time per step of PME in this fork. With a tolerance of 1.5 × 10⁻⁴ and 171,840 atoms, the fastest tested cutoff between 0.6 and 0.9 nm is 0.65 nm. The time per step at 0.65 nm is 3.744 ms on the RTX PRO 6000 Blackwell and 6.460 ms on the H100 PCIe. At 0.7 nm it is 3.868 and 6.478 ms.
 
 ESP at 0.6 nm with meshes of 120³ and 80³ points is 1.7× faster than PME at 0.65 nm on both GPUs. The force errors are 4.34 × 10⁻⁴ for ESP and 4.57 × 10⁻⁴ for PME. The value for ESP is the largest over five configurations of the smaller box. The value for PME is the largest over three configurations of the larger box.
+
+### HIPPO at a cutoff of 0.55 nm
+
+The following table compares the default ESP preset at a cutoff of 0.55 nm with the PME of OpenMM 8.5.0. The switching distance of ESP was 0.45 nm. Its Coulomb and dispersion meshes had 56³ and 45³ points for 21,480 atoms and 112³ and 90³ points for 171,840 atoms. PME used a tolerance of 2 × 10⁻⁴. The PME times at 0.7 nm are those of the [table at equal accuracy](#hippo-timings-and-force-errors). The next column gives the time at the fastest tested cutoff between 0.6 and 0.8 nm. On the L40S the longest tested cutoff was 0.7 nm. The ESP times are means of three runs. The PME times at the fastest cutoff are means of two or three runs.
+
+| Atoms | GPU | PME, 0.7 nm (ms/step) | PME, fastest cutoff (ms/step) | ESP, 0.55 nm (ms/step) | Speedup over PME at 0.7 nm | Speedup over PME at its fastest cutoff |
+|---:|---|---:|---:|---:|---:|---:|
+| 21,480 | RTX PRO 6000 Blackwell | 1.089 | 1.086 (0.7 nm) | 0.496 | 2.2× | 2.2× |
+| 21,480 | H100 PCIe | 2.385 | 2.191 (0.6 nm) | 0.735 | 3.2× | 3.0× |
+| 21,480 | L40S | 1.411 | 1.343 (0.65 nm) | 0.528 | 2.7× | 2.5× |
+| 171,840 | RTX PRO 6000 Blackwell | 5.397 | 5.025 (0.6 nm) | 2.115 | 2.6× | 2.4× |
+| 171,840 | H100 PCIe | 10.563 | 9.550 (0.65 nm) | 3.597 | 2.9× | 2.7× |
+| 171,840 | L40S | 7.095 | 6.786 (0.65 nm) | 2.765 | 2.6× | 2.5× |
+
+The following table gives the largest errors over five configurations of the smaller box or three of the larger one. The reference for each row is PME in double precision with the same cutoff. The force error of PME is larger at 0.6 and 0.65 nm than at 0.7 nm. At these two cutoffs it is 1.03–1.09 × 10⁻³ for 21,480 atoms and 1.03–1.32 × 10⁻³ for 171,840 atoms.
+
+| Atoms | Method | Cutoff (nm) | Coulomb / dispersion mesh | Forces | Induced dipoles | Energy (kJ/mol per atom) |
+|---:|---|---:|---:|---:|---:|---:|
+| 21,480 | PME, official OpenMM 8.5.0 | 0.7 | 90³ / 45³ | 9.83e-4 | 3.16e-4 | 3.56e-4 |
+| 21,480 | ESP, default preset | 0.55 | 56³ / 45³ | 7.17e-4 | 2.67e-4 | 8.17e-4 |
+| 171,840 | PME, official OpenMM 8.5.0 | 0.7 | 180³ / 90³ | 9.74e-4 | 3.21e-4 | 1.76e-4 |
+| 171,840 | ESP, default preset | 0.55 | 112³ / 90³ | 7.16e-4 | 2.68e-4 | 8.25e-4 |
+
+The dispersion mesh has a large influence on the force error at this cutoff. For 21,480 atoms and a Coulomb mesh of 56³ points, the force error is 8.77 × 10⁻⁴ with a dispersion mesh of 40³ points and 7.17 × 10⁻⁴ with 45³ points. The relative RMS difference between the forces at 0.55 nm and at 1.0 nm is 1.2 × 10⁻⁴.
+
+The following code selects the settings for 171,840 atoms. Water boxes of other sizes require the same mesh spacing. It is about 0.109 nm for the Coulomb mesh and 0.135 nm for the dispersion mesh.
+
+```python
+from openmm import app
+
+# force is the HippoNonbondedForce of the system
+force.setEwaldErrorTolerance(1e-5)
+force.setCutoffDistance(0.55)
+force.setSwitchingDistance(0.45)
+force.setESPParameters(5, 112, 112, 112)
+force.setDispersionESPParameters(90, 90, 90)
+context = app.create_hippo_esp_context(system, integrator)
+```
 
 The [source data](hippo_measurements.json) contain all runs of the HIPPO benchmarks and all errors in mixed precision.
 

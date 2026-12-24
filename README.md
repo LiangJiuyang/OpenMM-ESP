@@ -17,7 +17,7 @@
 
 OpenMM-ESP is a fork of OpenMM 8.5 with CUDA solvers for periodic molecular dynamics (MD) simulations. It supports the polarizable force fields **AMOEBA** and **HIPPO** and **fixed-charge** force fields. The solvers use Ewald summation with prolates (ESP). This method uses prolate spheroidal wave functions to split long-range interactions between direct space and a Fourier mesh. At equal cutoff and force accuracy, its electrostatic mesh is much coarser than that of particle mesh Ewald (PME). For 171,840 atoms of AMOEBA water at a cutoff of 0.7&nbsp;nm, PME uses 288³ mesh points. ESP uses 160³ points with `ESPC5Kernel` and 80³ points with `ESPKernel`.
 
-- **Performance.** For AMOEBA, a full MD step is 3.4–8.4× faster with C⁵ ESP and 4.0–12.0× faster with the kernel `ESPKernel` than with the PME of OpenMM 8.5.0. For HIPPO it is 1.9–2.7× faster with C³ ESP. C⁵ ESP matches the force accuracy of this PME for AMOEBA. `ESPKernel` for AMOEBA and C³ ESP for HIPPO have smaller force errors than this PME. For HIPPO the force error of C⁵ ESP is one fifth of that of C³ ESP. C⁵ ESP for HIPPO is 1.6–2.2× faster than the PME of OpenMM 8.5.0 and has one thirteenth of its force error. At a HIPPO force error below 10⁻⁴, C⁵ ESP is 1.4–3.3× faster than the PME of this fork. The superscript is the number of [continuous derivatives](#available-kernels) of the splitting function and the spreading window.
+- **Performance.** For AMOEBA, a full MD step is 3.4–8.4× faster with C⁵ ESP and 4.0–12.0× faster with the kernel `ESPKernel` than with the PME of OpenMM 8.5.0. For HIPPO it is 1.9–2.7× faster with C³ ESP. At a [shorter cutoff of 0.55&nbsp;nm](#hippo-at-a-shorter-cutoff) C³ ESP is 2.2–3.2× faster than this PME at 0.7&nbsp;nm. C⁵ ESP matches the force accuracy of this PME for AMOEBA. `ESPKernel` for AMOEBA and C³ ESP for HIPPO have smaller force errors than this PME. For HIPPO the force error of C⁵ ESP is one fifth of that of C³ ESP. C⁵ ESP for HIPPO is 1.6–2.2× faster than the PME of OpenMM 8.5.0 and has one thirteenth of its force error. At a HIPPO force error below 10⁻⁴, C⁵ ESP is 1.4–3.3× faster than the PME of this fork. The superscript is the number of [continuous derivatives](#available-kernels) of the splitting function and the spreading window.
 - **System size.** AMOEBA water with 11&nbsp;million atoms was simulated on a single H100&nbsp;PCIe GPU.
 - **Interactions.** ESP applies to fixed charges, permanent multipoles, induced dipoles and the r⁻⁶ dispersion of HIPPO and Lennard-Jones PME (LJPME). Triclinic cells are supported.
 - **Interface.** ESP is an option of the standard OpenMM force classes. PME remains the default.
@@ -113,6 +113,27 @@ The AMOEBA errors refer to the starting configuration. Each HIPPO error is the l
 </details>
 
 The benchmark page lists the individual runs. It also reports timings for [AMOEBA at longer cutoffs](docs/esp/PERFORMANCE_BENCHMARKS.md#amoeba-with-c5-esp) and for [HIPPO at higher accuracy](docs/esp/PERFORMANCE_BENCHMARKS.md#hippo-at-equal-accuracy).
+
+### HIPPO at a shorter cutoff
+
+A shorter cutoff reduces the number of atom pairs in direct space. In HIPPO the cutoff truncates only repulsion and charge transfer. The table compares C³ ESP at a cutoff of 0.55&nbsp;nm with the PME of OpenMM 8.5.0 at 0.7&nbsp;nm. The PME runs are those of the preceding section. Each ESP time is the mean of three runs.
+
+<table>
+  <thead>
+    <tr><th rowspan="2" align="left">System</th><th rowspan="2" align="left">GPU</th><th colspan="2">Time per step (ms)</th><th rowspan="2" align="right">Speedup</th></tr>
+    <tr><th align="right">PME, OpenMM&nbsp;8.5.0,<br>0.7&nbsp;nm</th><th align="right">C³&nbsp;ESP,<br>0.55&nbsp;nm</th></tr>
+  </thead>
+  <tbody>
+    <tr><td rowspan="3">Water<br>21,480&nbsp;atoms</td><td>RTX&nbsp;PRO&nbsp;6000</td><td align="right">1.09</td><td align="right">0.50</td><td align="right"><b>2.2×</b></td></tr>
+    <tr><td>H100&nbsp;PCIe</td><td align="right">2.39</td><td align="right">0.74</td><td align="right"><b>3.2×</b></td></tr>
+    <tr><td>L40S</td><td align="right">1.41</td><td align="right">0.53</td><td align="right"><b>2.7×</b></td></tr>
+    <tr><td rowspan="3">Water<br>171,840&nbsp;atoms</td><td>RTX&nbsp;PRO&nbsp;6000</td><td align="right">5.40</td><td align="right">2.12</td><td align="right"><b>2.6×</b></td></tr>
+    <tr><td>H100&nbsp;PCIe</td><td align="right">10.56</td><td align="right">3.60</td><td align="right"><b>2.9×</b></td></tr>
+    <tr><td>L40S</td><td align="right">7.09</td><td align="right">2.76</td><td align="right"><b>2.6×</b></td></tr>
+  </tbody>
+</table>
+
+With ESP the relative error is 7.2&nbsp;×&nbsp;10⁻⁴ for the forces and 2.7&nbsp;×&nbsp;10⁻⁴ for the induced dipoles. Both errors are smaller than those of the PME of OpenMM 8.5.0. The energy error is 8&nbsp;×&nbsp;10⁻⁴&nbsp;kJ/mol per atom with ESP and 1.8–3.6&nbsp;×&nbsp;10⁻⁴&nbsp;kJ/mol per atom with this PME. The ESP meshes were specified explicitly. The [benchmark page](docs/esp/PERFORMANCE_BENCHMARKS.md#hippo-at-a-cutoff-of-055-nm) gives the meshes and the code.
 
 ### Large systems at equal tolerance
 
