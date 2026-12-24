@@ -22,7 +22,7 @@ struct Coefficients {
     std::string nearMode="analytic", directTablesFingerprint="unused", correctionTablesFingerprint="unused", packedBn0123Fingerprint="unused";
     int tablePoints=0;
     int P, grid, order[4];
-    int subcells=1;
+    int subcells=1, smoothness=3;
     bool automatic=false, tighterSplit=false;
     Mesh mesh;
     double cs, cw, cutoff, psi0, c0, dipole, quadrupole, plasma;
@@ -352,11 +352,11 @@ inline std::string pmeSource(const std::string& input,const std::shared_ptr<Coef
             "#ifdef HIPPO_C3_SUBCELLS\n    const real scaled=x*(real)HIPPO_C3_SUBCELLS;\n    const int bin=min(HIPPO_C3_SUBCELLS-1,(int)scaled);\n    offset=offset*HIPPO_C3_SUBCELLS+bin*order;\n    x=scaled-bin-(real)0.5;\n#elif defined(HIPPO_C3_CENTERED_HORNER)\n    x -= (real)0.5;\n#endif");
     return replaceOne(text,"const real t = (real) 2*x - (real) 1;","const real t = (real) 2*x*x - (real) 1; // HIPPO_C3_EVEN_SPLIT_CHEB");
 }
-inline std::string analyticEvidence(const Coefficients& c,bool mixed) {
+inline std::string analyticEvidence(const Coefficients& c,const std::string& precision) {
     std::ostringstream out;out.imbue(std::locale::classic());out<<std::setprecision(17);
     out<<"{\"coefficient_id\":"<<quote(c.id)<<",\"coefficient_path\":"<<quote(c.path)<<",\"loaded_file_fingerprint\":"<<quote(c.fingerprint)
-       <<",\"model\":\"hippo\",\"method\":\"ESP\",\"P_charge\":"<<c.P<<",\"P_disp\":7,\"precision\":\""<<(mixed?"mixed":"unsupported")<<"\",\"cutoff_nm\":"<<c.cutoff<<",\"c_s\":"<<c.cs<<",\"c_w\":"<<c.cw
-       <<",\"reciprocal_q_cut\":"<<c.reciprocalCut<<",\"scalar_smoothness\":3,\"window_endpoint_order\":3,\"taper\":0,\"lane_coordinate\":\"dr-0.5\",\"spread_order\":"<<c.order[0]<<",\"d1_order\":"<<c.order[1]<<",\"d2_order\":"<<c.order[2]<<",\"d3_order\":"<<c.order[3]
+       <<",\"model\":\"hippo\",\"method\":\"ESP\",\"P_charge\":"<<c.P<<",\"P_disp\":7,\"precision\":\""<<precision<<"\",\"cutoff_nm\":"<<c.cutoff<<",\"c_s\":"<<c.cs<<",\"c_w\":"<<c.cw
+       <<",\"reciprocal_q_cut\":"<<c.reciprocalCut<<",\"scalar_smoothness\":"<<c.smoothness<<",\"window_endpoint_order\":"<<c.smoothness<<",\"taper\":0,\"lane_coordinate\":\"dr-0.5\",\"spread_order\":"<<c.order[0]<<",\"d1_order\":"<<c.order[1]<<",\"d2_order\":"<<c.order[2]<<",\"d3_order\":"<<c.order[3]
        <<",\"electrostatic_grid\":["<<c.grid<<','<<c.grid<<','<<c.grid<<"],\"dispersion_grid\":["<<c.grid<<','<<c.grid<<','<<c.grid<<"],\"far_radial_orders\":[";
     for(int m=0;m<6;m++){if(m)out<<',';out<<c.far[m].size();}
     out<<"],\"cutoff_radial_bn\":[";
@@ -364,9 +364,9 @@ inline std::string analyticEvidence(const Coefficients& c,bool mixed) {
     out<<"],\"split_order\":"<<c.split.size()<<",\"dispersion_policy\":\"plain_P7_same_fixed_grid\",\"near_mode\":\"same_scalar_analytic_mixed_chebyshev\",\"legacy_near_tables_unused\":true,\"fourier_policy\":\""<<(c.P==5 ? "bandlimited_at_independent_reciprocal_q_cut_over_rc" : "bandlimited_at_c_s_over_rc")<<"\"}";return out.str();
 }
 
-inline std::string evidence(const Coefficients& c,bool mixed) {
+inline std::string evidence(const Coefficients& c,const std::string& precision) {
     const bool table=c.nearMode=="table";
-    std::string text=analyticEvidence(c,mixed);
+    std::string text=analyticEvidence(c,precision);
     if (c.automatic) {
         const auto fixed = axes(std::array<int, 3>{{c.grid, c.grid, c.grid}});
         text = replaceOne(text, "\"electrostatic_grid\":"+fixed, "\"electrostatic_grid\":"+axes(c.mesh.fft)+

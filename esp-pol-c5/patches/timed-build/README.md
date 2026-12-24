@@ -1,6 +1,6 @@
 # Settings of the updated timings
 
-The paper times AMOEBA and HIPPO water with an updated build of the fork. That build read the window and the split from coefficient files. The [integrated solver](https://github.com/LiangJiuyang/OpenMM-ESP/blob/main/docs/esp/INTEGRATED.md) has the same kernels, but it accepts only its built-in coefficients for AMOEBA and only C³ files for HIPPO. The two patches here add the missing file readers. With them, the integrated solver runs every ESP setting of the updated timings.
+The paper times AMOEBA and HIPPO water with an updated build of the fork. That build read the window and the split from coefficient files. The [integrated solver](https://github.com/LiangJiuyang/OpenMM-ESP/blob/main/docs/esp/INTEGRATED.md) has the same kernels, but it reads coefficient files only for C³ ESP of HIPPO. The two patches here add the missing file readers. With them, commit `b993c20` of the integrated solver runs every ESP setting of the updated timings. Later versions include the C⁵ functions for HIPPO as `HippoNonbondedForce.ESPC5Kernel` and do not need a patch for them.
 
 The patches change the solver in the root of this repository. They have nothing to do with the packaged sources in `esp-pol-c5/OpenMM` and `esp-pol-c5/variants`, which hold the original builds of the paper.
 
@@ -11,11 +11,12 @@ The patches change the solver in the root of this repository. They have nothing 
 
 ## Apply and build
 
-Run these commands in a fresh clone, from its root. The patches were made for the solver sources of commit `dc069b9`.
+Run these commands in a new directory. The patches apply to the solver sources of commit `b993c20`.
 
 ```sh
 git clone https://github.com/LiangJiuyang/OpenMM-ESP.git openmm-timed
 cd openmm-timed
+git checkout b993c20
 git apply esp-pol-c5/patches/timed-build/amoeba-profiles.patch
 git apply esp-pol-c5/patches/timed-build/hippo-c5-profiles.patch
 ```

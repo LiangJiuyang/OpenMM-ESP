@@ -31,11 +31,12 @@
 #include "TestHippoNonbondedForce.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 
 
 // Geometry and induced-field caches must refresh after positions change. Compare
 // an existing Context against an independently created Context at every frame.
-static void testHippoEspCacheRefresh() {
+static void testHippoEspCacheRefresh(HippoNonbondedForce::ReciprocalSpaceKernelType kernelType) {
     const Vec3 boxX(2.4, 0, 0), boxY(0.17, 2.2, 0), boxZ(0.09, 0.13, 2.1);
     const vector<vector<double> > coefficientSets = {
         {1.0}, {0.042, 0.635, 0.414}, {0.0, -0.3, 0.0, 1.3}
@@ -48,7 +49,7 @@ static void testHippoEspCacheRefresh() {
         buildWaterSystem(system, 2, force);
         system.setDefaultPeriodicBoxVectors(boxX, boxY, boxZ);
         force->setNonbondedMethod(HippoNonbondedForce::PME);
-        force->setReciprocalSpaceKernelType(HippoNonbondedForce::ESPKernel);
+        force->setReciprocalSpaceKernelType(kernelType);
         force->setExtrapolationCoefficients(coefficients);
         force->setCutoffDistance(0.7);
         force->setSwitchingDistance(0.6);
@@ -94,7 +95,7 @@ static void testHippoEspCacheRefresh() {
             }
             const double f = sqrt(df2/max(f2, 1e-30));
             const double d = sqrt(dd2/max(d2, 1e-30));
-            cout << "HIPPO cache refresh, coefficients " << coefficients.size()
+            cout << "HIPPO cache refresh, kernel " << kernelType << " coefficients " << coefficients.size()
                  << " frame " << frame << ": energy " << e << " force " << f << " dipole " << d << endl;
             ASSERT(e < limit);
             ASSERT(f < limit);
@@ -261,12 +262,189 @@ static void testDeterministicForces(HippoNonbondedForce::ReciprocalSpaceKernelTy
     }
 }
 
+struct C5Options {
+    HippoNonbondedForce::ReciprocalSpaceKernelType kernelType = HippoNonbondedForce::ESPC5Kernel;
+    double cutoff = 0.7, tolerance = 1e-5;
+    vector<int> mesh = {0, 0, 0}, dispersionMesh = {0, 0, 0};
+    int order = 0;
+};
+
+static HippoNonbondedForce* buildC5System(System& system, int numWaters, const Vec3* box, const C5Options& options) {
+    HippoNonbondedForce* force = new HippoNonbondedForce();
+    buildWaterSystem(system, numWaters, force);
+    system.setDefaultPeriodicBoxVectors(box[0], box[1], box[2]);
+    force->setNonbondedMethod(HippoNonbondedForce::PME);
+    force->setReciprocalSpaceKernelType(options.kernelType);
+    force->setCutoffDistance(options.cutoff);
+    force->setSwitchingDistance(options.cutoff-0.1);
+    force->setEwaldErrorTolerance(options.tolerance);
+    force->setESPParameters(options.order, options.mesh[0], options.mesh[1], options.mesh[2]);
+    force->setDispersionESPParameters(options.dispersionMesh[0], options.dispersionMesh[1], options.dispersionMesh[2]);
+    return force;
+}
+
+/**
+ * Compare the forces and induced dipoles of the C5 kernel to the ones of PME, for a rectangular and a triclinic box, for two cutoffs
+ * and for automatic and explicit meshes.  The limits are about twice the largest errors, which are the same in all precisions.
+ */
+static void testC5Accuracy() {
+    const vector<Vec3> positions = buildTiledWaterDimerPositions(4, 4, 4, Vec3(0.3, 0.2, 0.2), Vec3(0.55, 0.45, 0.45));
+    const Vec3 rectangular[3] = {Vec3(2.2, 0, 0), Vec3(0, 1.9, 0), Vec3(0, 0, 1.85)};
+    const Vec3 triclinic[3] = {Vec3(2.25, 0, 0), Vec3(0.35, 1.9, 0), Vec3(-0.3, 0.4, 1.9)};
+    auto evaluate = [&](const Vec3* box, const C5Options& options, vector<Vec3>& dipoles, vector<int>& mesh) {
+        System system;
+        HippoNonbondedForce* force = buildC5System(system, positions.size()/3, box, options);
+        VerletIntegrator integrator(0.001);
+        Context context(system, integrator, platform);
+        context.setPositions(positions);
+        const vector<Vec3> forces = context.getState(State::Forces).getForces();
+        force->getInducedDipoles(context, dipoles);
+        double alpha;
+        force->getPMEParametersInContext(context, alpha, mesh[0], mesh[1], mesh[2]);
+        force->getDPMEParametersInContext(context, alpha, mesh[3], mesh[4], mesh[5]);
+        return forces;
+    };
+    for (const Vec3* box : {rectangular, triclinic})
+        for (double cutoff : {0.6, 0.9}) {
+            const double forceLimit = (cutoff == 0.6 ? 6e-4 : 6e-5), dipoleLimit = (cutoff == 0.6 ? 1.2e-4 : 2.5e-5);
+            vector<Vec3> referenceDipoles, dipoles;
+            vector<int> mesh(6);
+            C5Options reference;
+            reference.kernelType = HippoNonbondedForce::PMEKernel;
+            reference.cutoff = cutoff;
+            reference.tolerance = 1e-6;
+            const vector<Vec3> referenceForces = evaluate(box, reference, referenceDipoles, mesh);
+            for (int refined = 0; refined < (box == triclinic ? 2 : 1); refined++) {
+                C5Options options;
+                options.cutoff = cutoff;
+                if (refined == 1) {
+                    options.mesh = {50, 48, 54};
+                    options.dispersionMesh = {40, 36, 42};
+                }
+                const vector<Vec3> forces = evaluate(box, options, dipoles, mesh);
+                const double forceError = getRelativeDifference(forces, referenceForces);
+                const double dipoleError = getRelativeDifference(dipoles, referenceDipoles);
+                cout << "HIPPO C5, " << (box == rectangular ? "rectangular" : "triclinic") << " box, cutoff " << cutoff << ", mesh "
+                     << mesh[0] << " " << mesh[1] << " " << mesh[2] << ", dispersion mesh " << mesh[3] << " " << mesh[4] << " " << mesh[5]
+                     << ": relative error of the forces " << forceError << ", of the dipoles " << dipoleError << endl;
+                ASSERT(forceError < forceLimit);
+                ASSERT(dipoleError < dipoleLimit);
+                for (int i = 0; i < 6; i++) {
+                    if (refined == 1)
+                        ASSERT_EQUAL(i < 3 ? options.mesh[i] : options.dispersionMesh[i-3], mesh[i]);
+                    const double length = sqrt(box[i%3].dot(box[i%3]));
+                    ASSERT(mesh[i] >= (i < 3 ? 10.2 : 4.8)*length/cutoff-1e-9);
+                }
+            }
+        }
+}
+
+/**
+ * The force must be the derivative of the energy, also after the box has changed.
+ */
+static void testC5Consistency() {
+    const string precision = platform.getPropertyDefaultValue("Precision");
+    const vector<Vec3> positions = buildTiledWaterDimerPositions(3, 4, 4, Vec3(0.3, 0.2, 0.2), Vec3(0.6, 0.45, 0.45));
+    const Vec3 box[3] = {Vec3(1.9, 0, 0), Vec3(0.2, 1.9, 0), Vec3(0.1, -0.3, 1.9)};
+    const Vec3 newBox[3] = {Vec3(1.95, 0, 0), Vec3(0.25, 1.93, 0), Vec3(0.05, -0.25, 1.91)};
+    C5Options options;
+    options.mesh = {30, 30, 30};
+    options.dispersionMesh = {16, 16, 16};
+    System system;
+    buildC5System(system, positions.size()/3, box, options);
+    VerletIntegrator integrator(0.001);
+    Context context(system, integrator, platform);
+    context.setPositions(positions);
+    const vector<Vec3> oldForces = context.getState(State::Forces).getForces();
+    context.setPeriodicBoxVectors(newBox[0], newBox[1], newBox[2]);
+    context.setPositions(positions);
+    const vector<Vec3> forces = context.getState(State::Forces).getForces();
+    ASSERT(getRelativeDifference(forces, oldForces) > 1e-3);
+
+    // A new Context with this box must give the same forces.
+
+    system.setDefaultPeriodicBoxVectors(newBox[0], newBox[1], newBox[2]);
+    VerletIntegrator freshIntegrator(0.001);
+    Context fresh(system, freshIntegrator, platform);
+    fresh.setPositions(positions);
+    ASSERT(getRelativeDifference(forces, fresh.getState(State::Forces).getForces()) < (precision == "double" ? 1e-9 : 1e-4));
+
+    // Move all atoms along the force.
+
+    double norm = 0.0;
+    for (const Vec3& f : forces)
+        norm += f.dot(f);
+    norm = sqrt(norm);
+    const double step = (precision == "double" ? 1e-4 : 2e-3);
+    double energy[2];
+    for (int i = 0; i < 2; i++) {
+        vector<Vec3> moved(positions);
+        for (int j = 0; j < (int) moved.size(); j++)
+            moved[j] += forces[j]*((i-0.5)*step/norm);
+        context.setPositions(moved);
+        energy[i] = context.getState(State::Energy).getPotentialEnergy();
+    }
+    ASSERT_EQUAL_TOL(norm, (energy[0]-energy[1])/step, (precision == "double" ? 1e-4 : 1e-2));
+}
+
+/**
+ * The C5 kernel accepts only the settings that its functions support.  It does not use the environment variables of the C3 profiles.
+ */
+static void testC5Settings() {
+    const Vec3 box[3] = {Vec3(2, 0, 0), Vec3(0, 2, 0), Vec3(0, 0, 2)};
+    auto computeEnergy = [&](const C5Options& options) {
+        System system;
+        buildC5System(system, 2, box, options);
+        VerletIntegrator integrator(0.001);
+        Context context(system, integrator, platform);
+        context.setPositions(getWaterDimerPositions());
+        return context.getState(State::Energy).getPotentialEnergy();
+    };
+    const double expected = computeEnergy(C5Options());
+
+    // The functions and the automatic meshes do not depend on the tolerance.
+
+    C5Options valid;
+    valid.tolerance = 0.1;
+    valid.order = 5;
+    ASSERT_EQUAL_TOL(expected, computeEnergy(valid), 1e-6);
+#ifndef WIN32
+    setenv("OPENMM_HIPPO_C3_COEFFICIENTS", "missing.profile", 1);
+    const double energy = computeEnergy(C5Options());
+    unsetenv("OPENMM_HIPPO_C3_COEFFICIENTS");
+    ASSERT_EQUAL_TOL(expected, energy, 1e-6);
+#endif
+    C5Options invalid[5];
+    invalid[0].tolerance = 5e-6;
+    invalid[1].order = 6;
+    invalid[2].order = 7;
+    invalid[3].cutoff = -0.7;
+    invalid[3].mesh = invalid[3].dispersionMesh = {30, 30, 30};
+    invalid[4].mesh = {1200, 1200, 1200};
+    for (const C5Options& options : invalid) {
+        bool threw = false;
+        try {
+            computeEnergy(options);
+        }
+        catch (const OpenMMException& e) {
+            threw = (string(e.what()).find("C5 ESP") != string::npos);
+        }
+        ASSERT(threw);
+    }
+}
+
 void runPlatformTests() {
     testAutomaticMeshAtLooseTolerances();
     testDeterministicForces(HippoNonbondedForce::PMEKernel);
     testDeterministicForces(HippoNonbondedForce::ESPKernel);
+    testDeterministicForces(HippoNonbondedForce::ESPC5Kernel);
     testHippoDampingPolicy();
-    testHippoEspCacheRefresh();
+    testHippoEspCacheRefresh(HippoNonbondedForce::ESPKernel);
+    testHippoEspCacheRefresh(HippoNonbondedForce::ESPC5Kernel);
     testNeighborListGrowth();
     runHippoEspTests();
+    testC5Accuracy();
+    testC5Consistency();
+    testC5Settings();
+    testNeutralizingPlasmaCorrection(HippoNonbondedForce::ESPC5Kernel);
 }

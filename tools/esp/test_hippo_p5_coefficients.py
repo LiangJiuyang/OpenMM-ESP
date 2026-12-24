@@ -30,7 +30,7 @@ int main(int argc, char** argv) {
         auto dispersion = hippoD6C3::configure(&owner, electrostatics);
         std::vector<float> direct[6], correction[6];
         hippoC3::buildNativeTables(*electrostatics, 4096, direct, correction);
-        std::cout << hippoD6C3::coulombEvidence(hippoC3::evidence(*electrostatics,true), dispersion);
+        std::cout << hippoD6C3::coulombEvidence(hippoC3::evidence(*electrostatics,"mixed"), dispersion);
         return 0;
     } catch (const std::exception& error) {
         std::cerr << error.what();

@@ -1309,7 +1309,6 @@ plugins/amoeba/openmmapi/include/openmm/AmoebaGeneralizedKirkwoodForce.h
 plugins/amoeba/openmmapi/include/openmm/AmoebaTorsionTorsionForce.h
 plugins/amoeba/openmmapi/include/openmm/AmoebaVdwForce.h
 plugins/amoeba/openmmapi/include/openmm/AmoebaWcaDispersionForce.h
-plugins/amoeba/openmmapi/include/openmm/HippoNonbondedForce.h
 plugins/amoeba/openmmapi/include/openmm/amoebaKernels.h
 plugins/amoeba/openmmapi/include/openmm/internal/AmoebaGeneralizedKirkwoodForceImpl.h
 plugins/amoeba/openmmapi/include/openmm/internal/AmoebaMultipoleForceImpl.h
@@ -1327,7 +1326,6 @@ plugins/amoeba/openmmapi/src/AmoebaVdwForce.cpp
 plugins/amoeba/openmmapi/src/AmoebaVdwForceImpl.cpp
 plugins/amoeba/openmmapi/src/AmoebaWcaDispersionForce.cpp
 plugins/amoeba/openmmapi/src/AmoebaWcaDispersionForceImpl.cpp
-plugins/amoeba/openmmapi/src/HippoNonbondedForce.cpp
 plugins/amoeba/openmmapi/src/HippoNonbondedForceImpl.cpp
 plugins/amoeba/platforms/common/CMakeLists.txt
 plugins/amoeba/platforms/common/src/CommonAmoebaKernelSources.cpp.in
@@ -1425,7 +1423,6 @@ plugins/amoeba/platforms/reference/tests/TestReferenceAmoebaExtrapolatedPolariza
 plugins/amoeba/platforms/reference/tests/TestReferenceAmoebaGeneralizedKirkwoodForce.cpp
 plugins/amoeba/platforms/reference/tests/TestReferenceAmoebaTorsionTorsionForce.cpp
 plugins/amoeba/platforms/reference/tests/TestReferenceAmoebaVdwForce.cpp
-plugins/amoeba/platforms/reference/tests/TestReferenceHippoNonbondedForce.cpp
 plugins/amoeba/platforms/reference/tests/TestReferenceWcaDispersionForce.cpp
 plugins/amoeba/serialization/include/openmm/serialization/AmoebaGeneralizedKirkwoodForceProxy.h
 plugins/amoeba/serialization/include/openmm/serialization/AmoebaMultipoleForceProxy.h
@@ -1444,7 +1441,6 @@ plugins/amoeba/serialization/tests/TestSerializeAmoebaGeneralizedKirkwoodForce.c
 plugins/amoeba/serialization/tests/TestSerializeAmoebaTorsionTorsionForce.cpp
 plugins/amoeba/serialization/tests/TestSerializeAmoebaVdwForce.cpp
 plugins/amoeba/serialization/tests/TestSerializeAmoebaWcaDispersionForce.cpp
-plugins/amoeba/serialization/tests/TestSerializeHippoNonbondedForce.cpp
 plugins/amoeba/tests/TestAmoebaExtrapolatedPolarization.h
 plugins/amoeba/tests/TestAmoebaGeneralizedKirkwoodForce.h
 plugins/amoeba/tests/TestAmoebaMultipoleForce.h

@@ -9,7 +9,7 @@
 namespace hippoD6C3 {
 struct Coefficients {
     std::string id,path,fingerprint,evaluator;
-    int P=0,grid=42,coulombGrid=42,spreadOrder=0,d1Order=0,degree=0,intervals=0,nodes=0;
+    int P=0,grid=42,coulombGrid=42,spreadOrder=0,d1Order=0,degree=0,intervals=0,nodes=0,smoothness=3;
     double cs=0,cw=0,cutoff=0,qmax=0,self=0,zero=0;
     std::vector<double> h,hermite,fourier;
     std::vector<float> spread,d1,inv;
@@ -323,12 +323,12 @@ inline std::string coulombEvidence(const std::string& input,const std::shared_pt
     }
     return text;
 }
-inline std::string evidence(const Coefficients& c,int pc,int nx,int ny,int nz,bool useFloatHermite=false){
+inline std::string evidence(const Coefficients& c,int pc,int nx,int ny,int nz,const std::string& precision,bool useFloatHermite=false){
     std::ostringstream o;o.imbue(std::locale::classic());o<<std::setprecision(17);
     o<<"{\"coefficient_id\":"<<quote(c.id)<<",\"coefficient_path\":"<<quote(c.path)<<",\"loaded_file_fingerprint\":"<<quote(c.fingerprint)
      <<",\"model\":\"hippo\",\"method\":\"ESP\",\"P_charge\":"<<pc<<",\"P_disp\":"<<c.P<<",\"evaluator\":"<<quote(c.evaluator)
-     <<",\"precision\":\"mixed\",\"near_precision\":"<<quote(useFloatHermite && c.evaluator=="hermite" ? "float32" : "float64")<<",\"fourier_precision\":\"float64\",\"window_precision\":\"float32\",\"deconvolution_precision\":\"float32\""
-     <<",\"scalar_smoothness\":3,\"window_endpoint_order\":3,\"cutoff_nm\":"<<c.cutoff<<",\"c_s\":"<<c.cs<<",\"c_w\":"<<c.cw
+     <<",\"precision\":"<<quote(precision)<<",\"near_precision\":"<<quote(useFloatHermite && c.evaluator=="hermite" ? "float32" : "float64")<<",\"fourier_precision\":\"float64\",\"window_precision\":\"float32\",\"deconvolution_precision\":\"float32\""
+     <<",\"scalar_smoothness\":"<<c.smoothness<<",\"window_endpoint_order\":"<<c.smoothness<<",\"cutoff_nm\":"<<c.cutoff<<",\"c_s\":"<<c.cs<<",\"c_w\":"<<c.cw
      <<",\"scalar_h_degree\":"<<c.degree<<",\"spread_order\":"<<c.spreadOrder<<",\"d1_order\":"<<c.d1Order<<",\"hermite_points\":"<<c.intervals
      <<",\"fourier_nodes\":"<<c.nodes<<",\"fourier_qmax\":"<<c.qmax<<",\"self_value\":"<<c.self<<",\"fourier_zero\":"<<c.zero
      <<",\"electrostatic_grid\":"<<hippoC3::axes(c.automatic ? c.chargeMesh.fft : std::array<int, 3>{{c.coulombGrid, c.coulombGrid, c.coulombGrid}})<<",\"dispersion_grid\":["<<nx<<','<<ny<<','<<nz<<"]"

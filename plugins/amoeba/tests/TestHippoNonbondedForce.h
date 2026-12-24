@@ -458,9 +458,11 @@ void testReciprocalSpaceKernelType() {
     ASSERT_EQUAL(HippoNonbondedForce::PMEKernel, force.getReciprocalSpaceKernelType());
     force.setReciprocalSpaceKernelType(HippoNonbondedForce::ESPKernel);
     ASSERT_EQUAL(HippoNonbondedForce::ESPKernel, force.getReciprocalSpaceKernelType());
+    force.setReciprocalSpaceKernelType(HippoNonbondedForce::ESPC5Kernel);
+    ASSERT_EQUAL(HippoNonbondedForce::ESPC5Kernel, force.getReciprocalSpaceKernelType());
     bool threw = false;
     try {
-        force.setReciprocalSpaceKernelType(static_cast<HippoNonbondedForce::ReciprocalSpaceKernelType>(2));
+        force.setReciprocalSpaceKernelType(static_cast<HippoNonbondedForce::ReciprocalSpaceKernelType>(3));
     }
     catch (const OpenMMException&) {
         threw = true;
@@ -2069,9 +2071,9 @@ void testNeutralizingPlasmaCorrection(HippoNonbondedForce::ReciprocalSpaceKernel
     System system;
     HippoNonbondedForce* force = new HippoNonbondedForce();
     force->setNonbondedMethod(HippoNonbondedForce::PME);
-    if (kernelType == HippoNonbondedForce::ESPKernel) {
+    if (kernelType != HippoNonbondedForce::PMEKernel) {
         force->setReciprocalSpaceKernelType(kernelType);
-        force->setEwaldErrorTolerance(1e-6);
+        force->setEwaldErrorTolerance(kernelType == HippoNonbondedForce::ESPC5Kernel ? 1e-5 : 1e-6);
     }
     system.addForce(force);
     vector<double> d(3, 0.0), q(9, 0.0);
@@ -2103,7 +2105,7 @@ void testNeutralizingPlasmaCorrection(HippoNonbondedForce::ReciprocalSpaceKernel
     force->setParticleParameters(0, 2.0, d, q, 6.0, 50.0, 5000.0, 400.0, 0.04, 1.5, -2.4233, 40.0, 0.001, HippoNonbondedForce::NoAxisType, -1, -1, -1);
     force->updateParametersInContext(context);
     double energy3 = context.getState(State::Energy).getPotentialEnergy();
-    if (kernelType == HippoNonbondedForce::ESPKernel) {
+    if (kernelType != HippoNonbondedForce::PMEKernel) {
         context.reinitialize(true);
         double energy3Reinitialized = context.getState(State::Energy).getPotentialEnergy();
         ASSERT_EQUAL_TOL(energy3, energy3Reinitialized, 1e-4);

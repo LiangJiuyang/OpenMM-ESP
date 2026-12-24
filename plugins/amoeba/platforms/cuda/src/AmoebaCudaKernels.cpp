@@ -119,7 +119,7 @@ void CudaCalcHippoNonbondedForceKernel::initialize(const System& system, const H
     // SM 12.0 has low FP64 throughput. Use the mixed Hermite evaluator for the
     // standard ESP tier and schedule its pair and field kernels independently.
     bool tuneEsp = useStandardDamping && cu.getComputeCapability() == 12.0 &&
-            force.getReciprocalSpaceKernelType() == HippoNonbondedForce::ESPKernel;
+            force.getReciprocalSpaceKernelType() != HippoNonbondedForce::PMEKernel;
     useBlackwellStandardEsp = tuneEsp;
     CommonCalcHippoNonbondedForceKernel::initialize(system, force);
     if (tuneEsp) {

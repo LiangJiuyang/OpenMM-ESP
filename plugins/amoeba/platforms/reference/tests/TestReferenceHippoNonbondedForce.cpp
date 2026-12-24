@@ -36,14 +36,16 @@ void runPlatformTests() {
     buildWaterSystem(system, 2, force);
     system.setDefaultPeriodicBoxVectors(Vec3(2, 0, 0), Vec3(0, 2, 0), Vec3(0, 0, 2));
     force->setNonbondedMethod(HippoNonbondedForce::PME);
-    force->setReciprocalSpaceKernelType(HippoNonbondedForce::ESPKernel);
-    VerletIntegrator integrator(0.001);
-    bool threw = false;
-    try {
-        Context context(system, integrator, platform);
+    for (auto kernelType : {HippoNonbondedForce::ESPKernel, HippoNonbondedForce::ESPC5Kernel}) {
+        force->setReciprocalSpaceKernelType(kernelType);
+        VerletIntegrator integrator(0.001);
+        bool threw = false;
+        try {
+            Context context(system, integrator, platform);
+        }
+        catch (const OpenMMException&) {
+            threw = true;
+        }
+        ASSERT(threw);
     }
-    catch (const OpenMMException&) {
-        threw = true;
-    }
-    ASSERT(threw);
 }

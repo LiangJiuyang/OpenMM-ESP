@@ -432,7 +432,7 @@ def main():
     p.add_argument("--ref-epsilon", type=float, default=1e-8)
     p.add_argument("--vdw-cutoff", type=float, default=0.9)
     p.add_argument("--method", action="append", choices=["pme", "esp", "esp-c5"],
-                   help="esp is ESPKernel, esp-c5 is ESPC5Kernel (AMOEBA in the integrated build)")
+                   help="esp is ESPKernel, esp-c5 is ESPC5Kernel (integrated build only)")
     p.add_argument("--cutoff", type=float, default=0.9)
     p.add_argument("--tol", type=float, default=1e-4)
     p.add_argument("--cutoffs", default="0.9")

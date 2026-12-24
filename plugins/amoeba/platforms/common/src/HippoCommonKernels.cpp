@@ -32,6 +32,7 @@
 #include "EspDispersionSplit.h"
 #include "HippoEspPswf.h"
 #include "HippoC3Coefficients.h"
+#include "HippoC5Coefficients.h"
 #include "HippoD6C3Coefficients.h"
 #include "HippoNearCache.h"
 #include "HippoNearRuntime.h"
@@ -55,6 +56,10 @@ using namespace OpenMM;
 using namespace std;
 
 namespace {
+
+static const char* getPrecisionName(ComputeContext& cc) {
+    return (cc.getUseDoublePrecision() ? "double" : cc.getUseMixedPrecision() ? "mixed" : "single");
+}
 
 static array<int, 3> selectPeriodicEspGrid(ComputeContext& cc, const System& system,
         const hippopswf::EspCoefficients& coefficients, double cutoff, array<int, 3> grid) {
@@ -285,15 +290,19 @@ void CommonCalcHippoNonbondedForceKernel::initialize(const System& system, const
     if (extrapolationCoefficients.empty())
         throw OpenMMException("HippoNonbondedForce: at least one extrapolation coefficient is required");
     usePeriodic = (force.getNonbondedMethod() == HippoNonbondedForce::PME);
-    useESPKernel = (usePeriodic && force.getReciprocalSpaceKernelType() == HippoNonbondedForce::ESPKernel);
+    useESPKernel = (usePeriodic && force.getReciprocalSpaceKernelType() != HippoNonbondedForce::PMEKernel);
+    const bool useC5 = (useESPKernel && force.getReciprocalSpaceKernelType() == HippoNonbondedForce::ESPC5Kernel);
     ewaldErrorTolerance = force.getEwaldErrorTolerance();
     int requestedEspOrder, espNx, espNy, espNz, dispersionEspNx, dispersionEspNy, dispersionEspNz;
     force.getESPParameters(requestedEspOrder, espNx, espNy, espNz);
     force.getDispersionESPParameters(dispersionEspNx, dispersionEspNy, dispersionEspNz);
-    if (useESPKernel && (!isfinite(ewaldErrorTolerance) || ewaldErrorTolerance < 5e-7 || ewaldErrorTolerance > 0.1))
-        throw OpenMMException("HippoNonbondedForce: ESP requires an Ewald error tolerance between 5e-7 and 0.1");
-    const int periodicEspOrder = (useESPKernel ? (requestedEspOrder == 0 ?
-            hippopswf::select_periodic_hippo_esp_order(ewaldErrorTolerance) : requestedEspOrder) : 0);
+    if (useESPKernel && (!isfinite(ewaldErrorTolerance) || ewaldErrorTolerance < (useC5 ? 1e-5 : 5e-7) || ewaldErrorTolerance > 0.1))
+        throw OpenMMException(useC5 ? "HippoNonbondedForce: C5 ESP requires an Ewald error tolerance between 1e-5 and 0.1" :
+                "HippoNonbondedForce: ESP requires an Ewald error tolerance between 5e-7 and 0.1");
+    if (useC5 && requestedEspOrder != 0 && requestedEspOrder != hippoC5::Order)
+        throw OpenMMException("HippoNonbondedForce: C5 ESP requires an interpolation order of 0 or 5");
+    const int periodicEspOrder = (!useESPKernel ? 0 : useC5 ? hippoC5::Order : requestedEspOrder == 0 ?
+            hippopswf::select_periodic_hippo_esp_order(ewaldErrorTolerance) : requestedEspOrder);
     if (useESPKernel) {
         const int minGrid = 2*periodicEspOrder;
         if ((espNx != 0 && (espNx < minGrid || espNy < minGrid || espNz < minGrid)) ||
@@ -305,24 +314,44 @@ void CommonCalcHippoNonbondedForceKernel::initialize(const System& system, const
     useDispersionPme = (usePeriodic && !useEspDispersion);
     if (useESPKernel && dispersionEspNx != 0 && !useEspDispersion)
         throw OpenMMException("HippoNonbondedForce: explicit dispersion ESP grids require single-device CUDA periodic ESP");
-    // Portable explicit C3/S6 configuration. Unset controls preserve all existing paths.
-    const auto hippoC3Coeffs = hippoC3::configure(this, periodicEspOrder, force.getCutoffDistance(),
-            usePeriodic, useESPKernel, cc.getUseMixedPrecision(), useEspDispersion,
-            force.getEwaldErrorTolerance());
-    const auto hippoD6Coeffs = hippoD6C3::configure(this, hippoC3Coeffs);
+    if (useC5) {
+        // The functions are built in.  The environment variables for the C3 profiles are ignored.
+        if (!useEspDispersion)
+            throw OpenMMException("HippoNonbondedForce: C5 ESP is only supported on the CUDA platform");
+        if (!isfinite(force.getCutoffDistance()) || force.getCutoffDistance() <= 0)
+            throw OpenMMException("HippoNonbondedForce: C5 ESP requires a finite, positive cutoff");
+        hippoC5::configure(this, force.getCutoffDistance());
+    }
+    else {
+        // Portable explicit C3/S6 configuration. Unset controls preserve all existing paths.
+        hippoD6C3::configure(this, hippoC3::configure(this, periodicEspOrder, force.getCutoffDistance(),
+                usePeriodic, useESPKernel, cc.getUseMixedPrecision(), useEspDispersion, force.getEwaldErrorTolerance()));
+    }
+    const auto hippoC3Coeffs = hippoC3::get(this);
+    const auto hippoD6Coeffs = hippoD6C3::get(this);
     Vec3 box[3];
     system.getDefaultPeriodicBoxVectors(box[0], box[1], box[2]);
     const array<double, 3> lengths{{sqrt(box[0].dot(box[0])), sqrt(box[1].dot(box[1])), sqrt(box[2].dot(box[2]))}};
     const bool high = (hippoC3Coeffs && !hippoC3Coeffs->tighterSplit && hippoC3Coeffs->id != "HIPPO-C3-PME-Coulomb-v1");
     if (hippoC3Coeffs && hippoC3Coeffs->automatic) {
-        const auto chargeTargets = hippoC3::meshTargets(lengths, force.getCutoffDistance(), ewaldErrorTolerance,
-                high, false, {espNx, espNy, espNz}, hippoC3Coeffs->reciprocalCut);
-        const auto dispersionTargets = hippoC3::meshTargets(lengths, force.getCutoffDistance(), ewaldErrorTolerance,
-                high, true, {dispersionEspNx, dispersionEspNy, dispersionEspNz});
+        const array<int, 3> chargeGrid{{espNx, espNy, espNz}}, dispersionGrid{{dispersionEspNx, dispersionEspNy, dispersionEspNz}};
+        const auto chargeTargets = (useC5 ?
+                hippoC5::meshTargets(lengths, force.getCutoffDistance(), hippoC5::PointsPerCutoff, chargeGrid) :
+                hippoC3::meshTargets(lengths, force.getCutoffDistance(), ewaldErrorTolerance, high, false, chargeGrid, hippoC3Coeffs->reciprocalCut));
+        const auto dispersionTargets = (useC5 ?
+                hippoC5::meshTargets(lengths, force.getCutoffDistance(), hippoC5::DispersionPointsPerCutoff, dispersionGrid) :
+                hippoC3::meshTargets(lengths, force.getCutoffDistance(), ewaldErrorTolerance, high, true, dispersionGrid));
         const auto roundFFT = [&](int n) { return cc.findLegalFFTDimension(n); };
-        hippoC3::setMesh(*hippoC3Coeffs, hippoC3::fftMesh(chargeTargets, espNx != 0, roundFFT));
-        hippoD6C3::setMesh(*hippoD6Coeffs, hippoC3::fftMesh(dispersionTargets, dispersionEspNx != 0, roundFFT),
-                hippoC3Coeffs->mesh);
+        try {
+            hippoC3::setMesh(*hippoC3Coeffs, hippoC3::fftMesh(chargeTargets, espNx != 0, roundFFT));
+            hippoD6C3::setMesh(*hippoD6Coeffs, hippoC3::fftMesh(dispersionTargets, dispersionEspNx != 0, roundFFT),
+                    hippoC3Coeffs->mesh);
+        }
+        catch (const std::exception&) {
+            if (!useC5)
+                throw;
+            throw OpenMMException("HippoNonbondedForce: C5 ESP does not support the size of the mesh");
+        }
     }
     else if (hippoC3Coeffs) {
         hippoC3::validateMeshes(*hippoC3Coeffs, {espNx, espNy, espNz},
@@ -340,9 +369,9 @@ void CommonCalcHippoNonbondedForceKernel::initialize(const System& system, const
         useHippoEspPackedDirectTable = !cc.getUseDoublePrecision();
         useHippoEspWindowGather = true;
     }
-    const bool hippoNearEnabled = hippoNearRuntime::narrowFromEnvironment(useESPKernel,
+    const bool hippoNearEnabled = (useC5 ? cc.getUseMixedPrecision() : hippoNearRuntime::narrowFromEnvironment(useESPKernel,
             bool(hippoC3Coeffs && hippoC3Coeffs->nearMode == "table"),
-            cc.getUseMixedPrecision(), useHippoEspPackedDirectTable, hippopswf::HIPPO_DIRECT_TABLE_POINTS);
+            cc.getUseMixedPrecision(), useHippoEspPackedDirectTable, hippopswf::HIPPO_DIRECT_TABLE_POINTS));
     std::shared_ptr<hippoNearRuntime::State> hippoNearStaged;
     hippopswf::EspCoefficients hippoEspCoeffs;
     bool haveHippoEspCoeffs = false;
@@ -672,7 +701,7 @@ void CommonCalcHippoNonbondedForceKernel::initialize(const System& system, const
     }
     if (hippoC3Coeffs && hippoNearCache::reportSettings())
         std::cerr << "HIPPO_C3_CONFIG " << hippoD6C3::coulombEvidence(
-                hippoC3::evidence(*hippoC3Coeffs, cc.getUseMixedPrecision()), hippoD6Coeffs) << std::endl;
+                hippoC3::evidence(*hippoC3Coeffs, getPrecisionName(cc)), hippoD6Coeffs) << std::endl;
     ComputeProgram program = cc.compileProgram(CommonAmoebaKernelSources::hippoMultipoles, defines);
     computeMomentsKernel = program->createKernel("computeLabFrameMoments");
     computeMomentsKernel->addArg(cc.getPosq());
@@ -1472,7 +1501,9 @@ void CommonCalcHippoNonbondedForceKernel::initializeReciprocalSpace() {
     if (useESPKernel) {
         if (!haveHippoEspCoeffs)
             throw OpenMMException("Internal error: ESP coefficients were not initialized for HIPPO ESP upload path.");
-        hippopswf::Prolate0Data pdataW = hippopswf::prolate0_prepare(hippoEspCoeffs.c_w);
+        hippopswf::Prolate0Data pdataW;
+        if (!hippoC3Coeffs)
+            pdataW = hippopswf::prolate0_prepare(hippoEspCoeffs.c_w);
         if (cc.getUseDoublePrecision()) {
             hippoEspSpreadCoeffs.upload(convertHippoEspToDouble(hippoEspCoeffs.spread_coeffs));
             hippoEspSpreadDerCoeffs.upload(convertHippoEspToDouble(hippoEspCoeffs.spread_der_coeffs));
@@ -1591,7 +1622,7 @@ void CommonCalcHippoNonbondedForceKernel::createFieldKernel(const string& intera
             useHippoEspPackedDirectTable, replacements["COMPUTE_FIELD"]);
     stringstream extraArgs, atomParams, loadLocal1, loadLocal2, load1, load2, load3;
     const bool useWaterTable = useBlackwellStandardEsp && hippoNearNarrow && &fieldBuffer == &inducedField
-            && hippoC3Coeffs->id == "HIPPO-C3-PME-Coulomb-v1" && cutoff <= 0.7;
+            && (hippoC3Coeffs->id == "HIPPO-C3-PME-Coulomb-v1" || hippoC3Coeffs->smoothness == 5) && cutoff <= 0.7;
     if (useWaterTable) {
         extraArgs << ", GLOBAL const float2* RESTRICT waterMutualFieldTable";
         replacements["COMPUTE_FIELD"] =
@@ -2772,7 +2803,9 @@ void CommonCalcHippoNonbondedForceKernel::initializeEspDispersion() {
     // compute_pswf_inv_moduli_hippo, not compute_pswf_inv_moduli_with_options: on an odd grid the latter overwrites
     // entry (n-1)/2 with the value for |k| = (n+1)/2 (0 here), zeroing one of the two Hermitian +-(n-1)/2 planes.
     // Same normalisation and threshold otherwise.
-    hippopswf::Prolate0Data pdataW = hippopswf::prolate0_prepare(esp.c_w);
+    hippopswf::Prolate0Data pdataW;
+    if (!hippoD6Coeffs)
+        pdataW = hippopswf::prolate0_prepare(esp.c_w);
     if (useDouble) {
         espDispSpreadCoeffs.upload(vector<double>(esp.spread_coeffs.begin(), esp.spread_coeffs.end()));
         espDispSpreadDerCoeffs.upload(vector<double>(esp.spread_der_coeffs.begin(), esp.spread_der_coeffs.end()));
@@ -2866,7 +2899,8 @@ void CommonCalcHippoNonbondedForceKernel::initializeEspDispersion() {
     if (!dispersionConvolution)
         espDispFFT = cc.createFFT(nx, ny, nz, true);
     if (hippoD6Coeffs && hippoNearCache::reportSettings())
-        std::cerr << "HIPPO_D6_C3_CONFIG " << hippoD6C3::evidence(*hippoD6Coeffs, hippoEspOrder, nx, ny, nz, useBlackwellStandardEsp) << std::endl;
+        std::cerr << "HIPPO_D6_C3_CONFIG " << hippoD6C3::evidence(*hippoD6Coeffs, hippoEspOrder, nx, ny, nz,
+                getPrecisionName(cc), useBlackwellStandardEsp) << std::endl;
 }
 
 void CommonCalcHippoNonbondedForceKernel::computeEspDispersion() {

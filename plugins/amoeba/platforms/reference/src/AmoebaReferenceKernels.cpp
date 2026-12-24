@@ -809,7 +809,7 @@ ReferenceCalcHippoNonbondedForceKernel::~ReferenceCalcHippoNonbondedForceKernel(
 
 void ReferenceCalcHippoNonbondedForceKernel::initialize(const System& system, const HippoNonbondedForce& force) {
     numParticles = force.getNumParticles();
-    if (force.getNonbondedMethod() == HippoNonbondedForce::PME && force.getReciprocalSpaceKernelType() == HippoNonbondedForce::ESPKernel && !EspFallback::isActive())
+    if (force.getNonbondedMethod() == HippoNonbondedForce::PME && force.getReciprocalSpaceKernelType() != HippoNonbondedForce::PMEKernel && !EspFallback::isActive())
         throw OpenMMException("HippoNonbondedForce: the ESP reciprocal-space kernel is not supported on the Reference platform");
     if (force.getNonbondedMethod() == HippoNonbondedForce::PME)
         ixn = new AmoebaReferencePmeHippoNonbondedForce(force, system);
