@@ -121,12 +121,11 @@ KERNEL void computeCompactFixedField(mm_ulong* __restrict__ fieldBuffers, mm_ulo
 #endif
         ) {
     // The first three outputs are the field.  The other three are the difference between fieldPolar and field, which only
-    // is nonzero if some pairs have different scale factors for them.
+    // is nonzero if some pairs have different scale factors for them.  This only happens in tiles with exclusions.
 
     // Excluded pairs are included in all kernels, because the reciprocal space part includes them too.
 
     BEGIN_TILES(4, 6, NULL, [&](int index, int i) { return (i == 0 ? posDamp[index] : moments[3*index+i-1]); })
-        unsigned int differentFields = 0;
 #ifdef STORE_PAIRS
         const int firstPair = reservePairs(data, tile, pairs.count, &tileCounters[NUM_TILE_COUNTERS-1], storedTiles, maxStoredPairs);
 #endif
@@ -167,7 +166,6 @@ KERNEL void computeCompactFixedField(mm_ulong* __restrict__ fieldBuffers, mm_ulo
                 if (sumOfMagnitudes(fieldPolar1)+sumOfMagnitudes(fieldPolar2) < OUTPUT_LIMIT(FIXED_FIELD_BITS)) {
                     addToTile(data, 3, FIXED_FIELD_BITS, column, fieldPolar1);
                     addToTile(data, 3, FIXED_FIELD_BITS, row, fieldPolar2);
-                    differentFields = 1;
                 }
                 else {
                     storeVector(fieldPolar1, data.atom[column], fieldPolarBuffers);
@@ -175,10 +173,12 @@ KERNEL void computeCompactFixedField(mm_ulong* __restrict__ fieldBuffers, mm_ulo
                 }
             }
         }
-        const int threadsWithDifferentFields = __syncthreads_or(differentFields);
+        __syncthreads();
         storeTile(data, 0, 0, 32-FIXED_FIELD_BITS, atom, fieldBuffers);
         storeTile(data, 0, 1, 32-FIXED_FIELD_BITS, atom, fieldPolarBuffers);
-        if (threadsWithDifferentFields != 0)
+        // Do not use __syncthreads_or() to skip tiles whose differences all are zero.  For compute capability 12.0 the compiler
+        // of CUDA 12.8 duplicates it into a branch, and the kernel fails with CUDA_ERROR_ILLEGAL_INSTRUCTION.
+        if (hasExclusions)
             storeTile(data, 3, 1, 32-FIXED_FIELD_BITS, atom, fieldPolarBuffers);
     }
 }
