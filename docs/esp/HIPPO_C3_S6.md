@@ -124,4 +124,4 @@ Other compilers report their own fingerprints.
 
 On an H100 PCIe, the integrated build and the standalone plugin of 12 November 2026 evaluated ten configurations of 21,480 water atoms with these coefficients. Forces and induced dipoles agreed with the research build of the method to 9e-8 (relative RMS). Each build then ran 100 constrained steps of 1 fs. The largest relative constraint error was 3.3e-9.
 
-In the standalone plugin, `HippoEspForce` requires `ESPKernel` with the `PME` nonbonded method.
+In the standalone plugin, `HippoEspForce` requires the nonbonded method `PME` and one of the kernels `ESPKernel` and `ESPC5Kernel`. The explicit configuration on this page requires `ESPKernel`.

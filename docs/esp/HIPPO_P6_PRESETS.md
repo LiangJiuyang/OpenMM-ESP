@@ -88,9 +88,8 @@ research build to 9e-8 (relative RMS).
 
 The packaged `hippo_esp_presets/manifest.json` lists the resource names, SHA-256
 hashes, settings and measured errors. The integrated package installs the module
-and resources under `openmm.app`. The standalone wheel installs its own version
-as `openmmesp.presets` with its files under `openmmesp/hippo_esp_presets`. It has no
-`accuracy` option and no files for the PME-accuracy meshes.
+and resources under `openmm.app`. The standalone wheel installs the same module
+as `openmmesp.presets` with its files under `openmmesp/hippo_esp_presets`.
 
 This test needs no GPU:
 

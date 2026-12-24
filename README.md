@@ -187,7 +187,7 @@ The superscript in C², C³ and C⁵ is the number of continuous derivatives of 
 | [Benchmarks](docs/esp/PERFORMANCE_BENCHMARKS.md) | Timings, meshes and errors for AMOEBA, HIPPO and fixed charges |
 | [Validation](docs/esp/VALIDATION.md) | Test results and accuracy checks |
 | [Paper&nbsp;examples&nbsp;and&nbsp;data](esp-pol-c5/README.md) | Water examples with C³ and C⁵ ESP and checks that do not require a GPU |
-| [Standalone plugin](https://github.com/LiangJiuyang/OpenMM-ESP/blob/standalone-esp-plugin/standalone/README.md) | ESP plugin for AMOEBA and HIPPO that extends the OpenMM 8.5.0 wheel. It includes neither the C⁵ kernels nor the optimized kernels of this fork. |
+| [Standalone plugin](https://github.com/LiangJiuyang/OpenMM-ESP/blob/standalone-esp-plugin/standalone/README.md) | Plugin that adds the ESP solvers of this fork for AMOEBA and HIPPO to the official OpenMM 8.5.0 wheels |
 
 ## Citation
 

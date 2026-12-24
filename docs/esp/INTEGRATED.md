@@ -267,7 +267,7 @@ For two water boxes at a cutoff of 0.7 nm and a tolerance of 10⁻⁵, the relat
 
 ### Named presets
 
-The presets `H-21k-P5` and `H-171k-P5` select fixed meshes for water boxes of 21,480 and 171,840 atoms. They also set the cutoff to 0.7 nm and the tolerance to 10⁻⁵. The switching distance and the extrapolation coefficients of the polarization are set to the values of the benchmarks. Use these presets to reproduce the benchmarks of the two boxes. The [preset guide](HIPPO_P5_PRESETS.md) lists the parameters and the measured errors of all presets. The [standalone plugin](https://github.com/LiangJiuyang/OpenMM-ESP/blob/standalone-esp-plugin/standalone/README.md) for the OpenMM 8.5.0 wheel provides its own presets through `openmmesp.create_hippo_esp_context`.
+The presets `H-21k-P5` and `H-171k-P5` select fixed meshes for water boxes of 21,480 and 171,840 atoms. They also set the cutoff to 0.7 nm and the tolerance to 10⁻⁵. The switching distance and the extrapolation coefficients of the polarization are set to the values of the benchmarks. Use these presets to reproduce the benchmarks of the two boxes. The [preset guide](HIPPO_P5_PRESETS.md) lists the parameters and the measured errors of all presets. The [standalone plugin](https://github.com/LiangJiuyang/OpenMM-ESP/blob/standalone-esp-plugin/standalone/README.md) for the OpenMM 8.5.0 wheels provides the same presets through `openmmesp.create_hippo_esp_context`.
 
 ### Use with Simulation
 

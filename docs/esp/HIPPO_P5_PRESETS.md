@@ -6,7 +6,7 @@ With `preset="auto"`, it selects Coulomb and dispersion meshes for the supplied
 cell and retains the force's cutoff, switching distance, Ewald tolerance and
 polarization extrapolation coefficients. Pass `accuracy="high"` to select the
 finer C3 profile. The following named presets reproduce the benchmark
-configurations. The standalone plugin exposes its original presets through
+configurations. The standalone plugin provides the same presets through
 `openmmesp.create_hippo_esp_context`. Both factories use the caller's integrator.
 
 | Preset | Particles | PME-accuracy Coulomb / dispersion meshes | High-accuracy Coulomb / dispersion meshes |
