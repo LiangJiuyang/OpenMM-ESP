@@ -368,6 +368,7 @@ __device__ __forceinline__ void loadDensity(int numLines, const T* RESTRICT bric
             sum[j] = zero;
         for (int jx = 0; jx < OVERLAP_X; jx++) {
             const int px = pos.x-x.start+x.distance[jx];
+            const int layer = getStoredLayer(x.index[jx]);
             for (int jy = 0; jy < OVERLAP_Y; jy++) {
                 const int py = pos.y-y.start+y.distance[jy];
                 if (px >= PADDED_BRICK_X || py >= PADDED_BRICK_Y)
@@ -379,7 +380,7 @@ __device__ __forceinline__ void loadDensity(int numLines, const T* RESTRICT bric
                 T value[OVERLAP_Z][BRICK_SIZE_Z];
 #pragma unroll
                 for (int jz = 0; jz < OVERLAP_Z; jz++) {
-                    const int brick = (x.index[jx]*BRICKS_Y+y.index[jy])*BRICKS_Z+z.index[jz];
+                    const int brick = (layer*BRICKS_Y+y.index[jy])*BRICKS_Z+z.index[jz];
                     const T* source = &brickGrid[brick*PADDED_BRICK_SIZE+(px*BRICK_STRIDE_Y+py)*BRICK_STRIDE_Z+z.distance[jz]];
 #pragma unroll
                     for (int j = 0; j < BRICK_SIZE_Z; j++)
@@ -646,35 +647,45 @@ KERNEL void convolveX(GLOBAL float2* RESTRICT work2, GLOBAL const float* RESTRIC
 }
 
 /**
- * Add up the bricks, and do the forward transform along z.
+ * Add up the bricks, and do the forward transform along z.  This is done for numPlanes consecutive values of x.  If they go past
+ * the end of the grid, they continue with the first ones.
  */
 template <class T>
-__device__ __forceinline__ void forwardTransformLinesZ(const T* RESTRICT brickGrid, float2* RESTRICT work1) {
+__device__ __forceinline__ void forwardTransformLinesZ(const T* RESTRICT brickGrid, float2* RESTRICT work1, int firstPlane, int numPlanes) {
     LOCAL LineZ lines[BATCH_Z];
     const int indexInBatch = LOCAL_ID/THREADS_Z;
-    for (int first = GROUP_ID*BATCH_Z; first < GRID_SIZE_X*LINES_PER_PLANE; first += NUM_GROUPS*BATCH_Z) {
+#ifdef RING_LAYERS
+    auto getX = [&](int plane) { return firstPlane+plane-(firstPlane+plane < GRID_SIZE_X ? 0 : GRID_SIZE_X); };
+#else
+    // All planes are processed at once.  The compiler generates faster code if it knows this.
+
+    numPlanes = GRID_SIZE_X;
+    auto getX = [&](int plane) { return plane; };
+#endif
+    for (int first = GROUP_ID*BATCH_Z; first < numPlanes*LINES_PER_PLANE; first += NUM_GROUPS*BATCH_Z) {
         loadDensity(BATCH_Z*Y_PER_LINE, brickGrid, [&](int line) {
                     const int index = first+line/Y_PER_LINE;
-                    const int x = index/LINES_PER_PLANE;
-                    const int y = (index-x*LINES_PER_PLANE)*Y_PER_LINE+line%Y_PER_LINE;
-                    return make_int2(x < GRID_SIZE_X ? x : -1, y);
+                    const int plane = index/LINES_PER_PLANE;
+                    const int y = (index-plane*LINES_PER_PLANE)*Y_PER_LINE+line%Y_PER_LINE;
+                    return make_int2(plane < numPlanes ? getX(plane) : -1, y);
                 }, [&](int line, int z, T value) { storeDensity(lines[line/Y_PER_LINE].forward.data[z], line, value); });
         const int index = first+indexInBatch;
-        const int x = index/LINES_PER_PLANE;
-        forwardTransformLineZ(lines[min(indexInBatch, BATCH_Z-1)], LOCAL_ID-indexInBatch*THREADS_Z, indexInBatch < BATCH_Z && index < GRID_SIZE_X*LINES_PER_PLANE,
-                (index-x*LINES_PER_PLANE)*Y_PER_LINE, [&](int kz, int y, float2 value) { work1[(x*NUM_K_Z+kz)*PADDED_SIZE_Y+y] = value; });
+        const int plane = index/LINES_PER_PLANE;
+        const int x = getX(plane);
+        forwardTransformLineZ(lines[min(indexInBatch, BATCH_Z-1)], LOCAL_ID-indexInBatch*THREADS_Z, indexInBatch < BATCH_Z && index < numPlanes*LINES_PER_PLANE,
+                (index-plane*LINES_PER_PLANE)*Y_PER_LINE, [&](int kz, int y, float2 value) { work1[(x*NUM_K_Z+kz)*PADDED_SIZE_Y+y] = value; });
     }
 }
 
-KERNEL void forwardTransformZ(GLOBAL const GridValue* RESTRICT brickGrid, GLOBAL float2* RESTRICT work1) {
-    forwardTransformLinesZ(brickGrid, work1);
+KERNEL void forwardTransformZ(GLOBAL const GridValue* RESTRICT brickGrid, GLOBAL float2* RESTRICT work1, int firstPlane, int numPlanes) {
+    forwardTransformLinesZ(brickGrid, work1, firstPlane, numPlanes);
 }
 
 /**
  * The same, but the density is the real part of a complex grid.
  */
-KERNEL void forwardTransformRealPartZ(GLOBAL const float* RESTRICT brickGrid, GLOBAL float2* RESTRICT work1) {
-    forwardTransformLinesZ(brickGrid, work1);
+KERNEL void forwardTransformRealPartZ(GLOBAL const float* RESTRICT brickGrid, GLOBAL float2* RESTRICT work1, int firstPlane, int numPlanes) {
+    forwardTransformLinesZ(brickGrid, work1, firstPlane, numPlanes);
 }
 
 /**

@@ -731,6 +731,10 @@ int ComputeContext::findLegalFFTDimension(int minimum) {
     }
 }
 
+int ComputeContext::findFastGridDimension(int minimum) {
+    return findLegalFFTDimension(minimum);
+}
+
 int ComputeContext::registerGlobalParam(const string& name) {
     for (int i = 0; i < globalParamNames.size(); i++)
         if (globalParamNames[i] == name)

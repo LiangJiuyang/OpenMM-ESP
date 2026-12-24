@@ -3874,9 +3874,9 @@ void CommonCalcAmoebaMultipoleForceKernel::initialize(const System& system, cons
                 system.getDefaultPeriodicBoxVectors(a, b, cvec);
                 // A plane wave of wavenumber k has k.v/(2 pi) cycles along the cell vector v, so resolving the band |k| <= c/rc
                 // needs N >= |v|/spacing along each vector; the diagonal component under-resolves tilted (triclinic) cells.
-                gridSizeX = cc.findLegalFFTDimension(max((int) ceil(sqrt(a.dot(a))/spacing), minGrid));
-                gridSizeY = cc.findLegalFFTDimension(max((int) ceil(sqrt(b.dot(b))/spacing), minGrid));
-                gridSizeZ = cc.findLegalFFTDimension(max((int) ceil(sqrt(cvec.dot(cvec))/spacing), minGrid));
+                gridSizeX = cc.findFastGridDimension(max((int) ceil(sqrt(a.dot(a))/spacing), minGrid));
+                gridSizeY = cc.findFastGridDimension(max((int) ceil(sqrt(b.dot(b))/spacing), minGrid));
+                gridSizeZ = cc.findFastGridDimension(max((int) ceil(sqrt(cvec.dot(cvec))/spacing), minGrid));
             }
             else {
                 gridSizeX = companionPmeGridX;
@@ -5213,8 +5213,11 @@ bool CommonCalcAmoebaMultipoleForceKernel::computeMutualDipoles() {
 }
 
 void CommonCalcAmoebaMultipoleForceKernel::createGridBrickKernels(const string& source, const string& convolutionSource, const GridBricks::Window& window) {
-    gridBricks.reset(new GridBricks(cc, cc.getNumAtoms(), gridSizeX, gridSizeY, gridSizeZ, window, {{2, 1}, {1, 2}}));
-    if (GridConvolution::supportsGrid(*gridBricks) && !shouldDebugAmoebaEspGrid() && !shouldDebugAmoebaEspInducedGrid()) {
+    const bool useGridConvolution = (GridConvolution::supportsSize(gridSizeX) && GridConvolution::supportsSize(gridSizeY) &&
+            GridConvolution::supportsSize(gridSizeZ) && !shouldDebugAmoebaEspGrid() && !shouldDebugAmoebaEspInducedGrid());
+    gridBricks.reset(new GridBricks(cc, cc.getNumAtoms(), gridSizeX, gridSizeY, gridSizeZ, window, {{2, 1}, {1, 2}},
+            useGridConvolution ? cc.getCacheBlockSize() : 0));
+    if (useGridConvolution) {
         // The function used for splitting the interaction is zero beyond this limit.
 
         const double bandLimit = (shouldUseAmoebaEspEwaldSplit() ? numeric_limits<double>::infinity() : 1/espArgScale);
@@ -5226,12 +5229,14 @@ void CommonCalcAmoebaMultipoleForceKernel::createGridBrickKernels(const string& 
     ComputeProgram program = cc.compileProgram(gridBricks->getWindowSource()+source, defines);
     gridBricks->createKernels(program, cc.getPosq());
     brickSpreadFixedKernel = program->createKernel("spreadFixedMultipoles");
+    brickSpreadFixedKernel->addArg();
     brickSpreadFixedKernel->addArg(cc.getPosq());
     brickSpreadFixedKernel->addArg(fracDipoles);
     brickSpreadFixedKernel->addArg(fracQuadrupoles);
     brickSpreadFixedKernel->addArg(gridBricks->getBrickGrid());
     gridBricks->addAtomArgs(brickSpreadFixedKernel);
     brickSpreadInducedKernel = program->createKernel("spreadInducedDipoles");
+    brickSpreadInducedKernel->addArg();
     brickSpreadInducedKernel->addArg(inducedDipole);
     brickSpreadInducedKernel->addArg(inducedDipolePolar);
     brickSpreadInducedKernel->addArg(gridBricks->getBrickGrid());
@@ -5788,7 +5793,7 @@ double CommonCalcAmoebaMultipoleForceKernel::execute(ContextImpl& context, bool 
             mm_float4 recipBox[3];
             for (int i = 0; i < 3; i++) {
                 recipBox[i] = mm_float4((float) recipBoxVectors[i].x, (float) recipBoxVectors[i].y, (float) recipBoxVectors[i].z, 0);
-                brickSpreadInducedKernel->setArg(8+i, recipBox[i]);
+                brickSpreadInducedKernel->setArg(9+i, recipBox[i]);
                 brickFixedPotentialKernel->setArg(10+i, recipBox[i]);
                 if (brickInducedFieldKernel != NULL)
                     brickInducedFieldKernel->setArg(10+i, recipBox[i]);
@@ -5829,8 +5834,10 @@ double CommonCalcAmoebaMultipoleForceKernel::execute(ContextImpl& context, bool 
             auto runFixedRecipSource = [&]() {
                 pmeTransformMultipolesKernel->execute(cc.getNumAtoms());
                 if (gridBricks) {
-                    gridBricks->executeSpread(brickSpreadFixedKernel);
+                    // With a GridConvolution, spreading and the transforms are both done later.
+
                     if (!gridConvolution) {
+                        gridBricks->executeSpread(brickSpreadFixedKernel);
                         gridBricks->sumBricks(pmeGrid1, GridBricks::RealPartOfComplexGrid);
                         fft->execFFT(pmeGrid1, pmeGrid2, true);
                     }
@@ -5877,7 +5884,7 @@ double CommonCalcAmoebaMultipoleForceKernel::execute(ContextImpl& context, bool 
             }
             auto runFixedRecipConvolution = [&]() {
                 if (gridConvolution)
-                    gridConvolution->execute(pmeGrid1, true);
+                    gridConvolution->spreadAndExecute(brickSpreadFixedKernel, pmeGrid1, true);
                 else
                     pmeConvolutionKernel->execute(gridSizeX*gridSizeY*gridSizeZ, 256);
             };
@@ -6204,9 +6211,10 @@ double CommonCalcAmoebaMultipoleForceKernel::execute(ContextImpl& context, bool 
             };
             auto runInitialInducedSpreadKernel = [&]() {
                 if (gridBricks) {
-                    gridBricks->executeSpread(brickSpreadInducedKernel);
-                    if (!gridConvolution)
+                    if (!gridConvolution) {
+                        gridBricks->executeSpread(brickSpreadInducedKernel);
                         gridBricks->sumBricks(pmeGrid1, GridBricks::ComplexGrid);
+                    }
                 }
                 else if (useEspInducedGeometryCache) {
                     if (useEspGromacsCachedSpread) {
@@ -6248,7 +6256,7 @@ double CommonCalcAmoebaMultipoleForceKernel::execute(ContextImpl& context, bool 
             }
             auto runInitialInducedConvolution = [&]() {
                 if (gridConvolution)
-                    gridConvolution->execute(pmeGrid1);
+                    gridConvolution->spreadAndExecute(brickSpreadInducedKernel, pmeGrid1);
                 else
                     pmeConvolutionKernel->execute(gridSizeX*gridSizeY*gridSizeZ, 256);
             };
@@ -6955,9 +6963,10 @@ void CommonCalcAmoebaMultipoleForceKernel::computeInducedField() {
             };
             auto runSpreadKernel = [&]() {
                 if (gridBricks) {
-                    gridBricks->executeSpread(brickSpreadInducedKernel);
-                    if (!gridConvolution)
+                    if (!gridConvolution) {
+                        gridBricks->executeSpread(brickSpreadInducedKernel);
                         gridBricks->sumBricks(pmeGrid1, GridBricks::ComplexGrid);
+                    }
                     return;
                 }
                 if (useEspBinnedIterSpread && useESP) {
@@ -7031,7 +7040,7 @@ void CommonCalcAmoebaMultipoleForceKernel::computeInducedField() {
             };
             auto runConvolution = [&]() {
                 if (gridConvolution)
-                    gridConvolution->execute(pmeGrid1);
+                    gridConvolution->spreadAndExecute(brickSpreadInducedKernel, pmeGrid1);
                 else
                     pmeConvolutionKernel->execute(gridElements, 256);
             };

@@ -421,10 +421,9 @@ void CommonCalcNonbondedForceKernel::commonInitialize(const System& system, cons
             Vec3 a, b, c;
             system.getDefaultPeriodicBoxVectors(a, b, c);
             auto size = [&](const Vec3& axis, int requested) {
-                int points = requested;
-                if (points == 0)
-                    points = std::max(espOrder, (int) std::ceil(espWindow->meshPointsPerCutoff*std::sqrt(axis.dot(axis))/espCutoff));
-                return cc.findLegalFFTDimension(points);
+                if (requested != 0)
+                    return cc.findLegalFFTDimension(requested);
+                return cc.findFastGridDimension(std::max(espOrder, (int) std::ceil(espWindow->meshPointsPerCutoff*std::sqrt(axis.dot(axis))/espCutoff)));
             };
             gridSizeX = dispersionGridSizeX = size(a, espNx);
             gridSizeY = dispersionGridSizeY = size(b, espNy);
@@ -1278,7 +1277,8 @@ void CommonCalcNonbondedForceKernel::initializePmeKernels(ComputeProgram program
 }
 
 void CommonCalcNonbondedForceKernel::createEspBricks() {
-    espBricks.reset(new GridBricks(cc, cc.getNumAtoms(), gridSizeX, gridSizeY, gridSizeZ, getBrickWindow(*espWindow), {{0, 1}}));
+    espBricks.reset(new GridBricks(cc, cc.getNumAtoms(), gridSizeX, gridSizeY, gridSizeZ, getBrickWindow(*espWindow), {{0, 1}},
+            cc.getCacheBlockSize()));
 
     // Create the kernels for each interaction.
 
@@ -1303,6 +1303,7 @@ void CommonCalcNonbondedForceKernel::createEspBricks() {
             espBricks->createKernels(program, cc.getPosq());
         espSpreadKernel[channel] = program->createKernel("spreadScalar");
         espGatherKernel[channel] = program->createKernel("gatherScalar");
+        espSpreadKernel[channel]->addArg();
         espGatherKernel[channel]->addArg(pmeGrid1);
         for (ComputeKernel& kernel : {ref(espSpreadKernel[channel]), ref(espGatherKernel[channel])}) {
             if (channel == 0 && usePosqCharges)
@@ -1348,8 +1349,7 @@ void CommonCalcNonbondedForceKernel::computeEspReciprocal(bool includeEnergy) {
             espApply[channel]->setArg(3, 0);
             espApply[channel]->execute(espInfluence[channel].getSize());
         });
-        espBricks->executeSpread(espSpreadKernel[channel]);
-        espConvolution[channel]->execute(pmeGrid1, false, includeEnergy);
+        espConvolution[channel]->spreadAndExecute(espSpreadKernel[channel], pmeGrid1, false, includeEnergy);
         for (int i = 0; i < 3; i++)
             espGatherKernel[channel]->setArg(8+i, recipBox[i]);
         espBricks->executeGather(espGatherKernel[channel]);

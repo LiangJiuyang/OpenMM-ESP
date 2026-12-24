@@ -792,11 +792,11 @@ protected:
      */
     void createGridBrickKernels(const std::string& source, const GridBricks::Window& window);
     /**
-     * Compute the potential on the grid from the density on the bricks.
+     * Spread multipoles onto the grid, and compute the potential.
      */
-    void computeGridPotential();
+    void computeGridPotential(ComputeKernel& spreadKernel);
     /**
-     * Do the same for the dispersion grid.
+     * Create the kernels that spread dispersion coefficients and interpolate the potential one brick of the grid at a time.
      */
     void createDispersionBrickKernels(const std::string& source, const GridBricks::Window& window, double selfEnergyScale, double dispersionBandLimit);
     /**

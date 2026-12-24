@@ -62,6 +62,15 @@ public:
      */
     void setEnergyBuffer(ArrayInterface& energyBuffer);
     /**
+     * Get the number of grid points to use along one axis if it can be chosen freely.  This is a legal size for an FFT.  A size
+     * for which this class cannot be used, or is not faster than for a slightly larger one, is skipped if there is a better one that
+     * is at most 5% larger.  This only applies to sizes up to 400.
+     *
+     * @param cc        the context in which the grid will be used
+     * @param minimum   the minimum size
+     */
+    static int findFastSize(ComputeContext& cc, int minimum);
+    /**
      * Get whether a transform with this length along one axis is supported.
      */
     static bool supportsSize(int size);
@@ -70,8 +79,8 @@ public:
      */
     static bool supportsGrid(const GridBricks& bricks);
     /**
-     * Update the function by which the density is multiplied.  This must be called before execute() on every step.  It does
-     * nothing if the box vectors are the same as in the previous call.
+     * Update the function by which the density is multiplied.  This must be called before execute() or spreadAndExecute()
+     * on every step.  It does nothing if the box vectors are the same as in the previous call.
      *
      * @param boxVectors  the periodic box vectors
      * @param grid        an array for temporary data that is large enough to hold the grid in reciprocal space
@@ -80,14 +89,29 @@ public:
      */
     void updateMultiplier(const Vec3* boxVectors, ArrayInterface& grid, const std::function<void()>& multiply);
     /**
-     * Compute the potential.
+     * Compute the potential.  This is only possible if the grid is not divided into slabs.
      *
      * @param potential      the potential is written to this array
      * @param isRealDensity  if this is true for a complex grid, the bricks contain a real density
      * @param includeEnergy  whether to compute the energy.  This requires that setEnergyBuffer() has been called.
      */
     void execute(ArrayInterface& potential, bool isRealDensity=false, bool includeEnergy=false);
+    /**
+     * Spread atoms, and compute the potential of the resulting density.  This is equivalent to GridBricks::executeSpread()
+     * followed by execute(), but it also works if the grid is divided into slabs.
+     *
+     * @param spreadKernel   the kernel that spreads the atoms.  See GridBricks::executeSpread().
+     */
+    void spreadAndExecute(ComputeKernel& spreadKernel, ArrayInterface& potential, bool isRealDensity=false, bool includeEnergy=false);
 private:
+    /**
+     * Add up the bricks and do the forward transform along z, for some of the grid points along x.
+     */
+    void executeForwardZ(bool isRealDensity, int firstPlane, int numPlanes);
+    /**
+     * Do everything that follows after the forward transform along z.
+     */
+    void executeRemaining(ArrayInterface& potential, bool includeEnergy);
     /**
      * Divide a transform into two shorter ones that are supported by the kernels.
      */
@@ -105,7 +129,7 @@ private:
     ArrayInterface* energyBuffer;
     double bandLimit;
     int gridSize[3], maxWaveNumber[3], numWaveNumbers[3];
-    int batchThreads[3], numBatches[3], batchLines[3], forwardThreadsZ, planeThreads, numColumns;
+    int batchThreads[3], numBatches[3], batchLines[3], linesPerPlane, forwardThreadsZ, planeThreads, numColumns;
     Vec3 lastBoxVectors[3];
     ComputeArray work1, work2, columnIndex, columnWeight, multiplier;
     ComputeEvent uploadEvent;

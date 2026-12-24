@@ -104,9 +104,12 @@ public:
      * @param gridSizeZ       the size of the grid along z
      * @param window          the window function
      * @param densities       describes what is spread by each of the spreading kernels
+     * @param slabMemory      if this is not 0 and storing all bricks would take more memory than this (in bytes), the grid is divided
+     *                        into slabs if it has enough layers of bricks.  Only the bricks of about one slab are then stored at a
+     *                        time, and the density can only be used by GridConvolution::spreadAndExecute().
      */
     GridBricks(ComputeContext& cc, int numAtoms, int gridSizeX, int gridSizeY, int gridSizeZ, const Window& window,
-            const std::vector<Density>& densities);
+            const std::vector<Density>& densities, double slabMemory=0);
     /**
      * Get the defines needed for compiling gridBricks.cu.
      */
@@ -135,9 +138,15 @@ public:
      */
     void sortAtoms(const mm_float4* periodicBoxVectors, const mm_float4* recipBoxVectors);
     /**
-     * Execute a kernel that spreads atoms.
+     * Execute a kernel that spreads atoms.  Its first argument must be the range of bricks to process, which is set by this
+     * function.  This is only possible if there is a single slab.
      */
     void executeSpread(ComputeKernel& kernel);
+    /**
+     * Execute a kernel that spreads atoms, but only process the bricks of one slab.  The slabs must be processed in order, and
+     * the density of each one must be used before the next one is processed.
+     */
+    void executeSpread(ComputeKernel& kernel, int slab);
     /**
      * Execute a kernel that interpolates from the grid.
      */
@@ -165,6 +174,17 @@ public:
         return numBricks[axis];
     }
     /**
+     * Get the number of slabs into which the grid is divided.  Each of them consists of consecutive layers of bricks along x.
+     */
+    int getNumSlabs() const {
+        return numSlabs;
+    }
+    /**
+     * Get the grid points along x for which the density is complete once a slab has been processed.  The range can go past the
+     * end of the grid, where it continues with the first points.
+     */
+    void getCompletedPlanes(int slab, int& firstPlane, int& numPlanes) const;
+    /**
      * Get the number of grid points along one axis.
      */
     int getGridSize(int axis) const {
@@ -183,6 +203,25 @@ private:
      */
     static int getVectorSize(int length);
     /**
+     * Decide how to divide the grid into slabs.
+     *
+     * @param layerMemory   the size in bytes of a layer of padded bricks
+     * @param slabMemory    how much memory the bricks used at the same time should take.  It can be more if the layers are large.
+     */
+    void selectSlabs(double layerMemory, double slabMemory);
+    /**
+     * Get the first layer of bricks of a slab.
+     */
+    int getSlabStart(int slab) const {
+        return (slab*numBricks[0])/numSlabs;
+    }
+    /**
+     * Get the index along x of the first grid point of a layer of bricks.
+     */
+    int getLayerStart(int layer) const {
+        return (layer*gridSize[0]+numBricks[0]-1)/numBricks[0];
+    }
+    /**
      * Select the strides of a brick, and which rows of the stencil are processed at the same time.
      */
     void selectRows();
@@ -197,7 +236,7 @@ private:
     static double fitWindow(const Window& window, int derivative, std::vector<std::vector<double> >& polynomials);
     std::string createWindowSource() const;
     ComputeContext& cc;
-    int numAtoms, gridSize[3], numBricks[3], overlap[3], brickSize[3], stride[2], order, spreadWarps, spreadAtoms, gatherMemory, offsetThreads;
+    int numAtoms, gridSize[3], numBricks[3], overlap[3], brickSize[3], stride[2], order, spreadWarps, spreadAtoms, gatherMemory, offsetThreads, numSlabs, ringLayers;
     bool storeWindow;
     Window window;
     std::string windowSource;

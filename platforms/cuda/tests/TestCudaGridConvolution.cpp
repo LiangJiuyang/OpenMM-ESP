@@ -45,6 +45,7 @@
 #include <iostream>
 #include <limits>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 #ifdef _MSC_VER
@@ -347,6 +348,7 @@ void testSpreadAndGather(CudaContext& context, int sizeX, int sizeY, int sizeZ, 
     bricks.createKernels(program, context.getPosq());
     CudaArray grid(context, (size_t) sizeX*sizeY*sizeZ, sizeof(float), "grid");
     ComputeKernel spread = program->createKernel("spreadScalar");
+    spread->addArg();
     spread->addArg(context.getPosq());
     spread->addArg(bricks.getBrickGrid());
     bricks.addAtomArgs(spread);
@@ -432,6 +434,113 @@ void testSpreadAndGather(CudaContext& context, int sizeX, int sizeY, int sizeZ, 
     ASSERT(sqrt(error2/norm2) < 2e-5);
 }
 
+/**
+ * Compute the potential of charges.  The result must be the same if the grid is divided into slabs.
+ */
+void testSlabs(CudaContext& context, int sizeX, int sizeY, int sizeZ, int order, bool isReal) {
+    const int numAtoms = context.getNumAtoms();
+    vector<mm_float4> posq(context.getPaddedNumAtoms(), mm_float4(0, 0, 0, 0));
+    for (int i = 0; i < numAtoms; i++)
+        posq[i] = mm_float4((float) (0.1*sizeX*genrand_real2(sfmt)), (float) (0.1*sizeY*genrand_real2(sfmt)), (float) (0.1*sizeZ*genrand_real2(sfmt)),
+                (float) (genrand_real2(sfmt)-0.4));
+    context.getPosq().upload(posq);
+    const Vec3 box[] = {Vec3(0.1*sizeX, 0, 0), Vec3(0, 0.1*sizeY, 0), Vec3(0, 0, 0.1*sizeZ)};
+    const mm_float4 boxFloat[] = {mm_float4(0.1f*sizeX, 0, 0, 0), mm_float4(0, 0.1f*sizeY, 0, 0), mm_float4(0, 0, 0.1f*sizeZ, 0)};
+    const mm_float4 recipFloat[] = {mm_float4(10.0f/sizeX, 0, 0, 0), mm_float4(0, 10.0f/sizeY, 0, 0), mm_float4(0, 0, 10.0f/sizeZ, 0)};
+    const int size[] = {sizeX, sizeY, sizeZ};
+    const int storedSizeZ = (isReal ? sizeZ/2+1 : sizeZ);
+    const int channels = (isReal ? 1 : 2);
+    CudaArray grid1(context, (size_t) sizeX*sizeY*sizeZ, sizeof(mm_float2), "grid1");
+    CudaArray grid2(context, (size_t) sizeX*sizeY*storedSizeZ, sizeof(mm_float2), "grid2");
+    vector<float> expected, result(grid1.getSize()*2);
+    double totalMemory = 0;
+    set<int> numSlabs;
+    for (double fraction : {0.0, 0.7, 0.5, 0.3, 0.1}) {
+        GridBricks bricks(context, numAtoms, sizeX, sizeY, sizeZ, createWindow(order), {{0, 1}}, fraction*totalMemory);
+        if (fraction == 0) {
+            ASSERT_EQUAL(1, bricks.getNumSlabs());
+            totalMemory = 4.0*bricks.getBrickGrid().getSize();
+        }
+        else if (bricks.getNumSlabs() > 1)
+            ASSERT(4.0*bricks.getBrickGrid().getSize() < totalMemory);
+        numSlabs.insert(bricks.getNumSlabs());
+        map<string, string> defines = bricks.getDefines();
+        defines["WEIGHT_TYPE"] = "real4";
+        defines["WEIGHT(atom)"] = "weight[atom].w";
+        defines["FORCE_SCALE"] = "(-1)";
+        ComputeProgram program = context.compileProgram(bricks.getWindowSource()+CudaKernelSources::gridBricks+CudaKernelSources::scalarBricks, defines);
+        bricks.createKernels(program, context.getPosq());
+        ComputeKernel spread = program->createKernel("spreadScalar");
+        spread->addArg();
+        spread->addArg(context.getPosq());
+        spread->addArg(bricks.getBrickGrid());
+        bricks.addAtomArgs(spread);
+        bricks.sortAtoms(boxFloat, recipFloat);
+        GridConvolution convolution(context, bricks, CudaKernelSources::gridBricks+CudaKernelSources::gridConvolution, isReal, infinity);
+        convolution.updateMultiplier(box, grid2, [&]() {
+            vector<mm_float2> values;
+            grid2.download(values);
+            multiplyGrid<mm_float2>(values, size, storedSizeZ, isReal, box, infinity, [](mm_float2& value, double f) { value.x *= (float) f; value.y *= (float) f; });
+            grid2.upload(values);
+        });
+
+        // Every point must have been written before it is read.
+
+        bricks.getBrickGrid().upload(vector<float>(bricks.getBrickGrid().getSize(), nanf("")));
+        for (int repeat = 0; repeat < 2; repeat++) {
+            convolution.spreadAndExecute(spread, grid1, true);
+            grid1.download(result.data());
+            if (expected.size() == 0)
+                expected = result;
+            double maxError = 0, maxValue = 0;
+            for (size_t i = 0; i < (size_t) channels*sizeX*sizeY*sizeZ; i++) {
+                ASSERT(isfinite(result[i]));
+                maxError = max(maxError, (double) fabs(result[i]-expected[i]));
+                maxValue = max(maxValue, (double) fabs(expected[i]));
+            }
+            ASSERT(maxError < 2e-6*maxValue);
+        }
+        if (bricks.getNumSlabs() > 1) {
+            bool threwException = false;
+            try {
+                bricks.executeSpread(spread);
+            }
+            catch (const exception& e) {
+                threwException = true;
+            }
+            ASSERT(threwException);
+        }
+    }
+    ASSERT(numSlabs.size() > 2);
+}
+
+/**
+ * Check the sizes that are selected for a grid.
+ */
+void testFastSizes(CudaContext& context) {
+    for (int minimum = 1; minimum < 700; minimum++) {
+        const int size = GridConvolution::findFastSize(context, minimum);
+        ASSERT(size >= minimum);
+        ASSERT_EQUAL(size, context.findLegalFFTDimension(size));
+        ASSERT_EQUAL(size, context.findFastGridDimension(minimum));
+        ASSERT_EQUAL(size, GridConvolution::findFastSize(context, size));
+        ASSERT(size <= 1.05*context.findLegalFFTDimension(minimum));
+    }
+
+    // These are the automatic grids for the boxes in the benchmarks.
+
+    for (int size : {30, 42, 48, 60, 80, 84, 90, 96, 160, 168, 180, 360})
+        ASSERT_EQUAL(size, GridConvolution::findFastSize(context, size));
+    ASSERT_EQUAL(192, GridConvolution::findFastSize(context, 189));
+    ASSERT_EQUAL(320, GridConvolution::findFastSize(context, 309));
+
+    // GridConvolution does not support 384.  Sizes above 400 are never skipped.
+
+    ASSERT_EQUAL(400, GridConvolution::findFastSize(context, 384));
+    ASSERT_EQUAL(405, GridConvolution::findFastSize(context, 401));
+    ASSERT_EQUAL(512, GridConvolution::findFastSize(context, 512));
+}
+
 int main(int argc, char* argv[]) {
     try {
         if (argc > 1)
@@ -472,6 +581,13 @@ int main(int argc, char* argv[]) {
         testSpreadAndGather(context, 27, 25, 28, 7);
         testSpreadAndGather(context, 63, 60, 72, 4);
         testSpreadAndGather(context, 80, 77, 90, 9);
+        testFastSizes(context);
+        testSlabs(context, 96, 45, 50, 5, true);
+        testSlabs(context, 90, 48, 63, 5, true);
+        testSlabs(context, 125, 40, 36, 4, true);
+        testSlabs(context, 100, 54, 48, 7, true);
+        testSlabs(context, 84, 45, 48, 5, false);
+        testSlabs(context, 90, 40, 42, 9, false);
     }
     catch(const exception& e) {
         cout << "exception: " << e.what() << endl;

@@ -668,7 +668,6 @@ platforms/common/include/openmm/common/CommonKernels.h
 platforms/common/include/openmm/common/CommonMinimizeKernel.h
 platforms/common/include/openmm/common/CommonParallelKernels.h
 platforms/common/include/openmm/common/ComputeArray.h
-platforms/common/include/openmm/common/ComputeContext.h
 platforms/common/include/openmm/common/ComputeEvent.h
 platforms/common/include/openmm/common/ComputeForceInfo.h
 platforms/common/include/openmm/common/ComputeKernel.h
@@ -696,7 +695,6 @@ platforms/common/src/CommonKernelSources.h.in
 platforms/common/src/CommonKernels.cpp
 platforms/common/src/CommonParallelKernels.cpp
 platforms/common/src/ComputeArray.cpp
-platforms/common/src/ComputeContext.cpp
 platforms/common/src/ComputeForceInfo.cpp
 platforms/common/src/ComputeParameterSet.cpp
 platforms/common/src/ExpressionUtilities.cpp
@@ -841,7 +839,6 @@ platforms/cpu/tests/TestCpuSettle.cpp
 platforms/cuda/CMakeLists.txt
 platforms/cuda/include/CudaArray.h
 platforms/cuda/include/CudaBondedUtilities.h
-platforms/cuda/include/CudaContext.h
 platforms/cuda/include/CudaEvent.h
 platforms/cuda/include/CudaExpressionUtilities.h
 platforms/cuda/include/CudaFFT3D.h
@@ -855,7 +852,6 @@ platforms/cuda/include/CudaQueue.h
 platforms/cuda/include/CudaSort.h
 platforms/cuda/sharedTarget/CMakeLists.txt
 platforms/cuda/src/CudaArray.cpp
-platforms/cuda/src/CudaContext.cpp
 platforms/cuda/src/CudaEvent.cpp
 platforms/cuda/src/CudaFFT3D.cpp
 platforms/cuda/src/CudaIntegrationUtilities.cpp

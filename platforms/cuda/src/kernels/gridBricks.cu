@@ -8,6 +8,8 @@
  *
  *  - To spread, a thread block adds up all atoms of a brick in shared memory and writes the padded brick to global
  *    memory.  No other block writes to it, so this needs no atomic operations.  sumBricks() then adds the overlapping parts.
+ *    If the density is only used by gridConvolution.cu, a large grid can be divided into slabs of consecutive bricks along x.
+ *    They are spread and transformed one after the other, so the padded bricks stay in the cache.
  *  - To interpolate, a thread block loads the padded brick once.  Each thread then handles one plane of the stencil of
  *    one atom at a time.
  *
@@ -24,6 +26,32 @@
 // that may be slightly larger than the padded brick.  This is described at spreadRows().
 
 #define PADDED_BRICK_SIZE (PADDED_BRICK_X*BRICK_STRIDE_Y*BRICK_STRIDE_Z)
+
+/**
+ * Get the range of bricks a kernel should process.  If the grid is not divided into slabs, the compiler knows the range and can
+ * generate faster code.
+ */
+__device__ __forceinline__ int2 getBrickRange(int2 brickRange) {
+#ifdef RING_LAYERS
+    return brickRange;
+#else
+    return make_int2(0, NUM_BRICKS);
+#endif
+}
+
+/**
+ * Get where a layer of bricks, that is all bricks with the same index along x, is stored.  Usually this is the index itself.  If
+ * RING_LAYERS is defined, spreading and the use of the density take turns, and only the layers needed at the same time are
+ * stored.  The first OVERLAP_X-1 layers overlap with the last ones, so they are kept until the end.  The memory for the others is
+ * reused.
+ */
+__device__ __forceinline__ int getStoredLayer(int layer) {
+#ifdef RING_LAYERS
+    return (layer < OVERLAP_X-1 ? layer : OVERLAP_X-1+(layer-(OVERLAP_X-1))%RING_LAYERS);
+#else
+    return layer;
+#endif
+}
 
 // The array brickOffset contains the index of the first atom of each brick in the sorted list, followed by the number of
 // atoms.
@@ -383,7 +411,9 @@ __device__ __forceinline__ void clearBrick(FloatVector<CHANNELS> (*grid)[PADDED_
  */
 template <int CHANNELS>
 __device__ __forceinline__ void storeBrick(const FloatVector<CHANNELS> (*grid)[PADDED_BRICK_SIZE], int brick, float* RESTRICT brickGrid) {
-    FloatVector<CHANNELS>* dest = ((FloatVector<CHANNELS>*) brickGrid)+brick*PADDED_BRICK_SIZE;
+    const int layer = brick/(BRICKS_Y*BRICKS_Z);
+    const int storedBrick = brick+(getStoredLayer(layer)-layer)*BRICKS_Y*BRICKS_Z;
+    FloatVector<CHANNELS>* dest = ((FloatVector<CHANNELS>*) brickGrid)+storedBrick*PADDED_BRICK_SIZE;
     for (int i = LOCAL_ID; i < PADDED_BRICK_SIZE; i += LOCAL_SIZE) {
         FloatVector<CHANNELS> value = grid[0][i];
         for (int warp = 1; warp < SPREAD_WARPS; warp++)

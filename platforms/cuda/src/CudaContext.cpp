@@ -39,6 +39,7 @@
 #include "CudaSort.h"
 #include "openmm/common/ComputeArray.h"
 #include "openmm/common/ContextSelector.h"
+#include "openmm/common/GridConvolution.h"
 #include "SHA1.h"
 #include "openmm/MonteCarloFlexibleBarostat.h"
 #include "openmm/Platform.h"
@@ -191,6 +192,12 @@ CudaContext::CudaContext(const System& system, int deviceIndex, bool useBlocking
     }
     gpuArchitecture = 10*major+minor;
     computeCapability = major+0.1*minor;
+
+    // High bandwidth memory has a very wide bus.  It is so fast that keeping data in the cache is not worth launching more kernels.
+
+    int memoryBusWidth;
+    CHECK_RESULT(cuDeviceGetAttribute(&memoryBusWidth, CU_DEVICE_ATTRIBUTE_GLOBAL_MEMORY_BUS_WIDTH, device));
+    cacheBlockSize = (memoryBusWidth >= 1024 ? 0 : 48*1024*1024);
 
     contextIsValid = true;
     ContextSelector selector(*this);
@@ -450,6 +457,10 @@ void CudaContext::initializeContexts() {
 
 FFT3D CudaContext::createFFT(int xsize, int ysize, int zsize, bool realToComplex) {
     return FFT3D(new CudaFFT3D(*this, xsize, ysize, zsize, realToComplex));
+}
+
+int CudaContext::findFastGridDimension(int minimum) {
+    return GridConvolution::findFastSize(*this, minimum);
 }
 
 void CudaContext::setAsCurrent() {

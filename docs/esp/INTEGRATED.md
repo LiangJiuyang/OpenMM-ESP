@@ -85,7 +85,7 @@ The following command runs the C++ tests of the ESP solvers and of the force ser
 
 ```sh
 ctest --test-dir build --output-on-failure \
-  -R 'Test(Cuda(FixedChargeEsp|DispersionPME|AmoebaEspMultipole|HippoNonbondedForce|HippoEspDispersion|EspPswfTables|EspDispersionSplit)|Serialize(NonbondedForce|AmoebaMultipoleForce|HippoNonbondedForce))'
+  -R 'Test(Cuda(FixedChargeEsp|DispersionPME|AmoebaEspMultipole|HippoNonbondedForce|HippoEspDispersion|GridConvolution|EspPswfTables|EspDispersionSplit)|Serialize(NonbondedForce|AmoebaMultipoleForce|HippoNonbondedForce))'
 ```
 
 Two Python scripts test the installed package:
@@ -181,7 +181,7 @@ force.setDispersionESPParameters(0, 0, 0)    # automatic dispersion mesh
 The parameters have the following meaning:
 
 - **Order.** The order can be set to 5, 6 or 7. It applies to both interactions. Zero selects the order from the tolerance. The automatic order is 7 for tolerances of 10⁻⁵ or larger. It is 9 or 10 for smaller tolerances. Orders 5 and 6 do not guarantee a specific accuracy.
-- **Automatic mesh.** Three zeros select the mesh automatically. An automatic mesh has at least 16 points along each axis.
+- **Automatic mesh.** Three zeros select the mesh automatically. An automatic mesh has at least 16 points along each axis. It can be [slightly finer](#changes-of-the-periodic-box) than necessary.
 - **Explicit mesh.** Each dimension must be at least twice the order. The solver increases it to the next supported FFT size. For example, `force.setESPParameters(6, 84, 84, 84)` and `force.setDispersionESPParameters(96, 96, 96)` select order six and two explicit meshes.
 
 These settings are available in C++ and Python. They are saved with the serialized force. In HIPPO, the cutoff also applies to short-range interactions such as repulsion and charge transfer.
@@ -221,7 +221,7 @@ The property has no effect in single or double precision. The single precision m
 
 ### Changes of the periodic box
 
-The mesh is selected when the `Context` is created. It is based on the default box vectors of the `System`. The mesh dimensions do not change when a barostat or `setPeriodicBoxVectors()` changes the box. The mesh spacing increases when the box expands, and the force error increases with it.
+The mesh is selected when the `Context` is created. It is based on the default box vectors of the `System`. On the CUDA platform, the automatic meshes of all ESP kernels skip FFT sizes up to 400 for which a slightly larger size is faster or about as fast. This choice is based on timings in single and mixed precision. The mesh dimensions do not change when a barostat or `setPeriodicBoxVectors()` changes the box. The mesh spacing increases when the box expands, and the force error increases with it.
 
 The table shows this effect for a system of 3,210 fixed charges with windows of order seven. It gives the relative RMS force error after all box vectors were lengthened.
 
@@ -315,7 +315,7 @@ The kernel, the order and the requested mesh are saved in the XML files of the f
 
 ### Automatic mesh
 
-The automatic mesh follows from the initial box and the cutoff. It does not depend on the tolerance. The table gives the nominal mesh spacing.
+The automatic mesh follows from the initial box and the cutoff. It does not depend on the tolerance. The table gives the nominal mesh spacing. The mesh can be [slightly finer](#changes-of-the-periodic-box).
 
 | Fixed-charge ESP | Window of order five | Window of order seven (default) |
 |---|---:|---:|
@@ -404,6 +404,8 @@ The FFT dimensions are determined from the initial periodic cell. When the box c
 
 In single and mixed precision, the kernels divide the mesh into bricks of 4 to 8 points along each axis. The atoms are sorted by brick. All atoms of a brick are spread and interpolated together while the mesh points of the brick are held in shared memory. The FFT kernels omit all wave vectors for which the influence function is zero. They include the multiplication by the influence function.
 
+On GPUs without high-bandwidth memory (HBM), a large mesh is processed in slabs along the first axis. The particles of one slab are spread and the mesh points are transformed along the third axis before the next slab starts. On an L40S and an RTX PRO 6000 Blackwell, the mesh points of a slab thus remain in the L2 cache between these two steps. AMOEBA and HIPPO use the same method.
+
 Separate kernels for spreading, FFT, convolution and interpolation are used in the following cases:
 
 - The precision is double.
@@ -415,7 +417,7 @@ These separate kernels have two further properties. With the nonbonded method `P
 
 ## Benchmarks
 
-The following benchmarks used one GPU and the mixed precision mode of the CUDA platform. The GPU models were the NVIDIA H100 PCIe, the NVIDIA RTX PRO 6000 Blackwell Server Edition and the NVIDIA L40S. The HIPPO timings of 23 December 2026 used the current kernels. All other timings in this section were measured in November 2026 with earlier kernels. The current kernels are faster. The [benchmark page](PERFORMANCE_BENCHMARKS.md) contains further measurements, including current timings for [AMOEBA with C⁵ ESP](PERFORMANCE_BENCHMARKS.md#amoeba-with-c5-esp).
+The following benchmarks used one GPU and the mixed precision mode of the CUDA platform. The GPU models were the NVIDIA H100 PCIe, the NVIDIA RTX PRO 6000 Blackwell Server Edition and the NVIDIA L40S. The HIPPO timings of 23 December 2026 used kernels of the same speed as the current ones. All other timings in this section were measured in November 2026 with earlier kernels. The current kernels are faster. The [benchmark page](PERFORMANCE_BENCHMARKS.md) contains further measurements, including current timings for [AMOEBA with C⁵ ESP](PERFORMANCE_BENCHMARKS.md#amoeba-with-c5-esp).
 
 A complete molecular dynamics (MD) step includes all forces and the integration. For the fixed-charge systems, the time of a force evaluation at fixed coordinates was measured instead.
 

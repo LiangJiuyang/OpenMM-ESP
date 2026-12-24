@@ -84,7 +84,7 @@ static array<int, 3> selectPeriodicEspGrid(ComputeContext& cc, const System& sys
         }
         if (!isfinite(size) || size > maxAxis)
             throw OpenMMException("HippoNonbondedForce: periodic ESP grid dimension exceeds the supported size");
-        grid[axis] = cc.findLegalFFTDimension((int) size);
+        grid[axis] = (grid[axis] == 0 ? cc.findFastGridDimension((int) size) : cc.findLegalFFTDimension((int) size));
     }
     if ((int64_t) grid[0]*grid[1] > maxElements/grid[2])
         throw OpenMMException("HippoNonbondedForce: periodic ESP grid volume exceeds the supported size");
@@ -341,10 +341,11 @@ void CommonCalcHippoNonbondedForceKernel::initialize(const System& system, const
         const auto dispersionTargets = (useC5 ?
                 hippoC5::meshTargets(lengths, force.getCutoffDistance(), hippoC5::DispersionPointsPerCutoff, dispersionGrid) :
                 hippoC3::meshTargets(lengths, force.getCutoffDistance(), ewaldErrorTolerance, high, true, dispersionGrid));
-        const auto roundFFT = [&](int n) { return cc.findLegalFFTDimension(n); };
+        const function<int(int)> legalSize = [&](int n) { return cc.findLegalFFTDimension(n); };
+        const function<int(int)> fastSize = [&](int n) { return cc.findFastGridDimension(n); };
         try {
-            hippoC3::setMesh(*hippoC3Coeffs, hippoC3::fftMesh(chargeTargets, espNx != 0, roundFFT));
-            hippoD6C3::setMesh(*hippoD6Coeffs, hippoC3::fftMesh(dispersionTargets, dispersionEspNx != 0, roundFFT),
+            hippoC3::setMesh(*hippoC3Coeffs, hippoC3::fftMesh(chargeTargets, espNx != 0, espNx != 0 ? legalSize : fastSize));
+            hippoD6C3::setMesh(*hippoD6Coeffs, hippoC3::fftMesh(dispersionTargets, dispersionEspNx != 0, dispersionEspNx != 0 ? legalSize : fastSize),
                     hippoC3Coeffs->mesh);
         }
         catch (const std::exception&) {
@@ -2118,7 +2119,7 @@ double CommonCalcHippoNonbondedForceKernel::execute(ContextImpl& context, bool i
             for (int i = 0; i < 3; i++) {
                 box[i] = mm_float4((float) vectors[i][0], (float) vectors[i][1], (float) vectors[i][2], 0);
                 recipBox[i] = mm_float4((float) recipBoxVectors[i].x, (float) recipBoxVectors[i].y, (float) recipBoxVectors[i].z, 0);
-                brickSpreadInducedKernel->setArg(7+i, recipBox[i]);
+                brickSpreadInducedKernel->setArg(8+i, recipBox[i]);
                 brickFixedPotentialKernel->setArg(9+i, recipBox[i]);
                 brickInducedFieldKernel->setArg(9+i, recipBox[i]);
             }
@@ -2127,8 +2128,7 @@ double CommonCalcHippoNonbondedForceKernel::execute(ContextImpl& context, bool i
                 gridConvolution->updateMultiplier(vectors, pmeGrid2, [&]() {
                     pmeConvolutionKernel->execute(gridSizeX*gridSizeY*gridSizeZ, 256);
                 });
-            gridBricks->executeSpread(brickSpreadFixedKernel);
-            computeGridPotential();
+            computeGridPotential(brickSpreadFixedKernel);
         }
         else if (useCooperativeFixedSpread(this, useHippoEspCachedSpread)) {
             const int atomsPerBlock = cooperativeFixedSpreadAtomsPerBlock(hippoEspCachedSpreadAtomsPerBlock, hippoEspCachedSpreadBlockSize);
@@ -2339,8 +2339,7 @@ void CommonCalcHippoNonbondedForceKernel::computeInducedField(int optOrder) {
     if (gridBricks) {
         // This stores the reciprocal space part of the field, so it must come before anything is added to it.
 
-        gridBricks->executeSpread(brickSpreadInducedKernel);
-        computeGridPotential();
+        computeGridPotential(brickSpreadInducedKernel);
         if (needField) {
             brickInducedFieldKernel->setArg(12, optOrder);
             gridBricks->executeGather(brickInducedFieldKernel);
@@ -2679,8 +2678,10 @@ void CommonCalcHippoNonbondedForceKernel::getDPMEParameters(double& alpha, int& 
 }
 
 void CommonCalcHippoNonbondedForceKernel::createGridBrickKernels(const string& source, const GridBricks::Window& window) {
-    gridBricks.reset(new GridBricks(cc, numParticles, gridSizeX, gridSizeY, gridSizeZ, window, {{2, 1}, {1, 1}}));
-    if (GridConvolution::supportsGrid(*gridBricks))
+    const bool useGridConvolution = (GridConvolution::supportsSize(gridSizeX) && GridConvolution::supportsSize(gridSizeY) && GridConvolution::supportsSize(gridSizeZ));
+    gridBricks.reset(new GridBricks(cc, numParticles, gridSizeX, gridSizeY, gridSizeZ, window, {{2, 1}, {1, 1}},
+            useGridConvolution ? cc.getCacheBlockSize() : 0));
+    if (useGridConvolution)
         gridConvolution.reset(new GridConvolution(cc, *gridBricks, gridConvolutionSource, true, 1/hippoEspArgScale));
     map<string, string> defines = gridBricks->getDefines();
     defines["HIPPO"] = "1";
@@ -2689,6 +2690,7 @@ void CommonCalcHippoNonbondedForceKernel::createGridBrickKernels(const string& s
     ComputeProgram program = cc.compileProgram(gridBricks->getWindowSource()+source, defines);
     gridBricks->createKernels(program, cc.getPosq());
     brickSpreadFixedKernel = program->createKernel("spreadFixedMultipoles");
+    brickSpreadFixedKernel->addArg();
     brickSpreadFixedKernel->addArg(coreCharge);
     brickSpreadFixedKernel->addArg(valenceCharge);
     brickSpreadFixedKernel->addArg(fracDipoles);
@@ -2696,6 +2698,7 @@ void CommonCalcHippoNonbondedForceKernel::createGridBrickKernels(const string& s
     brickSpreadFixedKernel->addArg(gridBricks->getBrickGrid());
     gridBricks->addAtomArgs(brickSpreadFixedKernel);
     brickSpreadInducedKernel = program->createKernel("spreadInducedDipoles");
+    brickSpreadInducedKernel->addArg();
     brickSpreadInducedKernel->addArg(inducedDipole);
     brickSpreadInducedKernel->addArg(gridBricks->getBrickGrid());
     gridBricks->addAtomArgs(brickSpreadInducedKernel);
@@ -2725,11 +2728,12 @@ void CommonCalcHippoNonbondedForceKernel::createGridBrickKernels(const string& s
     brickInducedPotentialKernel->addArg();
 }
 
-void CommonCalcHippoNonbondedForceKernel::computeGridPotential() {
+void CommonCalcHippoNonbondedForceKernel::computeGridPotential(ComputeKernel& spreadKernel) {
     if (gridConvolution) {
-        gridConvolution->execute(pmeGrid1);
+        gridConvolution->spreadAndExecute(spreadKernel, pmeGrid1);
         return;
     }
+    gridBricks->executeSpread(spreadKernel);
     gridBricks->sumBricks(pmeGrid1, GridBricks::RealGrid);
     fft->execFFT(pmeGrid1, pmeGrid2, true);
     pmeConvolutionKernel->execute(gridSizeX*gridSizeY*gridSizeZ, 256);
@@ -2737,8 +2741,11 @@ void CommonCalcHippoNonbondedForceKernel::computeGridPotential() {
 }
 
 void CommonCalcHippoNonbondedForceKernel::createDispersionBrickKernels(const string& source, const GridBricks::Window& window, double selfEnergyScale, double dispersionBandLimit) {
-    dispersionBricks.reset(new GridBricks(cc, numParticles, dispersionGridSizeX, dispersionGridSizeY, dispersionGridSizeZ, window, {{0, 1}}));
-    if (GridConvolution::supportsGrid(*dispersionBricks))
+    const bool useGridConvolution = (GridConvolution::supportsSize(dispersionGridSizeX) && GridConvolution::supportsSize(dispersionGridSizeY) &&
+            GridConvolution::supportsSize(dispersionGridSizeZ));
+    dispersionBricks.reset(new GridBricks(cc, numParticles, dispersionGridSizeX, dispersionGridSizeY, dispersionGridSizeZ, window, {{0, 1}},
+            useGridConvolution ? cc.getCacheBlockSize() : 0));
+    if (useGridConvolution)
         dispersionConvolution.reset(new GridConvolution(cc, *dispersionBricks, gridConvolutionSource, true, dispersionBandLimit));
     map<string, string> defines = dispersionBricks->getDefines();
     defines["WEIGHT_TYPE"] = "real";
@@ -2750,6 +2757,7 @@ void CommonCalcHippoNonbondedForceKernel::createDispersionBrickKernels(const str
     ComputeProgram program = cc.compileProgram(dispersionBricks->getWindowSource()+source, defines);
     dispersionBricks->createKernels(program, cc.getPosq());
     brickSpreadDispersionKernel = program->createKernel("spreadScalar");
+    brickSpreadDispersionKernel->addArg();
     brickSpreadDispersionKernel->addArg(c6);
     brickSpreadDispersionKernel->addArg(dispersionBricks->getBrickGrid());
     dispersionBricks->addAtomArgs(brickSpreadDispersionKernel);
@@ -2947,14 +2955,14 @@ void CommonCalcHippoNonbondedForceKernel::computeEspDispersion() {
         }
         const int numComplexElements = dispersionGridSizeX*dispersionGridSizeY*(dispersionGridSizeZ/2+1);
         dispersionBricks->sortAtoms(box, recipBox);
-        dispersionBricks->executeSpread(brickSpreadDispersionKernel);
         if (dispersionConvolution) {
             dispersionConvolution->updateMultiplier(vectors, espDispComplexGrid, [&]() {
                 espDispConvolutionKernel->execute(numComplexElements, 256);
             });
-            dispersionConvolution->execute(espDispGrid);
+            dispersionConvolution->spreadAndExecute(brickSpreadDispersionKernel, espDispGrid);
         }
         else {
+            dispersionBricks->executeSpread(brickSpreadDispersionKernel);
             dispersionBricks->sumBricks(espDispGrid, GridBricks::RealGrid);
             espDispFFT->execFFT(espDispGrid, espDispComplexGrid, true);
             espDispConvolutionKernel->execute(numComplexElements, 256);

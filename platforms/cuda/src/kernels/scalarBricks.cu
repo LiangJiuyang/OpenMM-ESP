@@ -6,11 +6,12 @@
  * potential to the forces.  If INTERPOLATE_ENERGY is defined, it also adds WEIGHT*ENERGY_SCALE times the potential plus
  * SELF_ENERGY_SCALE times the square of WEIGHT to the energy.
  */
-KERNEL void spreadScalar(GLOBAL const WEIGHT_TYPE* RESTRICT weight, GLOBAL float* RESTRICT brickGrid, GLOBAL const int* RESTRICT brickOffset,
+KERNEL void spreadScalar(int2 brickRange, GLOBAL const WEIGHT_TYPE* RESTRICT weight, GLOBAL float* RESTRICT brickGrid, GLOBAL const int* RESTRICT brickOffset,
         GLOBAL const int* RESTRICT brickAtoms, STENCIL_PARAMETERS) {
     LOCAL FloatVector<1> density[SPREAD_WARPS][PADDED_BRICK_SIZE];
     LOCAL SpreadAtoms<0, 1> atoms;
-    for (int brick = GROUP_ID; brick < NUM_BRICKS; brick += NUM_GROUPS) {
+    const int2 range = getBrickRange(brickRange);
+    for (int brick = range.x+GROUP_ID; brick < range.y; brick += NUM_GROUPS) {
         clearBrick(density);
         const int lastAtom = brickOffset[brick+1];
         for (int firstAtom = brickOffset[brick]; firstAtom < lastAtom; firstAtom += SPREAD_ATOMS) {

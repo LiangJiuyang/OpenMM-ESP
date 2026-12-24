@@ -9,7 +9,7 @@
 /**
  * Spread the fixed multipoles.
  */
-KERNEL void spreadFixedMultipoles(
+KERNEL void spreadFixedMultipoles(int2 brickRange,
 #ifdef HIPPO
         GLOBAL const real* RESTRICT coreCharge, GLOBAL const real* RESTRICT valenceCharge,
 #else
@@ -19,7 +19,8 @@ KERNEL void spreadFixedMultipoles(
         GLOBAL const int* RESTRICT brickOffset, GLOBAL const int* RESTRICT brickAtoms, STENCIL_PARAMETERS) {
     LOCAL FloatVector<1> density[SPREAD_WARPS][PADDED_BRICK_SIZE];
     LOCAL SpreadAtoms<2, 1> atoms;
-    for (int brick = GROUP_ID; brick < NUM_BRICKS; brick += NUM_GROUPS) {
+    const int2 range = getBrickRange(brickRange);
+    for (int brick = range.x+GROUP_ID; brick < range.y; brick += NUM_GROUPS) {
         clearBrick(density);
         const int lastAtom = brickOffset[brick+1];
         for (int firstAtom = brickOffset[brick]; firstAtom < lastAtom; firstAtom += SPREAD_ATOMS) {
@@ -73,7 +74,7 @@ __device__ __forceinline__ real3 loadFractionalDipole(GLOBAL const real* RESTRIC
 /**
  * Spread the induced dipoles.
  */
-KERNEL void spreadInducedDipoles(GLOBAL const real* RESTRICT inducedDipole,
+KERNEL void spreadInducedDipoles(int2 brickRange, GLOBAL const real* RESTRICT inducedDipole,
 #ifndef HIPPO
         GLOBAL const real* RESTRICT inducedDipolePolar,
 #endif
@@ -86,7 +87,8 @@ KERNEL void spreadInducedDipoles(GLOBAL const real* RESTRICT inducedDipole,
 #endif
     LOCAL FloatVector<numChannels> density[SPREAD_WARPS][PADDED_BRICK_SIZE];
     LOCAL SpreadAtoms<1, numChannels> atoms;
-    for (int brick = GROUP_ID; brick < NUM_BRICKS; brick += NUM_GROUPS) {
+    const int2 range = getBrickRange(brickRange);
+    for (int brick = range.x+GROUP_ID; brick < range.y; brick += NUM_GROUPS) {
         clearBrick(density);
         const int lastAtom = brickOffset[brick+1];
         for (int firstAtom = brickOffset[brick]; firstAtom < lastAtom; firstAtom += SPREAD_ATOMS) {

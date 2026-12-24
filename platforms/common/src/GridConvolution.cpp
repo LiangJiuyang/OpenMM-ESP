@@ -28,6 +28,7 @@
 #include <cstdlib>
 #include <iomanip>
 #include <limits>
+#include <set>
 #include <sstream>
 #include <vector>
 
@@ -62,6 +63,19 @@ bool GridConvolution::findRadices(int size, int& radix1, int& radix2) {
         return false;
     radix2 = size/radix1;
     return true;
+}
+
+int GridConvolution::findFastSize(ComputeContext& cc, int minimum) {
+    // With most of these sizes a force evaluation takes longer than with a slightly larger one.  With the others the times agree to
+    // within about 1%.  This was measured on an H100, an L40S and an RTX PRO 6000 Blackwell.  Sizes above 256 were only measured on
+    // the last two, and sizes above 400 were not measured.
+
+    static const set<int> slowSizes = {63, 98, 105, 125, 126, 140, 147, 162, 175, 189, 196, 210, 250, 252, 294, 315};
+    const int legalSize = cc.findLegalFFTDimension(minimum);
+    for (int size = legalSize; size <= min(400.0, 1.05*legalSize); size = cc.findLegalFFTDimension(size+1))
+        if (supportsSize(size) && slowSizes.find(size) == slowSizes.end())
+            return size;
+    return legalSize;
 }
 
 bool GridConvolution::supportsSize(int size) {
@@ -118,7 +132,7 @@ void GridConvolution::createKernels(const Vec3* boxVectors) {
     // bricks a line passes through.  To be sure there are enough registers, do not use more than 256 threads for that.
 
     const int yPerLine = (isReal ? 2 : 1);
-    const int linesPerPlane = (gridSize[1]+yPerLine-1)/yPerLine;
+    linesPerPlane = (gridSize[1]+yPerLine-1)/yPerLine;
     const int paddedSizeY = linesPerPlane*yPerLine;
     const int brickThreads = yPerLine*bricks.getNumBricks(2);
     batchLines[0] = batchLines[1] = 8;
@@ -171,6 +185,8 @@ void GridConvolution::createKernels(const Vec3* boxVectors) {
         forwardKernelZ[i] = program->createKernel(i == 0 ? "forwardTransformZ" : "forwardTransformRealPartZ");
         forwardKernelZ[i]->addArg(bricks.getBrickGrid());
         forwardKernelZ[i]->addArg(work1);
+        forwardKernelZ[i]->addArg();
+        forwardKernelZ[i]->addArg();
     }
     forwardThreadsZ = max(batchThreads[2], batchLines[2]*brickThreads);
     forwardKernelY = program->createKernel("forwardTransformY");
@@ -278,10 +294,32 @@ void GridConvolution::updateMultiplier(const Vec3* boxVectors, ArrayInterface& g
 }
 
 void GridConvolution::execute(ArrayInterface& potential, bool isRealDensity, bool includeEnergy) {
+    if (bricks.getNumSlabs() > 1)
+        throw OpenMMException("GridConvolution: the bricks are not all stored at the same time");
+    executeForwardZ(isRealDensity, 0, gridSize[0]);
+    executeRemaining(potential, includeEnergy);
+}
+
+void GridConvolution::spreadAndExecute(ComputeKernel& spreadKernel, ArrayInterface& potential, bool isRealDensity, bool includeEnergy) {
+    for (int slab = 0; slab < bricks.getNumSlabs(); slab++) {
+        int firstPlane, numPlanes;
+        bricks.getCompletedPlanes(slab, firstPlane, numPlanes);
+        bricks.executeSpread(spreadKernel, slab);
+        executeForwardZ(isRealDensity, firstPlane, numPlanes);
+    }
+    executeRemaining(potential, includeEnergy);
+}
+
+void GridConvolution::executeForwardZ(bool isRealDensity, int firstPlane, int numPlanes) {
+    ComputeKernel& kernel = forwardKernelZ[isRealDensity && !isReal ? 1 : 0];
+    kernel->setArg(2, firstPlane);
+    kernel->setArg(3, numPlanes);
+    kernel->execute(((numPlanes*linesPerPlane+batchLines[2]-1)/batchLines[2])*forwardThreadsZ, forwardThreadsZ);
+}
+
+void GridConvolution::executeRemaining(ArrayInterface& potential, bool includeEnergy) {
     if (energyBuffer != NULL)
         convolveKernel->setArg(5, (int) includeEnergy);
-    ComputeKernel& forwardKernel = forwardKernelZ[isRealDensity && !isReal ? 1 : 0];
-    forwardKernel->execute(numBatches[2]*forwardThreadsZ, forwardThreadsZ);
     forwardKernelY->execute(numBatches[1]*batchThreads[1], batchThreads[1]);
     convolveKernel->execute(numBatches[0]*batchThreads[0], batchThreads[0]);
     if (usePlanes) {

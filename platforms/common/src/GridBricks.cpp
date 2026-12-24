@@ -32,7 +32,7 @@ using namespace OpenMM;
 using namespace std;
 
 GridBricks::GridBricks(ComputeContext& cc, int numAtoms, int gridSizeX, int gridSizeY, int gridSizeZ, const Window& window,
-        const vector<Density>& densities) : cc(cc), numAtoms(numAtoms), order(window.order), storeWindow(false), window(window) {
+        const vector<Density>& densities, double slabMemory) : cc(cc), numAtoms(numAtoms), order(window.order), numSlabs(1), storeWindow(false), window(window) {
     if (window.coefficients.size() != 2 && window.coefficients.size() != 4)
         throw OpenMMException("GridBricks: illegal number of window function derivatives");
     gridSize[0] = gridSizeX;
@@ -72,6 +72,10 @@ GridBricks::GridBricks(ComputeContext& cc, int numAtoms, int gridSizeX, int grid
     selectRows();
     offsetThreads = (getNumBricks() > 4096 ? 1024 : 256);
     const int paddedBrickSize = (brickSize[0]+order-1)*stride[0]*stride[1];
+
+    ringLayers = numBricks[0];
+    if (slabMemory > 0)
+        selectSlabs(4.0*maxChannels*numBricks[1]*numBricks[2]*paddedBrickSize, slabMemory);
 
     // When spreading, two warps share the atoms of a brick if there is enough shared memory for each of them to have its own
     // copy of the brick.  Whatever remains is used for storing atoms.  These sizes correspond to the data structures in
@@ -123,7 +127,8 @@ GridBricks::GridBricks(ComputeContext& cc, int numAtoms, int gridSizeX, int grid
 
     // GridConvolution always loads a full row of a brick, which may go past the end of the last one.
 
-    const size_t brickGridSize = maxChannels*((size_t) getNumBricks()*paddedBrickSize+brickSize[2]);
+    const int storedLayers = (numSlabs > 1 ? overlap[0]-1+ringLayers : numBricks[0]);
+    const size_t brickGridSize = maxChannels*((size_t) storedLayers*numBricks[1]*numBricks[2]*paddedBrickSize+brickSize[2]);
     if (brickGridSize > INT_MAX)
         throw OpenMMException("GridBricks: the grid is too large");
     brickGrid.initialize<float>(cc, brickGridSize, "brickGrid");
@@ -153,6 +158,39 @@ double GridBricks::getMaxBrickSize(int order, int channels) {
 
 int GridBricks::getVectorSize(int length) {
     return (length == 1 ? 4 : length == 2 ? 8 : 16*((length+3)/4));
+}
+
+void GridBricks::selectSlabs(double layerMemory, double slabMemory) {
+    // The first layers are needed again at the end, because the grid is periodic.  They are stored separately.  The others share
+    // memory for the largest slab and the layers before it that overlap with it.
+
+    const int previousLayers = overlap[0]-1;
+    if (numBricks[0]*layerMemory <= slabMemory)
+        return;
+    const int maxLayers = max(previousLayers+1, (int) (slabMemory/layerMemory)-2*previousLayers);
+    const int slabs = min(numBricks[0]/(previousLayers+1), (numBricks[0]+maxLayers-1)/maxLayers);
+    if (slabs < 2)
+        return;
+    const int layers = (numBricks[0]+slabs-1)/slabs+previousLayers;
+    if (previousLayers+layers < numBricks[0]) {
+        numSlabs = slabs;
+        ringLayers = layers;
+    }
+}
+
+void GridBricks::getCompletedPlanes(int slab, int& firstPlane, int& numPlanes) const {
+    if (numSlabs == 1) {
+        firstPlane = 0;
+        numPlanes = gridSize[0];
+        return;
+    }
+
+    // The first layers also contain density from the last ones, so they are completed by the last slab.
+
+    const int previousLayers = overlap[0]-1;
+    firstPlane = getLayerStart(slab == 0 ? previousLayers : getSlabStart(slab));
+    const int end = (slab == numSlabs-1 ? gridSize[0]+getLayerStart(previousLayers) : getLayerStart(getSlabStart(slab+1)));
+    numPlanes = end-firstPlane;
 }
 
 void GridBricks::selectRows() {
@@ -213,6 +251,8 @@ map<string, string> GridBricks::getDefines() const {
         defines["BRICK_SIZE_"+axis[i]] = cc.intToString(brickSize[i]);
         defines["OVERLAP_"+axis[i]] = cc.intToString(overlap[i]);
     }
+    if (numSlabs > 1)
+        defines["RING_LAYERS"] = cc.intToString(ringLayers);
     defines["PME_ORDER"] = cc.intToString(order);
     defines["NUM_ATOMS"] = cc.intToString(numAtoms);
     defines["PADDED_NUM_ATOMS"] = cc.intToString(cc.getPaddedNumAtoms());
@@ -409,7 +449,16 @@ void GridBricks::sortAtoms(const mm_float4* periodicBoxVectors, const mm_float4*
 }
 
 void GridBricks::executeSpread(ComputeKernel& kernel) {
-    kernel->execute(getNumBricks()*32*spreadWarps, 32*spreadWarps);
+    if (numSlabs > 1)
+        throw OpenMMException("GridBricks: the slabs must be processed one at a time");
+    executeSpread(kernel, 0);
+}
+
+void GridBricks::executeSpread(ComputeKernel& kernel, int slab) {
+    const int layerBricks = numBricks[1]*numBricks[2];
+    const mm_int2 range(getSlabStart(slab)*layerBricks, getSlabStart(slab+1)*layerBricks);
+    kernel->setArg(0, range);
+    kernel->execute((range.y-range.x)*32*spreadWarps, 32*spreadWarps);
 }
 
 void GridBricks::executeGather(ComputeKernel& kernel) {
@@ -417,6 +466,8 @@ void GridBricks::executeGather(ComputeKernel& kernel) {
 }
 
 void GridBricks::sumBricks(ArrayInterface& grid, GridType type) {
+    if (numSlabs > 1)
+        throw OpenMMException("GridBricks: the bricks are not all stored at the same time");
     sumKernel[type]->setArg(1, grid);
     sumKernel[type]->execute(getNumBricks()*SumThreads, SumThreads);
 }
