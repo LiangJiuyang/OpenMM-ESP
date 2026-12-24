@@ -29,6 +29,7 @@ Each * matches only a filename within the indicated directory.
     tools/esp/test_fixed_charge_esp_water.py
     tools/esp/test_hippo_c3_coefficients.py
     tools/esp/test_hippo_c3_reproduction.py
+    tools/esp/test_hippo_c5_coefficients.py
     tools/esp/test_hippo_damping.py
     tools/esp/test_hippo_p5_coefficients.py
     tools/esp/test_hippo_p6_coefficients.py

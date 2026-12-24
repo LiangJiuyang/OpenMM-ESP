@@ -1,9 +1,9 @@
 # HIPPO P6 ESP presets
 
 The names `H-21k` and `H-171k` select earlier P6 configurations for two water
-boxes. The [P5 presets](HIPPO_P5_PRESETS.md) are faster and more accurate. Use
-the P6 presets to repeat earlier calculations. The installed package contains
-their coefficients and settings.
+boxes. The [P5 presets](HIPPO_P5_PRESETS.md) are faster. With `accuracy="high"`
+they are also more accurate. Use the P6 presets to repeat earlier calculations.
+The installed package contains their coefficients and settings.
 
 ```python
 # Integrated OpenMM build
