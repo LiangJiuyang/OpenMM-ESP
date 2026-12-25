@@ -241,6 +241,17 @@ Please cite one or both of the following papers. The first introduces ESP. The s
 
 To cite the software, use [CITATION.cff](CITATION.cff) and state the release tag or Git commit that you used.
 
+## ESP around the world
+
+<p align="center">
+  <a href="https://liangjiuyang.github.io/Ewald-Splitting-with-Prolates/globe/"><picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://liangjiuyang.github.io/Ewald-Splitting-with-Prolates/images/citation-globe.png">
+    <img src="https://liangjiuyang.github.io/Ewald-Splitting-with-Prolates/images/citation-globe.webp" alt="A turning globe with water molecules above the countries and regions where ESP has found its way into research" width="75%">
+  </picture></a>
+</p>
+
+ESP is open source, shared to lend a hand to any research that needs it. The [interactive map](https://liangjiuyang.github.io/Ewald-Splitting-with-Prolates/globe/) shows the countries and regions where it has found its way into research. The locations are the author affiliations of works that cite the first paper above.
+
 ## License
 
 | Part of the code | License |
