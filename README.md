@@ -250,7 +250,7 @@ To cite the software, use [CITATION.cff](CITATION.cff) and state the release tag
   </picture></a>
 </p>
 
-ESP is open source, shared to lend a hand to any research that needs it. The [interactive map](https://liangjiuyang.github.io/Ewald-Splitting-with-Prolates/globe/) shows the countries and regions where it has found its way into research. The locations are the author affiliations of works that cite the first paper above.
+ESP is open source, shared to lend a hand to any research that needs it. The [interactive map](https://liangjiuyang.github.io/Ewald-Splitting-with-Prolates/globe/) shows the countries and regions where it has found its way into research.
 
 ## License
 
